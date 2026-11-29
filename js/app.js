@@ -179,6 +179,9 @@ $('#gate-err').hidden = !msg; $('#gate-err').textContent = msg || '';
 $('#gate-form').addEventListener('submit', async e => {
   e.preventDefault();
   const code = $('#code').value.trim(); if (!code) return;
+  /* الجولة 13 (هـ): تعطيل زر الدخول أثناء المعالجة لمنع الإرسال المزدوج */
+  const btn = e.target.querySelector('button[type="submit"]');
+  if (btn) btn.disabled = true;
   try {
     if (await load(code)) {
       sessionStorage.setItem('code', code);
@@ -186,6 +189,7 @@ $('#gate-form').addEventListener('submit', async e => {
     }
     else showGate(S.locked ? 'محاولات خاطئة كثيرة. انتظر 15 دقيقة ثم حاول من جديد.' : 'الرمز غير صحيح. تأكد منه وحاول مرة أخرى.');
   } catch { showGate('تعذر الاتصال بالخادم. حاول بعد قليل.'); }
+  finally { if (btn) btn.disabled = false; }
 });
 $('#gate-x').onclick = () => $('#gate').close();
 const canEdit = () => ['owner', 'editor'].includes(S.role);
@@ -216,6 +220,8 @@ $('#btn-login').onclick = async () => {
 
 /* ---------- الفهارس ---------- */
 function index() {
+  /* الجولة 13 (هـ): إبطال الجيل المحسوب المخزّن m._g عند إعادة الفهرسة — كان قد يبقى قديماً بعد تغيّر الأب */
+  for (const m of S.members) delete m._g;
   S.byId = new Map(S.members.map(m => [m.id, m])); S.kids = new Map();
   for (const m of S.members) if (m.father_id && S.byId.has(m.father_id)) {
     if (!S.kids.has(m.father_id)) S.kids.set(m.father_id, []);
@@ -562,8 +568,9 @@ function render(fitView) {
     }
   }
   const hasQueryOrFilter = !!($('#q')?.value.trim()) || (typeof hasActiveFilter === 'function' && hasActiveFilter());
-  $('#qn').hidden = !S.order.length || !hasQueryOrFilter;
-  $('#qc').textContent = $('#qn').hidden ? '' : (S.curId && S.order.includes(S.curId) ? `${S.order.indexOf(S.curId) + 1} / ${S.order.length}` : (S.order.length === 1 ? T('resultsOne') : T('resultsMany').replace('{n}', S.order.length)));
+  /* الجولة 13 (د): عند بحث/تصفية نشطة بلا نتائج أظهر «لا نتائج» بدل إخفاء التنقل كاملاً — كان #qn يُخفى كله فلا يظهر العدّاد أصلاً */
+  $('#qn').hidden = !hasQueryOrFilter;
+  $('#qc').textContent = $('#qn').hidden ? '' : (S.order.length === 0 ? T('noResults') : (S.curId && S.order.includes(S.curId) ? `${S.order.indexOf(S.curId) + 1} / ${S.order.length}` : (S.order.length === 1 ? T('resultsOne') : T('resultsMany').replace('{n}', S.order.length))));
   $('#empty').innerHTML = (S.members.length ? T('emptyMsg') : T('noMembers')) + (!S.members.length && canEdit() ? '<br><button id="add-root">' + T('addRoot') + '</button>' : '');
   $('#empty').hidden = !(none || !S.members.length);
   syncToggles();
@@ -1133,6 +1140,8 @@ $('#profile-body').addEventListener('click', e => {
      'unset-me': () => { localStorage.removeItem('almatarid_me_id'); profile(m.id); toast('تم إلغاء التعيين.'); } })[b.dataset.act]?.();
 });
 $('#m-export').onclick = () => {
+  /* الجولة 13 (ب): تصدير النسخة الاحتياطية للمالك فقط — بلا فحص دور كان أي دور ينزّل نسخة كاملة بضغطة */
+  if (S.role !== 'owner') { $('.more').open = false; toast('تصدير النسخة الاحتياطية متاح للمالك فقط'); return; }
   const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), members: S.members, wives: S.wives, events: S.events }, null, 1)], { type: 'application/json' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `al-matarid-backup-${new Date().toISOString().slice(0, 10)}.json` });
   a.click(); URL.revokeObjectURL(a.href); $('.more').open = false;
@@ -1246,6 +1255,8 @@ function show2faPrompt(onSuccess) {
 
 $('#m-settings').onclick = () => {
   $('.more').open = false;
+  /* الجولة 13 (ج): فحص الدور قبل بروب التحقق الثنائي — كان نقر دور الأسرة يطلق البروب ثم يرفض برسالة مضللة «تعذّر الاتصال بالخادم» */
+  if (S.role !== 'owner') { toast('هذه الصفحة للمالك فقط'); return; }
   verifyOwner2FA(async () => {
     const mode = CFG.DEMO ? 'family_code' : await rpc('get_access_mode');
     const hasPin = _owner2faPinSet;
@@ -2904,6 +2915,7 @@ $('#m-audio-stories').onclick = menuClose(() => openAudioStories());
 
 /* ---------- العرض السينمائي ثلاثي الأبعاد (فرع تجربة) ---------- */
 let anim3dId = null;
+let _v3dAbort = null; /* الجولة 13 (هـ): إبطال مستمعات العرض ثلاثي الأبعاد عند الخروج — كانت تتراكم على window مع كل فتح */
 function open3dView() {
   if (anim3dId) { cancelAnimationFrame(anim3dId); anim3dId = null; }
 
@@ -2946,6 +2958,12 @@ function open3dView() {
 
   showInfo(html);
 
+  /* الجولة 13 (هـ): كل مستمعات هذا العرض مربوطة بإشارة إبطال — تُلغى عند إغلاق النافذة أو إعادة الفتح */
+  if (_v3dAbort) _v3dAbort.abort();
+  _v3dAbort = new AbortController();
+  const v3dSig = _v3dAbort.signal;
+  $('#profile').addEventListener('close', () => _v3dAbort?.abort(), { once: true });
+
   const canvas = $('#v3d-canvas');
   const stage = $('#v3d-stage');
   const infoCard = $('#v3d-info-card');
@@ -2961,7 +2979,7 @@ function open3dView() {
     if (!stage || !canvas) return;
     width = canvas.width = stage.clientWidth;
     height = canvas.height = stage.clientHeight;
-  });
+  }, { signal: v3dSig });
 
   const maxGen = Math.max(1, ...S.members.map(gen));
   const genBuckets = new Map();
@@ -3022,8 +3040,8 @@ function open3dView() {
     isDragging = true;
     lastMouseX = e.clientX;
     lastMouseY = e.clientY;
-  });
-  window.addEventListener('mouseup', () => { isDragging = false; });
+  }, { signal: v3dSig });
+  window.addEventListener('mouseup', () => { isDragging = false; }, { signal: v3dSig });
   window.addEventListener('mousemove', e => {
     if (isDragging) {
       const dx = e.clientX - lastMouseX;
@@ -3051,13 +3069,13 @@ function open3dView() {
       }
       hoveredNode = closest;
     }
-  });
+  }, { signal: v3dSig });
 
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     camDist += e.deltaY * 0.5;
     camDist = Math.max(100, Math.min(1200, camDist));
-  }, { passive: false });
+  }, { passive: false, signal: v3dSig });
 
   canvas.addEventListener('click', e => {
     const rect = canvas.getBoundingClientRect();
@@ -3086,7 +3104,7 @@ function open3dView() {
           ${nameBtn(m)}
         </div>`;
     }
-  });
+  }, { signal: v3dSig });
 
   if (orbitBtn) {
     orbitBtn.onclick = () => {
@@ -3351,6 +3369,8 @@ $('#m-export-tree-media').onclick = menuClose(() => openExportTreeMediaModal());
 
 /* تصدير Excel (CSV بترميز يفتحه Excel بالعربية صحيحًا) */
 $('#m-csv').onclick = menuClose(() => {
+  /* الجولة 13 (ب): تصدير إكسل للمالك فقط — كان بلا فحص دور */
+  if (S.role !== 'owner') { toast('تصدير إكسل متاح للمالك فقط'); return; }
   const cell = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
   const head = ['الاسم', 'الكنية', 'الأب', 'الجيل', 'الجنس', 'الحالة', 'الميلاد', 'الوفاة', 'المدينة', 'الشارة', 'نوع الشارة', ...(canEdit() ? ['الهاتف'] : [])];
   const rows = S.members.slice().sort(byName).map(m => [m.full_name, m.nickname, S.byId.get(m.father_id)?.full_name, gen(m), m.gender === 'female' ? 'أنثى' : 'ذكر',
@@ -3819,6 +3839,8 @@ async function saveMemberData(m, over) {
   return r;
 }
 function familyEditor(fid) {
+  /* الجولة 13 (ج): رفض الفتح من العميل لغير المصرح لهم — كما تفعل شاشة البطاقات وإعادة الترتيب (الحفظ نفسه يرفضه الخادم أصلاً) */
+  if (!canEdit() && S.role !== 'branch') { toast('هذه الميزة متاحة للمالك والمحرر ومسؤول الفرع فقط.'); return; }
   if (!fid) {
     const opts = [['', 'اختر…'], ...S.members.filter(m => m.gender !== 'female').sort(byName).map(m => [m.id, m.full_name])];
     return openForm('محرر العائلة: اختر الأب', [{ k: 'f', label: 'الأب', type: 'select', opts }], d => { if (!d.f) throw new Error('اختر الأب'); setTimeout(() => familyEditor(d.f), 0); });
@@ -8742,6 +8764,7 @@ I18N = {
     bbEvents: 'المناسبات',
     resultsOne: 'نتيجة واحدة',
     resultsMany: '{n} نتيجة',
+    noResults: 'لا نتائج',
     noMembers: 'لا يوجد أفراد بعد.',
     addRoot: '➕ إضافة أول فرد',
     genWord: 'الجيل',
@@ -8998,6 +9021,7 @@ I18N = {
     bbEvents: 'Events',
     resultsOne: '1 result',
     resultsMany: '{n} results',
+    noResults: 'No results',
     noMembers: 'No members yet.',
     addRoot: '➕ Add the first member',
     genWord: 'Gen',
@@ -11573,7 +11597,7 @@ function openPhotoExifMapModal() {
               </div>
               <div style="display:flex;flex-direction:column;gap:4px">
                 ${activePhoto.isExifLive && activePhoto.lat != null ? `
-                <a href="https://www.google.com/maps?q=${activePhoto.lat},${activePhoto.lng}" target="_blank" class="fstats-btn" style="text-decoration:none;font-size:.72rem;padding:4px 8px;background:rgba(245,158,11,.15);color:var(--gold);border-color:var(--gold);white-space:nowrap">
+                <a href="https://www.google.com/maps?q=${activePhoto.lat},${activePhoto.lng}" target="_blank" rel="noopener" class="fstats-btn" style="text-decoration:none;font-size:.72rem;padding:4px 8px;background:rgba(245,158,11,.15);color:var(--gold);border-color:var(--gold);white-space:nowrap">
                   🗺️ خرائط Google ↗
                 </a>` : ''}
                 ${activePhoto.memberId ? `<button type="button" class="fstats-btn" style="font-size:.72rem;padding:4px 8px" data-m04="profile" data-m04-id="${activePhoto.memberId}">ملف العضو</button>` : ''}
@@ -11994,7 +12018,7 @@ function openCemeteriesModal() {
 
                   <div style="display:flex;gap:8px;align-items:center">
                     ${(cem.lat != null && cem.lng != null) ? `
-                    <a href="https://www.google.com/maps/dir/?api=1&destination=${cem.lat},${cem.lng}" target="_blank" class="fstats-btn" style="text-decoration:none;background:rgba(245,158,11,.15);color:var(--gold);border-color:var(--gold);font-weight:700;font-size:.76rem;padding:4px 10px;display:flex;align-items:center;gap:4px">
+                    <a href="https://www.google.com/maps/dir/?api=1&destination=${cem.lat},${cem.lng}" target="_blank" rel="noopener" class="fstats-btn" style="text-decoration:none;background:rgba(245,158,11,.15);color:var(--gold);border-color:var(--gold);font-weight:700;font-size:.76rem;padding:4px 10px;display:flex;align-items:center;gap:4px">
                       <span>🗺️ الاتجاهات والموقع (خرائط Google) ↗</span>
                     </a>` : '<span style="font-size:.74rem;color:var(--mut)">الإحداثيات غير مسجلة</span>'}
                   </div>
@@ -13224,7 +13248,7 @@ function openCareersDirectoryModal() {
                   ` : `<span></span>`}
 
                   ${item.phone ? `
-                    <a href="https://api.whatsapp.com/send?phone=${item.phone.replace(/^0/, '966')}&text=${encodeURIComponent('السلام عليكم ورحمة الله، تواصل مهني عبر دليل أسرة آل مطارد.')}" target="_blank" class="fstats-btn" style="text-decoration:none;font-size:.72rem;padding:3px 8px;background:rgba(37,211,102,.15);color:#25d366;border-color:#25d366">
+                    <a href="https://api.whatsapp.com/send?phone=${item.phone.replace(/^0/, '966')}&text=${encodeURIComponent('السلام عليكم ورحمة الله، تواصل مهني عبر دليل أسرة آل مطارد.')}" target="_blank" rel="noopener" class="fstats-btn" style="text-decoration:none;font-size:.72rem;padding:3px 8px;background:rgba(37,211,102,.15);color:#25d366;border-color:#25d366">
                       📲 واتساب
                     </a>
                   ` : ''}
@@ -13314,6 +13338,17 @@ function openCareersDirectoryModal() {
 }
 
 /* ---------- 91) رسائل موقوتة من كبار العائلة (فرع تجربة) ---------- */
+/* الجولة 13 (هـ): تجزئة SHA-256 — رمز الكبسولة لا يُحفظ نصاً صريحاً ولا يُقارن نصاً (يعيد null إن غاب crypto.subtle) */
+async function sha256Hex(s) {
+  try {
+    if (window.crypto && crypto.subtle) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(s)));
+      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch (e) { console.warn('[almatarid]', e); }
+  return null;
+}
+const isSha256Hex = v => /^[0-9a-f]{64}$/.test(String(v || ''));
 function openTimeCapsuleModal(activeFilter = 'all') {
   /* بلا كبسولات افتراضية مختلقة — الرسائل والوصايا الحقيقية يكتبها كبار العائلة فقط */
 
@@ -13441,7 +13476,17 @@ function openTimeCapsuleModal(activeFilter = 'all') {
         if (cap) {
           const pass = await promptDlg('أدخل رمز الفتح الخاص بالكبسولة (أو رمز المالك/الفرع):');
           const master = (S.code || '').trim();
-          if (pass && (pass === (cap.secretCode || '') || (master && pass === master))) {
+          /* الجولة 13 (هـ): قارن تجزئة الرمز لا نصّه — مع ترحيل الكبسولات القديمة المخزنة نصاً عند أول فتح ناجح */
+          let passOk = false;
+          if (pass) {
+            if (master && pass === master) passOk = true;
+            else if (cap.secretCode) {
+              const h = await sha256Hex(pass);
+              if (h && isSha256Hex(cap.secretCode)) passOk = (h === cap.secretCode);
+              else if (pass === cap.secretCode) { passOk = true; if (h) cap.secretCode = h; /* ترحيل النص القديم إلى تجزئة — يحفظه الحفظ اللاحق أدناه */ }
+            }
+          }
+          if (passOk) {
             cap.status = 'unlocked';
             const realMsg = await promptDlg('أدخل أو عدّل النص الكامل للوصية ليظهر للجميع:', cap.body);
             if (realMsg) cap.body = realMsg;
@@ -13470,6 +13515,8 @@ function openTimeCapsuleModal(activeFilter = 'all') {
         const isLockedChoice = await confirmDlg('هل تريد إبقاء الرسالة مغلقة ومحفوظة حتى حلول الموعد؟\n(اضغط موافق للإغلاق والتوقيت، أو إلغاء لتكون مفتوحة فوراً)');
 
         const secret = isLockedChoice ? (await promptDlg('اختر رمزاً سرياً لفتح الكبسولة (شاركه مع من تريد أن يفتحها):') || '').trim() : '';
+        /* الجولة 13 (هـ): خزّن تجزئة الرمز لا نصّه (الاحتياط للنص فقط إن غاب crypto.subtle في سياق غير آمن) */
+        const secretCode = secret ? ((await sha256Hex(secret)) || secret) : '';
 
         const newCap = {
           id: 'cap_user_' + Date.now(),
@@ -13479,7 +13526,7 @@ function openTimeCapsuleModal(activeFilter = 'all') {
           writtenDateText: new Date().toLocaleDateString('ar-SA'),
           unlockConditionText: unlockCond,
           body,
-          secretCode: secret
+          secretCode
         };
 
         const stored = readCapsules();
@@ -13995,7 +14042,7 @@ function openFamilyRules() {
       <div class="frules-wrap" style="max-width:800px;text-align:right">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
-            <span>⚖️</span> ${T('rulesTitle')}
+            ${T('rulesTitle')}
           </h2>
         </div>
 
@@ -14071,7 +14118,7 @@ function openNotablesBiographies() {
       <div class="frules-wrap" style="max-width:800px;text-align:right">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
-            <span>🏅</span> ${T('biosTitle')}
+            ${T('biosTitle')}
           </h2>
         </div>
 

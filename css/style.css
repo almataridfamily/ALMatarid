@@ -4,7 +4,7 @@
    ========================================================= */
 
 /* ---------- 1) أساس ---------- */
-:root{--bg:#0b1120;--panel:#162033;--line:#2b3a55;--gold:#f59e0b;--green:#34d399;--txt:#f1f5f9;--mut:#94a3b8}
+:root{--bg:#0b1120;--panel:#162033;--line:#2b3a55;--gold:#f59e0b;--green:#34d399;--txt:#f1f5f9;--mut:#94a3b8;--blue:#38bdf8;--card:#0f172a;--ink:#f1f5f9} /* الجولة 13 (أ): --blue/--card/--ink كانت مستخدمة بلا تعريف (شريط الأجيال وشارة الإحصاء وزر التقويم وبطاقات الأخبار) */
 *{box-sizing:border-box;margin:0}
 body{font-family:Cairo,Tahoma,sans-serif;background:var(--bg);color:var(--txt);line-height:1.6;height:100dvh;display:flex;flex-direction:column}
 button,input{font:inherit;color:inherit}
