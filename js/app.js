@@ -248,21 +248,22 @@ const shortName = m => {
   return m.full_name;
 };
 const cardName = m => gen(m) <= 2 ? m.full_name : shortName(m);
+/* الجولة 15: فحص الجنس الموحد — كل فحوص gender === 'female' على كائن عضو تمر من هنا، والسلوك مطابق حرفياً */
+const isFemale = m => m.gender === 'female';
 /* الترحم والحالة حسب الجنس: رحمها الله / حية ترزق للأنثى، رحمه الله / حي يرزق للذكر (ann102) */
-const keepText = m => m.gender === 'female' ? T('keepF') : T('keepM');
-const ripText = m => m.gender === 'female' ? T('ripF') : T('ripM'); /* الجولة 10: أعيد تعريفه — حذفه 5b92e5d خطأً فصار render() يرمي عند كل رسم */
-const aliveText = m => m.gender === 'female' ? T('aliveF') : T('aliveM');
-const isFemale = m => m.gender === 'female'; /* كانت تُستدعى في 11 و14 و21 دون تعريف إطلاقاً — فيرمي خطأ عند كل تحميل للصفحة (updateAlertsBadge) */
+const keepText = m => isFemale(m) ? T('keepF') : T('keepM');
+const ripText = m => isFemale(m) ? T('ripF') : T('ripM'); /* الجولة 10: أعيد تعريفه — حذفه 5b92e5d خطأً فصار render() يرمي عند كل رسم */
+const aliveText = m => isFemale(m) ? T('aliveF') : T('aliveM');
 /* اسم بطاقات التهاني والتعازي وإعلاناتها: ثلاثي أو رباعي — الاسم الأول + الأب + الجد + أبو الجد عبر سلسلة الآباء (طلب المالك 2026-10-22) */
 const cardLongName = m => {
   if (!m) return '';
   let out = shortName(m), cur = m, p = S.byId.get(m.father_id), n = 1;
-  while (p && n < 4) { out += (cur.gender === 'female' ? ' بنت ' : ' بن ') + shortName(p); cur = p; p = S.byId.get(p.father_id); n++; }
+  while (p && n < 4) { out += (isFemale(cur) ? ' بنت ' : ' بن ') + shortName(p); cur = p; p = S.byId.get(p.father_id); n++; }
   return out;
 };
 function stats() {
   const n = f => S.members.filter(f).length, gens = S.members.reduce((x, m) => Math.max(x, gen(m)), 0);
-  const c = [['👥', T('statTotal'), S.members.length, 'total'], ['👨', T('statMale'), n(m => m.gender === 'male'), 'male'], ['👩', T('statFemale'), n(m => m.gender === 'female'), 'female'],
+  const c = [['👥', T('statTotal'), S.members.length, 'total'], ['👨', T('statMale'), n(m => m.gender === 'male'), 'male'], ['👩', T('statFemale'), n(m => isFemale(m)), 'female'],
     ['🟢', T('statAlive'), n(m => m.is_alive), 'alive'], ['⚪', T('statDead'), n(m => m.is_alive === false), 'dead'], ['📜', T('statGens'), gens, 'gens']];
   $('#chips').innerHTML = c.map(([i, l, v, k]) => `<span class="chip" data-k="${k}">${i} <span class="chl">${l}</span> <b>${v}</b></span>`).join(''); /* ann48: بالجوال رموز وأرقام فقط · ann54: الأحياء/المتوفون مخفيان بالجوال */
   $('#chips').style.cursor = 'pointer';
@@ -825,7 +826,7 @@ function profile(id) {
       ${row('الهاتف', phoneText)}</dl>
     ${!lh && m.audio_url ? `<audio controls preload="none" src="${esc(m.audio_url)}" style="width:100%"></audio>` : ''}
     ${(m.biography_story || m.bio) && !lh ? `<div class="story">${esc(m.biography_story || m.bio)}</div>` : ''}
-    ${canMember(m) ? `<div class="row adm"><button data-act="edit">✏️ تعديل</button><button data-act="child">➕ ابن</button><button data-act="wife">➕ زوجة</button><button data-act="photo">📷 صورة</button>${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button><button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button><button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button>${m.gender === 'female' ? '<button type="button" class="ghost" data-act="women-code">🔑 كود بوابة النساء</button>' : ''}<button type="button" class="ghost" data-act="descendants" title="عرض هذا الشخص وذريته فقط على الشجرة">🌿 النسل فقط</button><button type="button" class="ghost" data-act="ancestors" title="عرض خط آباء وأجداد هذا الشخص">📜 الأسلاف فقط</button>${reorderBtn}${meBtn}${S.role === 'owner' ? '<button data-act=\"branch\">👤 مسؤول الفرع</button><button class="danger" data-act="del">🗑 حذف</button>' : ''}</div>` : `<div class="row adm">${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button><button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button><button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button><button type="button" class="ghost" data-act="descendants" title="عرض هذا الشخص وذريته فقط على الشجرة">🌿 النسل فقط</button><button type="button" class="ghost" data-act="ancestors" title="عرض خط آباء وأجداد هذا الشخص">📜 الأسلاف فقط</button>${meBtn}<button class="ghost" data-sg="1">📝 اقتراح تصحيح</button></div>`}`;
+    ${canMember(m) ? `<div class="row adm"><button data-act="edit">✏️ تعديل</button><button data-act="child">➕ ابن</button><button data-act="wife">➕ زوجة</button><button data-act="photo">📷 صورة</button>${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button><button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button><button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button>${isFemale(m) ? '<button type="button" class="ghost" data-act="women-code">🔑 كود بوابة النساء</button>' : ''}<button type="button" class="ghost" data-act="descendants" title="عرض هذا الشخص وذريته فقط على الشجرة">🌿 النسل فقط</button><button type="button" class="ghost" data-act="ancestors" title="عرض خط آباء وأجداد هذا الشخص">📜 الأسلاف فقط</button>${reorderBtn}${meBtn}${S.role === 'owner' ? '<button data-act=\"branch\">👤 مسؤول الفرع</button><button class="danger" data-act="del">🗑 حذف</button>' : ''}</div>` : `<div class="row adm">${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button><button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button><button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button><button type="button" class="ghost" data-act="descendants" title="عرض هذا الشخص وذريته فقط على الشجرة">🌿 النسل فقط</button><button type="button" class="ghost" data-act="ancestors" title="عرض خط آباء وأجداد هذا الشخص">📜 الأسلاف فقط</button>${meBtn}<button class="ghost" data-sg="1">📝 اقتراح تصحيح</button></div>`}`;
   /* ann76: إن لم تكن العدّادات محمّلة بعد، حمّلها وأعد رسم الملف إن بقي مفتوحًا */
   if (!S.tagCounts) ensureTagCounts().then(() => { if ($('#profile').open && $('#profile-body').dataset.id === id) profile(id); });
   /* ann85: تسمية زر الإغلاق حسب السياق — رجوع للصورة إن فُتح الملف من وسم */
@@ -1064,7 +1065,7 @@ function memberForm(m, parentId) {
   if (gSel) { const syncGender = () => { const fem = gSel.value === 'female'; for (const n of ['namepub', 'namehid']) { const inp = document.querySelector(`#form-fields [name=${n}]`); if (inp) inp.closest('.fl').style.display = fem ? '' : 'none'; } }; gSel.addEventListener('change', syncGender); syncGender(); }
 }
 function wifeForm(m, existing) { /* ann61: existing = تعديل زوجة موجودة (كان مستحيلًا مع وجود أبناء) */
-  const women = S.members.filter(x => x.gender === 'female').sort(byName);
+  const women = S.members.filter(x => isFemale(x)).sort(byName);
   const fields = [
     { k: 'mode', label: 'نوع الزوجة', type: 'select', val: existing?.member_id ? 'link' : 'new', opts: [['new', 'من خارج الأسرة (اسم نصي)'], ['link', 'من نساء الأسرة (ربط بسجلها)']] },
     { k: 'member', label: 'اخترها من نساء الشجرة (عند الربط)', type: 'select', val: existing?.member_id || '', opts: [['', '—'], ...women.map(w => [w.id, w.full_name])] },
@@ -1554,7 +1555,7 @@ const CORR_FIELDS = [['full_name', 'الاسم الكامل'], ['nickname', 'ا�
 const corrFieldLabel = k => (CORR_FIELDS.find(([v]) => v === k) || [, k])[1];
 function memberFieldText(m, k) {
   if (!m) return '—';
-  if (k === 'gender') return m.gender === 'female' ? 'أنثى' : 'ذكر';
+  if (k === 'gender') return isFemale(m) ? 'أنثى' : 'ذكر';
   if (k === 'is_alive') return m.is_alive === false ? 'متوفى' : 'حي';
   if (k === 'badge_is_job') return m.achievement_badge ? (m.badge_is_job ? 'وظيفة' : 'شارة') : '—';
   if (k === 'wife_mother_id') return S.byId.get(m.wife_mother_id)?.full_name || '—';
@@ -1840,8 +1841,8 @@ function openCityMap(selectedCity = null, viewMode = 'map') {
     return `<button type="button" class="city-chip ${isSel ? 'active' : ''} ${isOrigin ? 'origin' : ''}" data-pick-city="${esc(c)}">${isOrigin ? '👑 ' : '📍 '}${esc(c)} <span class="cnum">${L.length}</span></button>`;
   }).join('');
 
-  const males = activeList.filter(m => m.gender !== 'female').length;
-  const females = activeList.filter(m => m.gender === 'female').length;
+  const males = activeList.filter(m => !isFemale(m)).length;
+  const females = activeList.filter(m => isFemale(m)).length;
   const alive = activeList.filter(m => m.is_alive !== false).length;
   const dead = activeList.filter(m => m.is_alive === false).length;
   const pct = Math.round((activeList.length / total) * 100);
@@ -1969,8 +1970,8 @@ function openFamilyStats() {
   const total = S.members.length || 1;
   const alive = S.members.filter(m => m.is_alive !== false).length;
   const dead = S.members.filter(m => m.is_alive === false).length;
-  const males = S.members.filter(m => m.gender !== 'female').length;
-  const females = S.members.filter(m => m.gender === 'female').length;
+  const males = S.members.filter(m => !isFemale(m)).length;
+  const females = S.members.filter(m => isFemale(m)).length;
   const maxGen = Math.max(1, ...S.members.map(gen));
   
   const alivePct = Math.round((alive / total) * 100);
@@ -2225,7 +2226,7 @@ function relation(a, b) {  // «a هو ___ لـ b»
   const ca = chain(a), cb = chain(b), ids = new Set(cb.map(x => x.id)), da = ca.findIndex(x => ids.has(x.id));
   if (da < 0) return null;
   const L = ca[da], db = cb.findIndex(x => x.id === L.id), t = KIN[da + ',' + db];
-  return { L, da, db, term: t ? t[a.gender === 'female' ? 1 : 0] : `قريب (يجمعكما الجد ${L.full_name}، وبعد ${a.full_name} ${da} أجيال وبعد ${b.full_name} ${db})` };
+  return { L, da, db, term: t ? t[isFemale(a) ? 1 : 0] : `قريب (يجمعكما الجد ${L.full_name}، وبعد ${a.full_name} ${da} أجيال وبعد ${b.full_name} ${db})` };
 }
 function kinView() {
   const A = $('#kin-a')?.value, B = $('#kin-b')?.value, a = S.byId.get(A), b = S.byId.get(B), out = $('#kin-out'); if (!out) return;
@@ -2451,7 +2452,7 @@ function openFamilyGame() {
       const father = S.byId.get(target.father_id);
       if (!father) return generateQuestion();
 
-      const wrong = S.members.filter(m => m.id !== father.id && m.gender !== 'female' && gen(m) === gen(father));
+      const wrong = S.members.filter(m => m.id !== father.id && !isFemale(m) && gen(m) === gen(father));
       const shuffledWrong = wrong.sort(() => 0.5 - Math.random()).slice(0, 3);
       const opts = [father, ...shuffledWrong].sort(() => 0.5 - Math.random());
 
@@ -3377,7 +3378,7 @@ $('#m-csv').onclick = menuClose(() => {
   if (S.role !== 'owner') { toast('تصدير إكسل متاح للمالك فقط'); return; }
   const cell = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
   const head = ['الاسم', 'الكنية', 'الأب', 'الجيل', 'الجنس', 'الحالة', 'الميلاد', 'الوفاة', 'المدينة', 'الشارة', 'نوع الشارة', ...(canEdit() ? ['الهاتف'] : [])];
-  const rows = S.members.slice().sort(byName).map(m => [m.full_name, m.nickname, S.byId.get(m.father_id)?.full_name, gen(m), m.gender === 'female' ? 'أنثى' : 'ذكر',
+  const rows = S.members.slice().sort(byName).map(m => [m.full_name, m.nickname, S.byId.get(m.father_id)?.full_name, gen(m), isFemale(m) ? 'أنثى' : 'ذكر',
     m.is_alive === false ? 'متوفى' : 'حي', m.birth_year_text || (m.birth_date || '').slice(0, 4), m.death_year_text || (m.death_date || '').slice(0, 4), m.city, m.achievement_badge, m.achievement_badge ? (m.badge_is_job ? 'وظيفة' : 'شارة') : '', ...(canEdit() ? [m.phone] : [])]);
   const blob = new Blob(['\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `al-matarid-names-${new Date().toISOString().slice(0, 10)}.csv` });
@@ -3848,7 +3849,7 @@ function familyEditor(fid) {
   /* الجولة 13 (ج): رفض الفتح من العميل لغير المصرح لهم — كما تفعل شاشة البطاقات وإعادة الترتيب (الحفظ نفسه يرفضه الخادم أصلاً) */
   if (!canEdit() && S.role !== 'branch') { toast('هذه الميزة متاحة للمالك والمحرر ومسؤول الفرع فقط.'); return; }
   if (!fid) {
-    const opts = [['', 'اختر…'], ...S.members.filter(m => m.gender !== 'female').sort(byName).map(m => [m.id, m.full_name])];
+    const opts = [['', 'اختر…'], ...S.members.filter(m => !isFemale(m)).sort(byName).map(m => [m.id, m.full_name])];
     return openForm('محرر العائلة: اختر الأب', [{ k: 'f', label: 'الأب', type: 'select', opts }], d => { if (!d.f) throw new Error('اختر الأب'); setTimeout(() => familyEditor(d.f), 0); });
   }
   const f = S.byId.get(fid); if (!f) return;
@@ -3857,7 +3858,7 @@ function familyEditor(fid) {
    <h3>الزوجات</h3>
    ${wives.map(w => `<div class="evrow"><div><b>${esc(w.full_name)}</b>${w.member_id ? '<small>مرتبطة بسجلها في الشجرة</small>' : ''}</div></div>`).join('') || '<p class="sub">لا زوجات مسجلات — أضف من ملف الأب.</p>'}
    <h3>الأبناء (${kids.length}) — عدّل الاسم أو الجنس في مكانه</h3>
-   ${kids.map(k => `<div class="frow"><input data-kn="${k.id}" value="${esc(k.full_name)}"><select data-kg="${k.id}"><option value="male"${k.gender !== 'female' ? ' selected' : ''}>ذكر</option><option value="female"${k.gender === 'female' ? ' selected' : ''}>أنثى</option></select></div>`).join('') || '<p class="sub">لا أبناء بعد.</p>'}
+   ${kids.map(k => `<div class="frow"><input data-kn="${k.id}" value="${esc(k.full_name)}"><select data-kg="${k.id}"><option value="male"${!isFemale(k) ? ' selected' : ''}>ذكر</option><option value="female"${isFemale(k) ? ' selected' : ''}>أنثى</option></select></div>`).join('') || '<p class="sub">لا أبناء بعد.</p>'}
    <h3>إضافة أبناء دفعة واحدة</h3>
    <p class="sub">اسم في كل سطر، وتُضاف كلها عند الحفظ. للبنات اختم السطر بكلمة «بنت».</p>
    <textarea id="fe-new" rows="4" placeholder="اسم الابن الأول&#10;اسم الابنة الثانية بنت"></textarea>
@@ -4269,7 +4270,7 @@ function openLineageCard(targetId = null) {
   const statusStr = target.is_alive === false ? 'رحمه الله' : 'حفظه الله ورعاه';
   const branchName = root ? root.full_name : 'آل مطارد';
 
-  const isFem = target.gender === 'female';
+  const isFem = isFemale(target);
   const chainNames = chain.map(c => c.first || c.full_name.split(' ')[0]);
   let fullLineageText = '';
   for (let i = 0; i < chainNames.length; i++) {
@@ -6021,7 +6022,7 @@ $('#m-wa-announcements').onclick = menuClose(() => openWaAnnouncements());
 /* ---------- 61) قسم وبوابة نساء العائلة (فرع تجربة) ---------- */
 function showWomenDirectory() {
   /* الجولة 14 (مقترح 2): كان الفلتر يُدخل كل من لا يبدأ اسمه بـ«ابن» — أي أغلب الرجال. الإناث فقط. */
-  const women = S.members.filter(m => m.gender === 'female');
+  const women = S.members.filter(m => isFemale(m));
   const roots = S.roots || [];
 
   const html = `
@@ -6157,7 +6158,7 @@ function showWomenDirectory() {
    عند إصداره، ويصدره المالك/المحرر/مسؤول الفرع (داخل فرعه)؛ إصدار كود
    جديد للعضوة نفسها يلغي السابق. */
 async function issueWomenCode(m) {
-  if (!m || m.gender !== 'female') return;
+  if (!m || !isFemale(m)) return;
   if (CFG.DEMO) return toast('إصدار أكواد البوابة متاح في النسخة الحية فقط');
   let r;
   try { r = await rpc('secure_issue_women_code', { p_member_id: m.id, p_passcode: S.code }); }
@@ -7019,7 +7020,7 @@ function openCsvImportModal() {
         <td><input type="checkbox" data-c-idx="${idx}" ${c.selected ? 'checked' : ''}></td>
         <td><b>${esc(c.full_name)}</b> ${c.is_duplicate ? '<span style="color:#f87171;font-size:.7rem">(اسم مسجل مسبقاً)</span>' : ''}</td>
         <td>${esc(c.father_name || 'غير محدد')}</td>
-        <td>${c.gender === 'female' ? 'أنثى' : 'ذكر'}</td>
+        <td>${isFemale(c) ? 'أنثى' : 'ذكر'}</td>
         <td>${esc(c.city)}</td>
         <td>${esc(c.birth_year_text || '—')}</td>
         <td>${c.is_alive ? 'حي' : 'متوفى'}</td>
@@ -7190,7 +7191,7 @@ function renderHourglassSvg(m) {
     const y = 340;
     svg += `<g style="cursor:pointer" data-m04="alt-charts" data-m04-id="${kid.id}" data-m04-kind="hourglass">`;
     svg += `<rect x="${x - 40}" y="${y - 14}" width="80" height="28" rx="6" fill="#0f172a" stroke="#38bdf8"/>`;
-    svg += `<text x="${x}" y="${y + 4}" fill="#fff" font-size="9" font-weight="700" text-anchor="middle">${kid.gender === 'female' ? '👧' : '👦'} ${esc(kid.first || kid.full_name.split(' ')[0])}</text>`;
+    svg += `<text x="${x}" y="${y + 4}" fill="#fff" font-size="9" font-weight="700" text-anchor="middle">${isFemale(kid) ? '👧' : '👦'} ${esc(kid.first || kid.full_name.split(' ')[0])}</text>`;
     svg += `</g>`;
     svg += `<line x1="${cx}" y1="${cy + 38}" x2="${x}" y2="${y - 14}" stroke="#38bdf8" stroke-width="1.2" opacity="0.6"/>`;
   });
@@ -7206,7 +7207,7 @@ function renderDescendantsTreeHtml(m) {
     return `
       <div style="margin-right:${depth ? '20px' : '0'};padding-right:${depth ? '12px' : '0'};border-right:${depth ? '2px solid rgba(245,158,11,.4)' : 'none'};margin-top:6px">
         <div style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer" data-m04="alt-charts" data-m04-id="${person.id}" data-m04-kind="descendants">
-          <span style="font-size:1.1rem">${person.gender === 'female' ? '🌸' : '🌿'}</span>
+          <span style="font-size:1.1rem">${isFemale(person) ? '🌸' : '🌿'}</span>
           <b style="color:${depth === 0 ? 'var(--gold)' : '#fff'};font-size:.88rem">${esc(person.full_name)}</b>
           <span class="bd" style="font-size:.68rem">الجيل ${gen(person)}</span>
           ${children.length ? `<span style="font-size:.7rem;color:var(--mut)">(${children.length} أبناء)</span>` : ''}
@@ -8574,7 +8575,7 @@ function openSiblingReorderModal(selectedParentId) {
             <div style="flex:1;min-width:0">
               <b style="display:block;font-size:.9rem;color:#f8fafc">${esc(cardName(child))}</b>
               <div style="font-size:.73rem;color:var(--mut)">
-                ${child.gender === 'female' ? '👧 أنثى' : '👦 ذكر'}
+                ${isFemale(child) ? '👧 أنثى' : '👦 ذكر'}
                 ${child.birth_year_text ? ` · مواليد ${esc(child.birth_year_text)}` : ''}
               </div>
             </div>
@@ -8616,7 +8617,7 @@ function openSiblingReorderModal(selectedParentId) {
         <div style="flex:1;min-width:0">
           <b style="display:block;font-size:.9rem;color:#f8fafc">${esc(cardName(child))}</b>
           <div style="font-size:.73rem;color:var(--mut)">
-            ${child.gender === 'female' ? '👧 أنثى' : '👦 ذكر'}
+            ${isFemale(child) ? '👧 أنثى' : '👦 ذكر'}
             ${child.birth_year_text ? ` · مواليد ${esc(child.birth_year_text)}` : ''}
           </div>
         </div>
@@ -13583,7 +13584,7 @@ function lstoryYearLabel(iso, text) {
 // no guessed birthplace, no education/Quran claims, no fabricated testimonials.
 // d = {father, mother, wives, kids, husband, lh, isVisitor}
 function lifeStoryMilestones(m, d) {
-  const fem = m.gender === 'female';
+  const fem = isFemale(m);
   const list = [];
   const loc = d.lh ? 'محمية 🔒' : (m.city || 'غير محددة');
   const bLabel = lstoryYearLabel(m.birth_date, m.birth_year_text);
@@ -15699,7 +15700,7 @@ function buildGedcom(scope = 'all') {
   for (const m of indiList) {
     lines.push('0 @' + gid(m.id) + '@ INDI');
     lines.push('1 NAME ' + gedClean(m.full_name) + ' /آل مطارد/');
-    lines.push('1 SEX ' + (m.gender === 'female' ? 'F' : m.gender === 'male' ? 'M' : 'U'));
+    lines.push('1 SEX ' + (isFemale(m) ? 'F' : m.gender === 'male' ? 'M' : 'U'));
     lines.push(...indiDates(m));
     for (const f of (famcOf.get(m.id) || [])) lines.push('1 FAMC @' + f + '@');
     for (const f of (famsOf.get(m.id) || [])) lines.push('1 FAMS @' + f + '@');
