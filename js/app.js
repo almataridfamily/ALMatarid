@@ -140,7 +140,7 @@ async function load(code) {
       const cached = await loadCachedBundle();
       if (cached && cached.bundle && Array.isArray(cached.bundle.members) && cached.bundle.members.length
           && (!cached.savedAt || Date.now() - cached.savedAt <= 864e5)
-          && (!cached.codeHash || cached.codeHash === _codeHash(code))) {
+          && cached.codeHash === _codeHash(code)) { /* الجولة 14 (مقترح 6): مطابقة بصمة الرمز إلزامية — نسخة بلا بصمة تُرفض */
         b = cached.bundle; offline = true; cachedAt = cached.savedAt;
       } else throw e; /* بلا نسخة محفوظة صالحة — يتصرف الإقلاع كما قبل */
     }
@@ -195,8 +195,10 @@ $('#gate-x').onclick = () => $('#gate').close();
 const canEdit = () => ['owner', 'editor'].includes(S.role);
 /* ميزة 3: الزائر (أو من لم يدخل بعد) لا يرى بيانات الأحياء الشخصية (ميلاد تفصيلي/مدينة/هاتف/كنية/نبذة/صورة/صوت) — تظهر للأقارب المسجلين فقط — والمالك يستطيع إيقاف الحماية من جدول الميزات */
 const livingHidden = m => featOn('living-privacy') && ((S.role === 'visitor' || !S.role) && !S.code) && m.is_alive !== false;
-/* هل الميزة ظاهرة؟ (نظام الإخفاء — الجولة الخامسة) — الافتراضي: الكل مخفي إلا حماية الأحياء */
-const featOn = k => (S.visibleFeatures || []).includes(k);
+/* هل الميزة ظاهرة؟ (نظام الإخفاء — الجولة الخامسة) — الافتراضي: الكل مخفي إلا حماية الأحياء.
+   الجولة 14 (مقترح 3): الأقسام الأساسية الستة (def:true في السجل) ظاهرة افتراضياً كما كانت قبل
+   دمجها في السجل، ويخفيها المالك صراحة فتُحفظ بصيغة '-key' في قائمة الظهور نفسها (بلا SQL جديد). */
+const featOn = k => { const v = S.visibleFeatures || []; if (v.includes('-' + k)) return false; if (v.includes(k)) return true; try { const f = featByKey(k); return !!(f && f.def); } catch (e) { return false; } };
 const delegateName = b => S.byId.get(b?.delegate_id)?.full_name || b?.label || '';
 const inBranch = m => { for (let p = m, i = 0; p && i < 60; p = S.byId.get(p.father_id), i++) if (p.id === S.branch?.root_id) return true; return false; };
 const canMember = m => canEdit() || (S.role === 'branch' && inBranch(m));
@@ -796,8 +798,7 @@ function profile(id) {
   const m = S.byId.get(id); if (!m) return;
   const father = S.byId.get(m.father_id), wives = S.wives.filter(w => w.husband_id === m.id), mother = S.wives.find(w => w.id === m.wife_mother_id);
   const hub = S.wives.find(w => w.member_id === m.id), husband = hub ? S.byId.get(hub.husband_id) : null;
-  /* ann82: التاريخ الكامل هجري + ميلادي إن وُجد، وإلا سنة الميلاد النصية */
-  const datePair = iso => { if (!iso) return ''; const h = hijriShort(new Date(iso + 'T00:00:00Z')); return `${h} (${iso.replaceAll('-', '/')}م)`; };
+  /* ann82: التاريخ الكامل هجري + ميلادي إن وُجد، وإلا سنة الميلاد النصية (datePair عامة — الجولة 14) */
   const isVisitor = (S.role === 'visitor' || !S.role) && !S.code;
   const isLiving = m.is_alive !== false;
   const lh = livingHidden(m); /* ميزة 3: إخفاء بيانات الأحياء عن الزوار — يحترم مفتاح الإظهار (إيقاف الحماية من جدول الميزات يُظهرها) */
@@ -1354,6 +1355,9 @@ function hijriToGreg(y, m, d) {
 }
 const hijriLong = d => { try { return new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d); } catch (e) { console.warn('[almatarid]', e); return ''; } };
 const hijriShort = d => { try { return new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'numeric', year: 'numeric' }).format(d); } catch (e) { console.warn('[almatarid]', e); return ''; } };
+/* الجولة 14 (مقترح 1): datePair كانت معرّفة داخل profile() فقط وتُستدعى من دفتر العائلة وذكرى الوفاة
+   ودليل النساء خارجها → ReferenceError عند عرض تاريخ تفصيلي. نُقلت للنطاق العام بنفس السلوك حرفياً. */
+const datePair = iso => { if (!iso) return ''; const h = hijriShort(new Date(iso + 'T00:00:00Z')); return `${h} (${iso.replaceAll('-', '/')}م)`; };
 const localDT = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 function showInfo(html) { $('#profile-body').dataset.id = ''; $('#profile-body').innerHTML = html; const p = $('#profile'); if (!p.open) p.showModal(); }
 const evWhen = e => new Date(e.event_date).toLocaleString('ar-SA-u-ca-gregory', { dateStyle: 'medium', timeStyle: 'short' });
@@ -3812,6 +3816,8 @@ async function silentRefresh() {
   try {
     const b = await getBundle();
     if (!b.ok) return;
+    /* الجولة 14 (مقترح 4): حزمة أعضاؤها فارغون لا تستبدل بيانات سليمة قائمة — خطأ خادمي مؤقت لا يفرّغ الشجرة */
+    if (!(b.members || []).length && S.members.length) { console.warn('[almatarid] silentRefresh: تجاهل حزمة فارغة'); return; }
     if (S.offline) { S.offline = false; const offEl = $('#offline'); if (offEl) offEl.hidden = true; toast('📶 عاد الاتصال — تم تحديث الشجرة'); }
     cacheBundle(b); /* E-03: تحديث النسخة المحفوظة دون اتصال عند كل تحديث ناجح */
     /* الجولة 12: احسب التوقيع من الحزمة الجديدة قبل الاستبدال، ووسّعه ليشمل
@@ -3905,9 +3911,10 @@ const featLabel = (k, arLabel) => isEn() ? ((FEAT_EN && FEAT_EN[k]) || arLabel) 
 function renderFeat() {
   const nav = $('#feat');
   if (nav) {
-    const list = FEAT.filter(([k]) => (S.featured || []).includes(k) && (k !== 'cards' || ['owner', 'editor', 'branch'].includes(S.role))).map(([k, label]) => [k, featLabel(k, label)]); /* ann44 */
-    /* نظام الإخفاء: بطاقات الميزات المثبّتة (من الـ64) تُلحق ببطاقات الأقسام الأساسية — المجموع سقفه 6 */
-    const pins = (S.pinnedFeatures || []).filter(k => { const f = FEATURES.find(x => x.key === k); return f && f.btn && featOn(k) && featRoleOk(f) && !NO_STRIP_PIN.includes(k); }).map(k => [k, fname(FEATURES.find(x => x.key === k))]);
+    /* الجولة 14: قسم أساسي أخفاه المالك من جدول الميزات لا يظهر بطاقته في الشريط المميز أيضاً */
+    const list = FEAT.filter(([k]) => (S.featured || []).includes(k) && (!featByKey(k) || featOn(k)) && (k !== 'cards' || ['owner', 'editor', 'branch'].includes(S.role))).map(([k, label]) => [k, featLabel(k, label)]); /* ann44 */
+    /* نظام الإخفاء: بطاقات الميزات المثبّتة تُلحق ببطاقات الأقسام الأساسية — المجموع سقفه 6، وبلا تكرار لقسم مميز أصلاً */
+    const pins = (S.pinnedFeatures || []).filter(k => { const f = FEATURES.find(x => x.key === k); return f && f.btn && featOn(k) && featRoleOk(f) && !NO_STRIP_PIN.includes(k) && !(S.featured || []).includes(k); }).map(k => [k, fname(FEATURES.find(x => x.key === k))]);
     const all = list.concat(pins);
     nav.hidden = !all.length;
     nav.innerHTML = all.map(([k, label]) => `<button type="button" class="feat-btn" data-feat-go="${k}">${esc(label)}</button>`).join('');
@@ -3943,7 +3950,8 @@ function initFeatToggles() {
 }
 
 /* ---------- نظام إخفاء الميزات + جدول المنبثقة + الشريط المثبّت (الجولة الخامسة) ---------- */
-/* أمر المالك 2026-11-24: كل الميزات الـ64 (الـ44 + الـ19 + بوابة النساء) مخفية افتراضياً، والمالك وحده
+/* أمر المالك 2026-11-24: كل الميزات الـ66 (الـ44 + الـ19 + بوابة النساء + تقسيم الميثاق/التراجم) مخفية افتراضياً،
+   والجولة 14 أضافت الأقسام الأساسية الستة ظاهرة افتراضياً (المجموع 72)، والمالك وحده
    يظهرها من جدول منبثق (مجمّع حسب الفئة + بحث) بمفتاح مستقل لكل ميزة؛ والرئيسية تحمل فقط المثبّت
    (شريط واحد حتى 6 بطاقات). التخزين خادمي (system_settings.visible_features / pinned_features)
    عبر get_feature_flags / secure_set_feature_flags في 02_trial_additions.sql، مع احتياط localStorage. */
@@ -3959,6 +3967,15 @@ const FEATURES = [
   { key: 'approx-dates', btn: null, cat: 'privacy', kind: 'setting', name: '📅 التواريخ التقريبية', desc: '«نحو 1320 هـ» و«بين عامين» للأجداد القدامى في نموذج العضو' },
   { key: 'this-is-me', btn: '#m-this-is-me', cat: 'privacy', name: '👤 زر «هذا أنا»', desc: 'حدّد موقعك في الشجرة لعرض أقاربك وتوسيطها عليك' },
   { key: 'photo-album', btn: null, cat: 'privacy', kind: 'profile', name: '🖼️ ألبوم صور لكل عضو', desc: 'صور كل عضو مجمّعة في ألبومه (يُفتح من ملف العضو)' },
+  /* الجولة 14 (مقترح 3): الأقسام الأساسية الستة دخلت السجل ليتحكم المالك بإظهارها/إخفائها من جدول
+     الميزات، وهي ظاهرة افتراضياً (def) كما كانت قبل الدمج — لا تختفي عن العائلة بعد التحديث،
+     وبوابات أدوارها كما هي (إكسل والاقتراحات للمالك، البطاقات للمالك/المحرر/مسؤول الفرع). */
+  { key: 'names', btn: '#m-names', cat: 'charts', def: true, name: '📋 جميع الأسماء', desc: 'قسم أساسي: بحث وقائمة بجميع أسماء أعضاء الأسرة' },
+  { key: 'honor', btn: '#m-honor', cat: 'heritage', def: true, name: '🏅 لوحة الشرف', desc: 'قسم أساسي: شارات التميز — المؤسس وحفظة كتاب الله والشاعر' },
+  { key: 'kin', btn: '#m-kin', cat: 'charts', def: true, name: '🧭 مستكشف القرابة', desc: 'قسم أساسي: صلة القرابة بين عضوين عبر خط الآباء' },
+  { key: 'inbox', btn: '#m-inbox', cat: 'share', def: true, role: 'owner', name: '📥 صندوق الاقتراحات', desc: 'قسم أساسي للمالك فقط: الاقتراحات والتصحيحات الواردة — لا يُحذف أي طلب' },
+  { key: 'csv', btn: '#m-csv', cat: 'data', def: true, role: 'owner', name: '📊 تصدير إكسل', desc: 'قسم أساسي للمالك فقط: تصدير بيانات الأعضاء إلى ملف إكسل' },
+  { key: 'cards', btn: '#m-cards', cat: 'share', def: true, roles: ['owner', 'editor', 'branch'], name: '💌 بطاقات التهاني والتعازي', desc: 'قسم أساسي للمالك والمحرر ومسؤولي الفروع: بطاقات التهاني والتعازي' },
   /* البيانات والجودة */
   { key: 'data-quality', btn: '#m-data-quality', cat: 'data', name: '✅ لوحة جودة البيانات', desc: 'تنبيهات عن البيانات الناقصة أو المتناقضة في الشجرة' },
   { key: 'date-conflicts', btn: '#m-data-quality', cat: 'data', name: '⚠️ كشف تناقض التواريخ', desc: 'تنبيه عند وفاة قبل الميلاد أو تواريخ مستحيلة' },
@@ -4028,7 +4045,7 @@ const FEATURES = [
   { key: 'fullstats', btn: '#m-fullstats', cat: 'council', name: '📊 الإحصائيات', desc: 'إحصائيات الشجرة: الأجيال والأعداد والمدن' }
 ];
 const featByKey = k => FEATURES.find(f => f.key === k);
-const featRoleOk = f => f.role !== 'owner' || S.role === 'owner';
+const featRoleOk = f => (!f.role || f.role === S.role) && (!f.roles || f.roles.includes(S.role)); /* الجولة 14: roles لقسم البطاقات (مالك/محرر/فرع) */
 const pinTotal = () => (S.featured || []).length + (S.pinnedFeatures || []).length;
 const LS_VIS = 'almatarid_visible_features', LS_PIN = 'almatarid_pinned_features';
 async function loadFeatureFlags() {
@@ -4038,7 +4055,7 @@ async function loadFeatureFlags() {
   let v = null, p = null;
   if (!CFG.DEMO) { try { const r = await rpc('get_feature_flags', {}); if (r && r.success !== false) { v = r.visible; p = r.pinned; } } catch (e) { console.warn('[almatarid]', e); /* SQL التجريبي لم يُشغَّل بعد — احتياط localStorage */ } }
   if (v == null) { try { v = JSON.parse(localStorage.getItem(LS_VIS) || 'null'); p = JSON.parse(localStorage.getItem(LS_PIN) || 'null'); } catch (e) { console.warn('[almatarid]', e); } }
-  if (Array.isArray(v)) S.visibleFeatures = v.filter(k => featByKey(k));
+  if (Array.isArray(v)) S.visibleFeatures = v.filter(k => featByKey(k) || (typeof k === 'string' && k[0] === '-' && featByKey(k.slice(1))?.def)); /* الجولة 14: إبقاء إخفاء الأقسام الأساسية الصريح '-key' */
   if (Array.isArray(p)) S.pinnedFeatures = p.filter(k => { const f = featByKey(k); return f && f.btn && !NO_STRIP_PIN.includes(k); });
   applyFeatureVisibility(); renderFeat();
 }
@@ -4073,13 +4090,16 @@ function openFeature(key) {
 async function toggleFeatureVisibility(key) {
   if (S.role !== 'owner') { toast(T('toastVisOwnerOnly')); return; }
   const f = featByKey(key); if (!f) return;
-  const vis = new Set(S.visibleFeatures || []);
-  vis.has(key) ? vis.delete(key) : vis.add(key);
-  if (!vis.has(key)) S.pinnedFeatures = (S.pinnedFeatures || []).filter(k => k !== key); /* إخفاء ميزة مثبّتة يلغي تثبيتها */
-  S.visibleFeatures = FEATURES.map(x => x.key).filter(k => vis.has(k));
+  /* الجولة 14: الأقسام الأساسية (def) ظاهرة افتراضياً — إخفاؤها يُحفظ '-key' وإظهارها يحذف العلامة،
+     وبقية الميزات كما كانت: وجود المفتاح = ظاهرة. */
+  const wasOn = featOn(key);
+  const vis = (S.visibleFeatures || []).filter(k => k !== key && k !== '-' + key);
+  if (wasOn) { if (f.def) vis.push('-' + key); } else if (!f.def) vis.push(key);
+  if (wasOn) S.pinnedFeatures = (S.pinnedFeatures || []).filter(k => k !== key); /* إخفاء ميزة مثبّتة يلغي تثبيتها */
+  S.visibleFeatures = vis;
   applyFeatureVisibility(); renderFeat(); openFeaturesTable();
   await saveFeatureFlags();
-  toast(vis.has(key) ? T('toastShown') + fname(f) : T('toastHidden') + fname(f));
+  toast(!wasOn ? T('toastShown') + fname(f) : T('toastHidden') + fname(f));
 }
 async function toggleFeaturePin(key) {
   if (S.role !== 'owner') { toast(T('toastPinOwnerOnly')); return; }
@@ -6000,7 +6020,8 @@ $('#m-wa-announcements').onclick = menuClose(() => openWaAnnouncements());
 
 /* ---------- 61) قسم وبوابة نساء العائلة (فرع تجربة) ---------- */
 function showWomenDirectory() {
-  const women = S.members.filter(m => m.gender === 'female' || (m.full_name && !m.full_name.startsWith('ابن ')));
+  /* الجولة 14 (مقترح 2): كان الفلتر يُدخل كل من لا يبدأ اسمه بـ«ابن» — أي أغلب الرجال. الإناث فقط. */
+  const women = S.members.filter(m => m.gender === 'female');
   const roots = S.roots || [];
 
   const html = `
@@ -6194,6 +6215,10 @@ function openWomenPortal() {
 
           <p style="font-size:.75rem;color:#fbcfe8;margin:4px 0;line-height:1.6">
             🔒 الكود شخصي لكِ وحدك — يصدره المالك أو المحرر أو مسؤول الفرع لكل داخلة على حدة، ويُتحقق منه في الخادم مع اسمك المسجل في الشجرة؛ لا تشاركيه مع أحد.
+          </p>
+
+          <p style="font-size:.75rem;color:#e2e8f0;margin:4px 0;line-height:1.6">
+            🔑 ليس لديكِ كود بعد؟ اطلبي كودك عبر التطبيق بعد إثبات القرابة، أو تواصلي مع المالك أو المحرر أو مسؤول فرعك أو مشرفة النساء ليُصدر لكِ كودك الشخصي.
           </p>
 
           <p id="wg-err" style="color:#f87171;font-size:.8rem;margin:4px 0" hidden></p>
@@ -9325,7 +9350,7 @@ MENU_EN = {
   'ms-tools': '🔍 Search, Alerts & Tools',
   'ms-export': '📦 Export & Import'
 };
-/* أسماء الميزات الـ66 بالإنجليزية (لجدول الميزات والشريط المثبّت) — الجولة 10 */
+/* أسماء الميزات الـ72 بالإنجليزية (لجدول الميزات والشريط المثبّت) — الجولة 10 */
 FEATURES_EN = {
   'daily-backup': ['💾 Daily Automatic Backup', 'Daily database backup with a notification to the owner'],
   'snapshot-restore': ['📸 Restore from Snapshot', 'Restore the tree from a previous snapshot with double confirmation'],
@@ -9334,6 +9359,12 @@ FEATURES_EN = {
   'approx-dates': ['📅 Approximate Dates', '“Around 1320H” and “between two years” for old ancestors in the member form'],
   'this-is-me': ['👤 “This Is Me” Button', 'Mark your place in the tree to view your relatives and center it on you'],
   'photo-album': ['🖼️ Photo Album for Each Member', 'Each member’s photos grouped in their album (opens from the member profile)'],
+  'names': ['📋 All Names', 'Core section: search and list of all family members’ names'],
+  'honor': ['🏅 Honor Board', 'Core section: distinction badges — founder, Qur’an memorizers, poet'],
+  'kin': ['🧭 Kinship Explorer', 'Core section: relationship between two members via the paternal line'],
+  'inbox': ['📥 Suggestions Inbox', 'Core owner-only section: incoming suggestions and corrections — nothing is ever deleted'],
+  'csv': ['📊 Excel Export', 'Core owner-only section: export member data to an Excel file'],
+  'cards': ['💌 Greeting & Condolence Cards', 'Core section for owner, editor and branch managers: greeting and condolence cards'],
   'data-quality': ['✅ Data Quality Dashboard', 'Alerts about missing or conflicting data in the tree'],
   'date-conflicts': ['⚠️ Date Conflict Detection', 'Alert on death before birth or impossible dates'],
   'completion-hints': ['💡 Tree Completion Hints', 'Suggestions to fill the gaps in the tree'],
