@@ -273,7 +273,7 @@ const _officeBadgeCache = new WeakMap();
 function officeBadgeHtml(m) {
   if (!m || !m.full_name || m.name_masked) return '';
   if (_officeBadgeCache.has(m)) return _officeBadgeCache.get(m);
-  const mp = _officeNameParts(m.full_name);
+  const mp = _officeNameParts(cardLongName(m)); /* الاسم الكامل في البيانات قد يكون الأول فقط، والسلسلة من الآباء هي المطابِقة */
   const labels = [];
   if (mp.length >= 3) for (const seed of COUNCIL_OFFICE_SEED) {
     const lab = OFFICE_BADGE_LABEL[seed.office]; if (!lab) continue;
@@ -8982,7 +8982,7 @@ I18N = {
     councilChangeOffice: 'تغيير الحامل',
     councilHolder: 'الحامل (من أفراد الشجرة)',
     councilVacant: 'شاغر — لم يُعيَّن بعد',
-    councilSecNote: 'بقية الأمناء بانتظار قائمة عمر — يُضاف كل منصب جديد هنا.',
+    councilSecNote: 'فترات المناصب بحسب تواريخ اجتماعات الأسرة السنوية.',
     councilPeriodBasis: 'الفترات بحسب تواريخ اجتماعات الأسرة السنوية',
     councilFormerEmpty: 'لا يوجد أعضاء سابقون بعد.',
     councilCurrentEmpty: 'لم يُشكَّل المجلس بعد — يضيف المالك أو المحرر أعضاءه من أفراد الشجرة.',
@@ -9243,7 +9243,7 @@ I18N = {
     councilChangeOffice: 'Change holder',
     councilHolder: 'Holder (from the tree)',
     councilVacant: 'Vacant — not appointed yet',
-    councilSecNote: 'The remaining secretary posts await Omar’s list — each new post is added here.',
+    councilSecNote: 'Office terms follow the annual family meeting dates.',
     councilPeriodBasis: 'Periods are based on the annual family meeting dates',
     councilFormerEmpty: 'No former members yet.',
     councilCurrentEmpty: 'The council has not been formed yet — the owner or editor adds its members from the tree.',
