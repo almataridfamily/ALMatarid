@@ -14494,6 +14494,11 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                 ` : ''}
               </div>
 
+              ${memberSubTab === 'current' && officeHolder('عميد الأسرة') ? (() => { const dean = officeHolder('عميد الأسرة'); return `
+              <div style="border:1.5px solid var(--gold);border-radius:10px;padding:12px 14px">
+                <b style="color:var(--gold);font-size:.95rem">🏛️ عميد الأسرة — على رأس المجلس</b>
+                <div class="council-grid" style="margin-top:10px">${memberCard({ ...dean, name: dean.holderName, memberId: dean.holderMemberId, role: dean.office, branch: '' }, { noManage: true, currentBadge: true })}</div>
+              </div>`; })() : ''}
               <div class="council-grid">
                 ${shownMembers.length ? shownMembers.map(m => memberCard(m)).join('') : `
                   <div style="text-align:center;padding:32px 10px;color:var(--mut);grid-column:1/-1">
