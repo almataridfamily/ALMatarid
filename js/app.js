@@ -99,7 +99,7 @@ async function clearCachedBundle() {
 
 const ROLES = { visitor: 'زائر', family: 'فرد عائلة', reader: 'قارئ فرع', editor: 'محرر', branch: 'مسؤول فرع', owner: 'مالك' };
 /* الجولة 10 — بقايا البند 1: تسمية الدور عبر T() حتى تترجم مع اللغة (كانت ROLES العربية تُعيدها عربية عند كل applyRole) */
-const roleLabel = r => r === 'owner' ? T('roleOwner') : r === 'editor' ? T('roleEditor') : r === 'branch' ? T('roleBranch') : (ROLES[r] || r);
+const roleLabel = r => r === 'owner' ? T('roleOwner') : r === 'editor' ? T('roleEditor') : r === 'branch' ? T('roleBranch') : r === 'family' ? T('roleFamily') : r === 'reader' ? T('roleReader') : r === 'visitor' ? T('roleVisitor') : (ROLES[r] || r);
 const W = 170, H = 120, GX = 18, GY = 62;
 const COL = ['#f59e0b', '#38bdf8', '#34d399', '#c084fc', '#f472b6', '#fb923c'];
 const S = { members: [], wives: [], byId: new Map(), kids: new Map(), roots: [], open: new Set(), hit: null, saved: null, curId: null, order: [], code: '', onForm: null, branch: null, branches: [], role: 'visitor', view: innerWidth < 700 ? 'list' : 'graph', photos: new Map(), womenVisible: true, accessStats: null, ann: [], tagCounts: null, tagEvents: null, _tagCountsP: null, visibleFeatures: ['living-privacy'], pinnedFeatures: [] };
@@ -203,7 +203,7 @@ const delegateName = b => S.byId.get(b?.delegate_id)?.full_name || b?.label || '
 const inBranch = m => { for (let p = m, i = 0; p && i < 60; p = S.byId.get(p.father_id), i++) if (p.id === S.branch?.root_id) return true; return false; };
 const canMember = m => canEdit() || (S.role === 'branch' && inBranch(m));
 function applyRole() {
-  $('#btn-login').textContent = ['visitor', 'family', 'reader'].includes(S.role) ? T('login') : roleLabel(S.role) + (S.role === 'branch' ? ' · ' + (S.byId.get(S.branch?.root_id)?.full_name || '') : '') + (CFG.DEMO ? ' (تجريبي)' : ''); /* ann50: زر واحد «دخول» للزائر وفرد العائلة، والدور يظهر بعد دخول الإدارة فقط */
+  $('#btn-login').textContent = S.role === 'visitor' || !S.role ? T('login') : roleLabel(S.role) + (S.role === 'branch' ? ' · ' + (S.byId.get(S.branch?.root_id)?.full_name || '') : '') + ' · ' + T('logout') + (CFG.DEMO ? ' (تجريبي)' : ''); /* ann50: زر واحد «دخول» للزائر وفرد العائلة، والدور يظهر بعد دخول الإدارة فقط */
   $('#adm-menu').hidden = !canEdit(); $('#m-settings').hidden = $('#m-branches').hidden = $('#m-log').hidden = $('#m-snap').hidden = $('#m-backups').hidden = S.role !== 'owner'; $('#m-inbox').hidden = S.role !== 'owner'; /* ann59: صندوق الاقتراحات والشكاوى للمالك فقط */ $('#m-family').hidden = !canEdit();
   $('#m-cards').hidden = !['owner', 'editor', 'branch'].includes(S.role); /* ann44: صفحة البطاقات مقفلة عن الزوار (قرار المالك 2026-10-24) */
   $('#m-branch-perms').hidden = !['owner', 'editor', 'branch'].includes(S.role); /* الجولة 10 — البند 5: لوحة الصلاحيات للمالك والمحرر ومسؤول الفرع */
@@ -217,7 +217,7 @@ $('#btn-login').onclick = async () => {
     S.branch = S.role === 'branch' ? { root_id: S.branches[0]?.root_id || (S.kids.get(S.roots[0]?.id) || [])[0]?.id } : null;
     applyRole(); return render();
   }
-  if (canEdit() || S.role === 'branch') { if (await confirmDlg(T('confirmLogout'))) { sessionStorage.removeItem('code'); sessionStorage.removeItem('almatarid_women_auth'); _womenToken = null; _womenTokenExp = 0; await clearCachedBundle().catch(() => {}); location.reload(); } } else showGate();
+  if (S.role && S.role !== 'visitor') { if (await confirmDlg(T('confirmLogout'))) { sessionStorage.removeItem('code'); sessionStorage.removeItem('almatarid_women_auth'); _womenToken = null; _womenTokenExp = 0; await clearCachedBundle().catch(() => {}); location.reload(); } } else showGate();
 };
 
 /* ---------- الفهارس ---------- */
@@ -533,7 +533,7 @@ function renderGraph(fitView) {
 const setT = () => { $('#stage').style.transform = `translate(${V.x}px,${V.y}px) scale(${V.k})`; };
 function fit() {
   const vp = $('#vp'), st = $('#stage'), w = vp.clientWidth, h = vp.clientHeight;
-  V.k = Math.max(.3, Math.min(1, (w - 130) / (st.offsetWidth + 40), h / (st.offsetHeight + 60)));
+  V.k = Math.max(.45, Math.min(1, (w - 130) / (st.offsetWidth + 40), h / (st.offsetHeight + 60))); /* تقرير 18 ديسمبر — البند 10: حد أدنى مقروء للملاءمة */
   V.x = (w - st.offsetWidth * V.k) / 2; V.y = Math.max(12, (h - st.offsetHeight * V.k) / 2); setT(); // ann23: توسيط عمودي أيضًا (طلب المالك: الفتح والملاءمة بالتوسيط)
 }
 function focusHits(pos, X) {  // تعرض كل نتائج البحث معًا (بحدّ أدنى للتصغير)
@@ -564,6 +564,9 @@ addEventListener('pointermove', e => {
 vp.addEventListener('click', e => { if (moved > 8 && !e.target.closest('button')) e.stopPropagation(); }, true);
 vp.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.1 : 1 / 1.1); }, { passive: false });
 $('#z-fit').onclick = fit;
+const zoomCenter = f => { const r = $('#vp').getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, f); };
+$('#z-in').onclick = () => zoomCenter(1.25);
+$('#z-out').onclick = () => zoomCenter(0.8);
 
 /* ---------- القائمة (للجوال) ---------- */
 function node(m) {
@@ -634,6 +637,8 @@ function getArabicSpellingVariants(str) {
   return Array.from(variants);
 }
 
+/* تقرير 18 ديسمبر — البند 4: «بنت» وحدها = الإناث الظاهرات، «ابن/بن» وحده = الذكور */
+const kinGenderOnly = q => { const t = norm(q).split(' ').filter(Boolean); if (t.length !== 1) return null; if (t[0] === 'بنت' || t[0] === 'ابنه') return 'female'; if (t[0] === 'ابن' || t[0] === 'بن') return 'male'; return null; };
 function matchesSearchAndFilter(m, query, filter) {
   if (m.name_masked) return false;
 
@@ -644,6 +649,8 @@ function matchesSearchAndFilter(m, query, filter) {
   if (filter?.branchId && !underRoot(m, filter.branchId) && m.id !== filter.branchId) return false;
 
   if (query && query.trim()) {
+    const gOnly = kinGenderOnly(query);
+    if (gOnly) return m.gender === gOnly;
     const q = stripKin(norm(query));
     const variants = getArabicSpellingVariants(q);
     const mNormName = stripKin(norm(m.full_name || ''));
@@ -697,7 +704,7 @@ function executeSearchAndFilter() {
     }
   }
 
-  if (!q && !hasFilter) {
+  if (!q && !kinGenderOnly(qVal) && !hasFilter) {
     if (S.saved) S.open = S.saved;
     S.saved = S.hit = null;
     return render(true);
@@ -765,8 +772,8 @@ const setPrefHidden = (k, h) => { try { localStorage.setItem(k, h ? '0' : '1'); 
 function syncToggles() {
   const sec = $('#genstep');
   if (sec) {
-    sec.hidden = prefHidden('alm_genstep') || !!S.hit; /* يُخفى أثناء البحث حتى لا تعرض القراءة نطاقًا غير مطابق */
-    if (!S.hit) {
+    sec.hidden = prefHidden('alm_genstep'); /* تقرير 18 ديسمبر — البند 9: أدوات الأجيال تبقى أثناء البحث */
+    {
       const mx = visibleMaxGen();
       const max = S.members.reduce((x, m) => Math.max(x, gen(m)), 1);
       $('#genstep-val').textContent = T('genstep').replace('{n}', mx);
@@ -845,7 +852,7 @@ function profile(id) {
     <dl>${row('الأب', father ? esc(father.full_name) : '')}${row('الأم', mother ? (isVisitor ? 'محمية 🔒' : esc(mother.full_name)) : '')}
       ${row(hub && hub.marriage_status === 'divorced' ? 'زوج سابق' : 'الزوج', husband ? esc(husband.full_name) : '')}
       ${row('الزوجات', wives.map(w => { const wkids = S.members.filter(x => x.wife_mother_id === w.id); const div = w.marriage_status === 'divorced'; return esc(w.full_name) + (w.family_name ? ' (' + esc(w.family_name) + ')' : '') + (div ? ' · <b>زوجة سابقة</b>' : '') + (wkids.length ? ' · أبناؤها: ' + wkids.map(k => esc(k.full_name)).join('، ') : '') + (w.member_id ? ' · من الأسرة' + (S.byId.get(w.member_id)?.name_masked ? '' : ' <button class="x" data-so="' + esc(w.member_id) + '">ملفها</button>') : '') + (canMember(m) ? `<button class="x" data-we="${esc(w.id)}" aria-label="تعديل بيانات الزوجة">✏️</button><button class="x" data-ws="${esc(w.id)}" data-wst="${div ? 'current' : 'divorced'}">${div ? '↩ إعادة كزوجة حالية' : '💔 إنهاء الزواج (طلاق)'}</button><button class="x" data-wd="${esc(w.id)}" aria-label="حذف زوجة">✕</button>` : ''); }).join('، ') + (noMotherKids.length ? (wives.length ? ' · ' : '') + 'أبناء بلا أم مسجلة: ' + noMotherKids.map(k => esc(k.full_name)).join('، ') : ''))}
-      ${row('مسؤول الفرع', esc(delegateName(S.branches.find(x => x.root_id === m.id))))}${row('الأبناء', (S.kids.get(m.id) || []).length || '')}${row('الميلاد', esc(born))}${row('الوفاة', esc(died))}${lh ? '' : row('المدينة', esc(m.city))}${featOn('photo-album') ? row('ألبوم الصور', `<span style="display:inline-flex;align-items:center;gap:6px"><span>${tagCountText(id) || 'صور ومناسبات'}</span><button type="button" class="x" data-act="open-album" style="color:var(--gold);font-weight:700">🖼️ فتح الألبوم ←</button></span>`) : ''}${row('المشاركات', partText(id))}
+      ${row('مسؤول الفرع', esc(delegateName(S.branches.find(x => x.root_id === m.id))))}${row('الأبناء', (S.kids.get(m.id) || []).length ? (S.kids.get(m.id).length + ': ' + S.kids.get(m.id).map(k => k.name_masked ? esc(k.full_name) : '<button class="x" data-so="' + esc(k.id) + '">' + esc(k.full_name) + '</button>').join('، ')) : '')}${row('الميلاد', esc(born))}${row('الوفاة', esc(died))}${lh ? '' : row('المدينة', esc(m.city))}${featOn('photo-album') ? row('ألبوم الصور', `<span style="display:inline-flex;align-items:center;gap:6px"><span>${tagCountText(id) || 'صور ومناسبات'}</span><button type="button" class="x" data-act="open-album" style="color:var(--gold);font-weight:700">🖼️ فتح الألبوم ←</button></span>`) : ''}${row('المشاركات', partText(id))}
       ${row('الهاتف', phoneText)}</dl>
     ${!lh && m.audio_url ? `<audio controls preload="none" src="${esc(m.audio_url)}" style="width:100%"></audio>` : ''}
     ${(m.biography_story || m.bio) && !lh ? `<div class="story">${esc(m.biography_story || m.bio)}</div>` : ''}
@@ -1717,15 +1724,16 @@ $('#m-inbox').onclick = inbox;
 $('#empty').addEventListener('click', e => { if (e.target.id === 'add-root') memberForm(null, null); });
 
 /* ---------- أقسام الاستعراض: الأسماء، المدن، الشرف، القرابة، التصدير ---------- */
-const nameBtn = m => m.name_masked ? '' : `<button class="nl" data-so="${esc(m.id)}">${esc(m.full_name)}<small>${T('genWord')} ${gen(m)}${m.city && !livingHidden(m) ? ' · ' + esc(m.city) : ''}</small></button>`;
+const nameBtn = m => m.name_masked ? '' : `<button class="nl" data-so="${esc(m.id)}">${esc(m.full_name)} <small>${T('genWord')} ${gen(m)}${m.city && !livingHidden(m) ? ' · ' + esc(m.city) : ''}</small></button>`;
 const byName = (a, b) => a.full_name.localeCompare(b.full_name, 'ar');
 const menuClose = fn => () => { $('.more').open = false; fn(); };
 
 function namesList(q = '') {
-  const n = stripKin(norm(q)), L = S.members.filter(m => !n || stripKin(norm(m.full_name)).includes(n) || stripKin(norm(m.nickname)).includes(n)).sort(byName);
+  const gOnly = kinGenderOnly(q);
+  const n = stripKin(norm(q)), L = S.members.filter(m => !m.name_masked && (gOnly ? m.gender === gOnly : (!n || stripKin(norm(m.full_name)).includes(n) || stripKin(norm(m.nickname)).includes(n)))).sort(byName);
   if (!$('#nsrch')) showInfo(`<h2>جميع الأسماء</h2><input id="nsrch" type="search" placeholder="ابحث في الأسماء" autocomplete="off"><p class="sub" id="ncount"></p><div id="nlist"></div>`);
   $('#ncount').textContent = `${L.length} من ${S.members.length}`;
-  $('#nlist').innerHTML = L.slice(0, 300).map(nameBtn).join('') + (L.length > 300 ? '<p class="sub">اكتب في البحث لتضييق النتائج…</p>' : '');
+  $('#nlist').innerHTML = L.map(nameBtn).join('') || '<p class="sub">' + T('noResults') + '</p>'; /* تقرير 18 ديسمبر — البند 15: بلا قصّ للقائمة */
 }
 $('#profile-body').addEventListener('input', e => { if (e.target.id === 'nsrch') namesList(e.target.value); });
 $('#m-names').onclick = menuClose(() => { $('#profile-body').innerHTML = ''; namesList(); $('#nsrch').focus(); });
@@ -2255,11 +2263,12 @@ function kinView() {
   const A = $('#kin-a')?.value, B = $('#kin-b')?.value, a = S.byId.get(A), b = S.byId.get(B), out = $('#kin-out'); if (!out) return;
   if (!a || !b) return out.innerHTML = '<p class="sub">اختر شخصين لمعرفة صلة القرابة بينهما.</p>';
   const r1 = relation(a, b), r2 = relation(b, a);
-  out.innerHTML = r1 ? `<div class="kin"><div><b>${esc(a.full_name)}</b> هو <b>${esc(r1.term)}</b> لـ <b>${esc(b.full_name)}</b></div>
-    <div><b>${esc(b.full_name)}</b> هو <b>${esc(r2.term)}</b> لـ <b>${esc(a.full_name)}</b></div>${r1.L ? `<small>الجد المشترك: ${esc(r1.L.full_name)}</small>` : ''}</div>` : '<p class="sub">لا يوجد جد مشترك في الشجرة.</p>';
+  out.innerHTML = r1 ? `<div class="kin"><div><b>${esc(kinLabel(a))}</b> هو <b>${esc(r1.term)}</b> لـ <b>${esc(kinLabel(b))}</b></div>
+    <div><b>${esc(kinLabel(b))}</b> هو <b>${esc(r2.term)}</b> لـ <b>${esc(kinLabel(a))}</b></div>${r1.L ? `<small>الجد المشترك: ${esc(r1.L.full_name)}</small>` : ''}</div>` : '<p class="sub">لا يوجد جد مشترك في الشجرة.</p>';
 }
+const kinLabel = m => m.name_masked ? 'ابنة الأسرة' + (S.byId.get(m.father_id) ? ' — بنت ' + cardName(S.byId.get(m.father_id)) : '') : m.full_name; /* تقرير 18 ديسمبر — البند 14: تمييز المقنّعات باسم الأب دون كشف الاسم */
 $('#m-kin').onclick = menuClose(() => {
-  const opt = S.members.slice().sort(byName).map(m => `<option value="${esc(m.id)}">${esc(m.full_name)} (${T('genWord')} ${gen(m)}${S.byId.get(S.byId.get(m.father_id)?.father_id) ? ' · ' + esc(S.byId.get(S.byId.get(m.father_id).father_id).full_name) : ''})</option>`).join('');
+  const opt = S.members.slice().sort(byName).map(m => `<option value="${esc(m.id)}">${esc(kinLabel(m))} (${T('genWord')} ${gen(m)}${S.byId.get(S.byId.get(m.father_id)?.father_id) ? ' · ' + esc(S.byId.get(S.byId.get(m.father_id).father_id).full_name) : ''})</option>`).join('');
   showInfo(`<h2>🧭 مستكشف القرابة</h2><p class="sub">تُحسب الصلة عبر خط الآباء فقط، وهي تقريبية.</p>
     <label>الشخص الأول<div class="selrow"><input class="selfilter" type="search" placeholder="🔍 ابحث بالاسم…" data-tg="kin-a"><select id="kin-a"><option value="">اختر…</option>${opt}</select></div></label>
     <label>الشخص الثاني<div class="selrow"><input class="selfilter" type="search" placeholder="🔍 ابحث بالاسم…" data-tg="kin-b"><select id="kin-b"><option value="">اختر…</option>${opt}</select></div></label><div id="kin-out"></div>`); kinView();
@@ -4102,6 +4111,8 @@ function applyFeatureVisibility() {
   });
   const ba = $('#btn-alerts'); if (ba) ba.hidden = !featOn('branch-alerts');
   const bl = $('#btn-lang'); if (bl) bl.hidden = !featOn('lang-toggle');
+  const ml = $('#m-lang-toggle'); if (ml) ml.hidden = true; /* تقرير 18 ديسمبر — البند 2: زر اللغة في الشريط العلوي فقط */
+  document.querySelectorAll('.menu-sec').forEach(sec => { const btns = [...sec.querySelectorAll('button')]; sec.hidden = btns.length > 0 && btns.every(b => b.hidden); }); /* البند 1: مجموعة كل أزرارها مخفية لا تظهر */
 }
 function openFeature(key) {
   const f = featByKey(key); if (!f) return;
@@ -4179,11 +4190,14 @@ function openFeaturesTable() {
   </style>
   <h2>${T('ftTitle')}</h2><p class="sub">${isOwner ? T('ftHintOwner') : T('ftHintVisitor')} · ${T('ftCount').replace('{v}', total).replace('{t}', FEATURES.length)}</p>
   <input id="feat-search" type="search" placeholder="${T('ftSearchPh')}" autocomplete="off">
+  <p class="sub" id="feat-noresults" hidden>${T('noResults')}</p>
   <div id="feat-list">${cats || `<p class="sub">${T('ftNoVisible')}</p>`}</div>`);
   const body = $('#profile-body'), inp = $('#feat-search');
   if (inp) inp.oninput = () => {
     const q = stripKin(normAr(inp.value || ''));
     body.querySelectorAll('tr[data-fkey]').forEach(tr => { tr.style.display = !q || (tr.dataset.ftext || '').includes(q) ? '' : 'none'; });
+    const anyMatch = [...body.querySelectorAll('tr[data-fkey]')].some(tr => tr.style.display !== 'none');
+    const nr = document.getElementById('feat-noresults'); if (nr) nr.hidden = anyMatch; /* تقرير 18 ديسمبر — البند 5 */
     body.querySelectorAll('.fcat').forEach(c => {
       const hasMatch = [...c.querySelectorAll('tr[data-fkey]')].some(tr => tr.style.display !== 'none');
       c.style.display = hasMatch ? '' : 'none';
@@ -8234,7 +8248,7 @@ function renderDirectoryList() {
     b.classList.toggle('active', b.dataset.dirMode === mode);
   });
 
-  const list = S.members.filter(m => !m.name_masked && (!S.hit || S.hit.has(m.id)) && (!S.filterMemberIds || S.filterMemberIds.has(m.id)));
+  const list = S.members.filter(m => !m.name_masked && (!S.hit || S.hit.has(m.id)) && (S.hit || gen(m) <= visibleMaxGen()) && (!S.filterMemberIds || S.filterMemberIds.has(m.id))); /* تقرير 18 ديسمبر — البند 3: القائمة تحترم حد الأجيال وطي الكل مثل المخطط */
 
   const counterSpan = $('#dir-counter span');
   if (counterSpan) counterSpan.textContent = list.length;
@@ -8882,6 +8896,9 @@ I18N = {
     roleOwner: 'مالك',
     roleEditor: 'محرر',
     roleBranch: 'مسؤول فرع',
+    roleFamily: 'فرد عائلة',
+    roleReader: 'قارئ فرع',
+    roleVisitor: 'زائر',
     womenLogout: '🔒 إغلاق الجلسة',
     womenLogoutDone: 'تم إغلاق جلسة بوابة النساء',
     stTitle: '📊 إحصائيات أسرة آل مطارد الشاملة',
@@ -9143,6 +9160,9 @@ I18N = {
     roleOwner: 'Owner',
     roleEditor: 'Editor',
     roleBranch: 'Branch Manager',
+    roleFamily: 'Family Member',
+    roleReader: 'Branch Reader',
+    roleVisitor: 'Visitor',
     womenLogout: '🔒 Close Session',
     womenLogoutDone: 'Women’s portal session closed',
     stTitle: '📊 Al-Matarid Family Full Statistics',
@@ -9491,6 +9511,8 @@ function applyLanguage(lang) {
 
   const qInput = $('#q');
   if (qInput) qInput.placeholder = t.searchPlaceholder;
+  const qFilter = $('#q-filter');
+  if (qFilter) { qFilter.textContent = isE ? '⚙️ Filter' : '⚙️ تصفية'; qFilter.title = isE ? 'Filter & advanced search' : 'تصفية وبحث متقدم'; }
 
   const btnOpen = $('#btn-open');
   if (btnOpen) btnOpen.innerHTML = `<span class="ic">➕</span>${t.btnOpen}`;
@@ -9512,8 +9534,8 @@ function applyLanguage(lang) {
 
   const btnLogin = $('#btn-login');
   if (btnLogin) {
-    if (['visitor', 'family', 'reader'].includes(S.role)) btnLogin.textContent = t.login;
-    else btnLogin.textContent = roleLabel(S.role) + (S.role === 'branch' ? ' · ' + (S.byId.get(S.branch?.root_id)?.full_name || '') : '') + (CFG.DEMO ? ' (تجريبي)' : '');
+    if (S.role === 'visitor' || !S.role) btnLogin.textContent = t.login;
+    else btnLogin.textContent = roleLabel(S.role) + (S.role === 'branch' ? ' · ' + (S.byId.get(S.branch?.root_id)?.full_name || '') : '') + ' · ' + t.logout + (CFG.DEMO ? ' (تجريبي)' : '');
   }
   const btnFeatures = $('#btn-features');
   if (btnFeatures) btnFeatures.textContent = t.btnFeatures;
@@ -9536,7 +9558,7 @@ function applyLanguage(lang) {
     const span = dirCounter.querySelector('span');
     if (span) {
       const n = parseInt(span.textContent, 10) || 0;
-      const tn = [...dirCounter.childNodes].find(x => x.nodeType === 3 && x.textContent.trim());
+      const tn = [...dirCounter.childNodes].reverse().find(x => x.nodeType === 3 && /عضو|member/.test(x.textContent));
       if (tn) tn.textContent = ' ' + (n === 1 ? t.dirMember : t.dirMembers);
     }
   }
@@ -10810,7 +10832,7 @@ function openAiPhotoRestoreModal(initialUrl = '', memberId = '') {
         </h2>
       </div>
 
-      <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+      <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6;white-space:normal;overflow:visible">
         أداة ذكية لمعالجة وترميم صور الأجداد والوثائق التاريخية القديمة: تصفية الخدوش والتشويش، ضبط التباين والإضاءة، وتلوين الصور بالألوان الطبيعية التراثية بدقة فائقة.
       </p>
 
@@ -14416,7 +14438,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
             👥 ${T('councilTabMembers')} (${curMembers().length})
           </button>
           <button type="button" class="transcribe-tab-btn ${currentTab === 'secretaries' ? 'active' : ''}" id="tab-btn-secretaries">
-            🗝️ ${T('councilTabSec')} (${COUNCIL_OFFICES.length})
+            ${T('councilTabSec')} (${allOffices.length})
           </button>
         </div>
 
