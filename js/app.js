@@ -8984,7 +8984,7 @@ I18N = {
     permEmpty: 'لا توجد فروع مسجلة بعد.',
     councilTabDecrees: '📜 سجل القرارات والتعاميم',
     councilTabMembers: '👥 أعضاء وهيئة المجلس واللجان',
-    councilTabSec: '🗝️ المناصب والأمناء',
+    councilTabSec: '🗝️ الأمناء',
     councilCur: 'الحاليون',
     councilFormer: 'السابقون',
     councilEndMem: 'إنهاء العضوية',
@@ -9248,7 +9248,7 @@ I18N = {
     permEmpty: 'No branches registered yet.',
     councilTabDecrees: '📜 Decisions & Circulars',
     councilTabMembers: '👥 Council Members & Committees',
-    councilTabSec: '🗝️ Offices & Secretaries',
+    councilTabSec: '🗝️ Secretaries',
     councilCur: 'Current',
     councilFormer: 'Former',
     councilEndMem: 'End membership',
@@ -14438,7 +14438,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
             👥 ${T('councilTabMembers')} (${curMembers().length})
           </button>
           <button type="button" class="transcribe-tab-btn ${currentTab === 'secretaries' ? 'active' : ''}" id="tab-btn-secretaries">
-            ${T('councilTabSec')} (${allOffices.length})
+            ${T('councilTabSec')} (${allOffices.filter(o => o.office !== 'عميد الأسرة').length})
           </button>
         </div>
 
@@ -14521,6 +14521,11 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                 <b style="color:var(--gold);font-size:.95rem">🏛️ عميد الأسرة — على رأس المجلس</b>
                 <div class="council-grid" style="margin-top:10px">${memberCard({ ...dean, name: dean.holderName, memberId: dean.holderMemberId, role: dean.office, branch: '' }, { noManage: true, currentBadge: true })}</div>
               </div>`; })() : ''}
+              ${memberSubTab === 'former' && officeFormers('عميد الأسرة').length ? `
+              <div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px">
+                <b style="color:var(--gold);font-size:.95rem">🏛️ عمداء الأسرة السابقون</b>
+                <div class="council-grid" style="margin-top:10px">${officeFormers('عميد الأسرة').map(f => memberCard({ ...f, name: f.holderName, memberId: f.holderMemberId, role: f.office, branch: '' }, { noManage: true })).join('')}</div>
+              </div>` : ''}
               <div class="council-grid">
                 ${shownMembers.length ? shownMembers.map(m => memberCard(m)).join('') : `
                   <div style="text-align:center;padding:32px 10px;color:var(--mut);grid-column:1/-1">
@@ -14537,7 +14542,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                 <div style="font-size:.78rem;color:var(--txt);margin-top:3px">${T('councilSecNote')}</div>
                 <div style="font-size:.72rem;color:var(--mut);margin-top:2px">${T('councilPeriodBasis')}</div>
               </div>
-              ${COUNCIL_OFFICES.map(office => {
+              ${COUNCIL_OFFICES.filter(office => office !== 'عميد الأسرة').map(office => {
                 const holder = officeHolder(office);
                 const formers = officeFormers(office);
                 return `
