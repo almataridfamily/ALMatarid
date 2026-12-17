@@ -545,7 +545,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 /* الصورة شفافة (بدون خلفية) فتندمج مع خلفية الموقع مباشرة — بلا ظل ولا حواف */
 /* داخل الترويسة: بمحاذاة العنوان وبروز خفيف فوقه وتحته (أطول من سطر العنوان) */
 .verse-banner{display:block;width:240px;max-width:calc(100% - 48px);flex:none}
-@media (max-width:640px){.verse-banner{max-width:200px}}
+@media (max-width:640px){.verse-banner{width:118px;max-width:118px}.ttl p{display:none}.ttl h1{font-size:.85rem}}
 
 /* ---------- 38) عنوان سطرين: «بنو عمرو» تحت «آل مطارد» (ann90) ---------- */
 /* السطر الثاني أصغر (.85em) والتباعد مضغوط (line-height 1.2) فلا يزيد ارتفاع الترويسة عن السابق — البانر ما زال أطول عنصر فيها */
