@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1120">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -11,22 +11,28 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="آل مطارد">
   <meta name="robots" content="noindex, nofollow">
+  <!-- M04: سياسة أمان المحتوى — لا سكربتات مضمّنة ولا معالجات onclick؛ الأنماط المضمّنة
+       (style="...") ما زالت مسموحة لأنها منتشرة في القوالب، والخطوط من Google Fonts.
+       الاستضافة الإنتاجية المقترحة: GitHub Pages (HTTPS + ضغط تلقائي) كما هو قائم. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; media-src 'self' https: data:; connect-src 'self' https://fmeosecopjmhlhryabsz.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>أسرة آل مطارد - بنو عمرو</title>
   <link rel="icon" href="logo.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=ann94">
+  <link rel="stylesheet" href="css/style.css?v=e3c992f">
 </head>
 <body>
   <div id="demo" hidden>نسخة تجريبية ببيانات وهمية لتجربة التصميم فقط</div>
+  <div id="offline" hidden>📶 دون اتصال — تُعرض آخر نسخة محفوظة (قد لا تكون الأحدث)</div>
   <header>
     <img class="logo" src="logo.jpg" alt="" width="46" height="46">
     <div class="ttl"><h1>أسرة آل مطارد <span class="beta">موقع تجريبي</span><br><span class="h1sub">بنو عمرو</span></h1><p>AL MUTARID · توثيق الأنساب والتراث وصلة الأرحام</p></div>
     <img class="verse-banner" src="verse-banner.png" alt="ذُرِّيَّةً بَعْضُهَا مِن بَعْضٍ — سورة آل عمران، الآية 34">
     <nav id="feat" hidden aria-label="أقسام مُبرزة"></nav>
-    <div class="hbtns"><details class="more"><summary>الأقسام<span id="menu-dot" class="dot" hidden></span></summary>
+    <div class="hbtns"><button id="btn-features" class="ghost" type="button">✨ الميزات</button><button id="btn-alerts" class="ghost" type="button" title="تنبيهات فرعك">🔔<span id="alerts-badge" class="bdg" hidden></span></button><button id="btn-lang" class="ghost" type="button" title="اللغة">🌐</button><details class="more"><summary>الأقسام<span id="menu-dot" class="dot" hidden></span></summary>
       <div class="menu">
+        <button id="m-features">✨ جدول الميزات (إظهار / إخفاء / تثبيت)</button>
         <div id="adm-menu" hidden>
           <button id="m-export">📦 تصدير نسخة احتياطية</button>
           <button id="m-annpost">📢 نشر إعلان عام</button>
@@ -34,6 +40,7 @@
           <button id="m-branches" hidden>👥 مسؤولو الفروع</button>
           <button id="m-log" hidden>📜 سجل التغييرات</button>
           <button id="m-snap" hidden>📸 لقطة احتياطية في القاعدة</button>
+          <button id="m-backups" hidden>💾 النسخ الاحتياطي التلقائي وسجل النسخ</button>
           <button id="m-settings" hidden>⚙️ إعدادات الوصول</button>
           <div class="tgl-sec">
             <div class="tgl-h">إظهار / إخفاء العناصر</div>
@@ -43,16 +50,84 @@
           </div>
           <hr>
         </div>
-        <button id="m-cities">📍 المدن والمحافظات</button>
-        <button id="m-names">📋 جميع الأسماء</button>
-        <button id="m-events">🎉 مناسبات الأسرة</button>
-        <button id="m-honor">🏅 لوحة الشرف</button>
-        <button id="m-cards">💌 بطاقات التهاني والتعازي</button>
-        <button id="m-family" hidden>👨‍👩‍👧 محرر العائلة</button>
-        <button id="m-kin">🧭 مستكشف القرابة</button>
-        <button id="m-suggest">📝 اقتراح وتصحيح</button>
-        <button disabled>🖼️ مشجر جداري <small>قريبًا</small></button>
-        <button id="m-csv">📊 تصدير إكسل</button>
+        <button id="m-branch-perms" hidden>📋 صلاحيات مسؤول الفرع</button>
+        <details class="menu-sec"><summary id="ms-tree">🌳 الشجرة والعرض</summary>
+          <button id="m-cities">🗺️ خريطة انتشار العائلة والمدن</button>
+          <button id="m-fullstats">📊 إحصائيات العائلة الشاملة</button>
+          <button id="m-names">📋 جميع الأسماء</button>
+          <button id="m-honor">🏅 لوحة الشرف</button>
+          <button id="m-member-directory">📖 دليل الأعضاء الكامل (مرتب بالجيل والأبجدية)</button>
+          <button id="m-branch-trees">🌿 أشجار الفروع (إظهار وإخفاء فروع العائلة)</button>
+          <button id="m-alt-charts">📊 مخططات بديلة (مروحة الأجداد والساعة الرملية والنسل)</button>
+          <button id="m-network-graph">🕸️ شبكة العلاقات الشاملة (آباء، أزواج، إخوة)</button>
+          <button id="m-anc-desc">🎯 تصفية الشجرة (الأسلاف فقط أو النسل فقط)</button>
+          <button id="m-this-is-me">👤 زر «هذا أنا» (تحديد موقعك وتوسيط الشجرة عليك)</button>
+          <button id="m-reorder-tree">↕️ إعادة ترتيب الأبناء بالسحب والإفلات</button>
+        </details>
+        <details class="menu-sec"><summary id="ms-events">🔔 المناسبات والاجتماعات</summary>
+          <button id="m-events">🔔 تذكير ومناسبات الأسرة</button>
+          <button id="m-invites">💌 دعوات وتأكيد حضور الاجتماعات</button>
+          <button id="m-personal-invites">💌 روابط دعوة شخصية باسم المدعو</button>
+          <button id="m-events-map">🗺️ خريطة أحداث ومناسبات العائلة بالخط الزمني</button>
+          <button id="m-calendar">📅 تقويم العائلة السنوي</button>
+          <button id="m-dua-deceased">🤲 تذكير بالدعاء لمتوفي الأسرة</button>
+        </details>
+        <details class="menu-sec"><summary id="ms-family">👨‍👩‍👧 العائلة والمجلس</summary>
+          <button id="m-rules">⚖️ ميثاق وقواعد العائلة</button>
+          <button id="m-biographies">🏅 تراجم أعلام ورجالات آل مطارد</button>
+          <button id="m-council-decrees">🏛️ مجلس العائلة (الأعضاء والأمناء والقرارات)</button>
+          <button id="m-family-fund">🤝 صندوق العائلة التكافلي والخيري</button>
+          <button id="m-cards">💌 بطاقات التهاني والتعازي</button>
+          <button id="m-family-news">📰 لوحة أخبار العائلة ومنشورات الأقارب</button>
+          <button id="m-family-vote">🗳️ تصويت العائلة على القرارات</button>
+          <button id="m-careers-dir">💼 دليل مهن وأعمال أفراد العائلة</button>
+          <button id="m-time-capsule">⏳ رسائل موقوتة من كبار العائلة</button>
+          <button id="m-life-story">📖 قصة ومحطات حياة أفراد العائلة</button>
+          <button id="m-member-stories">📜 قصص ومأثورات أفراد العائلة المكتوبة</button>
+          <button id="m-family" hidden>👨‍👩‍👧 محرر العائلة</button>
+          <button id="m-kin">🧭 مستكشف القرابة</button>
+          <button id="m-ai-kin">🤖 مساعد الأنساب والقرابة الذكي</button>
+          <button id="m-help-requests">🤝 طلب مساعدة من الأقارب (تصوير وثيقة أو معلومة)</button>
+          <button id="m-women-portal">🌸 بوابة وقسم نساء العائلة</button>
+        </details>
+        <details class="menu-sec"><summary id="ms-media">🖼️ الصور والوثائق والقصص</summary>
+          <button id="m-archive">📜 أرشيف وثائق وصور العائلة القديمة</button>
+          <button id="m-ai-photo-restore">🎨 ترميم وتلوين الصور القديمة بالذكاء الاصطناعي</button>
+          <button id="m-photo-analysis">🔍 تحليل الصور القديمة واستنتاج تاريخها ومكانها</button>
+          <button id="m-exif-map">📍 قراءة بيانات الصور وعرض مكانها على الخريطة</button>
+          <button id="m-transcribe">📜 نسخ الوثائق الخطية والتسجيلات إلى نص قابل للبحث</button>
+          <button id="m-cemeteries">🌿 قبور ومدافن العائلة (المواقع فقط)</button>
+          <button id="m-audio-stories">🎙️ القصص الصوتية لكبار العائلة</button>
+          <button id="m-family-book">📖 دفتر العائلة (مواليد · وفيات · زواجات)</button>
+          <button id="m-timeline">⏳ الخط الزمني لتاريخ الأسرة</button>
+          <button id="m-3d-view">🌌 العرض السينمائي ثلاثي الأبعاد (3D)</button>
+          <button id="m-game">🎮 لعبة «اعرف قريبك» للأطفال</button>
+          <button id="m-kids-mode">🧒 وضع الأطفال المبسط</button>
+        </details>
+        <details class="menu-sec"><summary id="ms-tools">🔍 البحث والتنبيهات والأدوات</summary>
+          <button id="m-adv-search">🔍 بحث متقدم وتصفية (فرع، مدينة، جيل، حالة، وبدائل إملائية)</button>
+          <button id="m-voice-search">🎙️ بحث بالصوت في الشجرة</button>
+          <button id="m-branch-alerts">🔔 تنبيهات فرعك وإضافات الأقارب الجدد</button>
+          <button id="m-web-push">📲 إشعارات المتصفح (تفعيل التنبيهات)</button>
+          <button id="m-surname-origin">📜 أصل لقب «آل مطارد» (معناه وتاريخه وأول من حمله)</button>
+          <button id="m-lcard">📇 بطاقة النسب الرقمية للواتساب</button>
+          <button id="m-qr-share">📱 مشاركة الشجرة أو بطاقة العضو برمز QR مع كود</button>
+          <button id="m-kiosk">📺 وضع العرض التلقائي للشاشات والاجتماعات</button>
+          <button id="m-wa-announcements">📢 إشعارات ورسائل واتساب العائلية</button>
+          <button id="m-antique-map">📜 الخريطة التاريخية التراثية (طبقة أثرية فوق الخريطة)</button>
+          <button id="m-data-quality">🛡️ لوحة جودة البيانات وتصحيحها</button>
+          <button id="m-completion-hints">💡 تلميحات واقتراحات إكمال الشجرة</button>
+          <button id="m-suggest">📝 اقتراح وتصحيح</button>
+          <button id="m-lang-toggle">🌐 تغيير لغة الواجهة (العربية / English)</button>
+        </details>
+        <details class="menu-sec"><summary id="ms-export">📦 التصدير والاستيراد</summary>
+          <button id="m-pdf">📄 تصدير الشجرة للطباعة (PDF)</button>
+          <button id="m-blank-tree">🖨️ شجرة فارغة قابلة للطباعة والتعبئة يدوياً (3–5 أجيال)</button>
+          <button id="m-ready-reports">📑 تقارير جاهزة (تقرير فرع كامل، قائمة جيل، سجل الأماكن)</button>
+          <button id="m-export-tree-media">🖼️ تصدير الشجرة كصورة (PNG) أو ملف (SVG)</button>
+          <button id="m-csv">📊 تصدير إكسل</button>
+          <button id="m-csv-import">📥 استيراد الأعضاء من إكسل/CSV</button>
+        </details>
       </div>
     </details>
     <button id="btn-login" class="ghost">دخول</button></div>
@@ -60,16 +135,33 @@
   <div id="event" hidden></div>
   <div id="newsbar" hidden></div>
   <section class="stats"><div id="chips"></div><div class="ctl"><button id="btn-open" class="lnk" aria-label="فتح الكل"><span class="ic">➕</span>فتح الكل</button><button id="btn-close" class="lnk" aria-label="طي الكل"><span class="ic">➖</span>طي الكل</button></div></section>
-  <section id="genstep" class="genstep"><button id="btn-gen-minus" aria-label="إخفاء جيل" title="إخفاء جيل">−</button><span id="genstep-val">الأجيال: 1 إلى 2</span><button id="btn-gen-plus" aria-label="إظهار جيل إضافي" title="إظهار جيل إضافي">+</button></section>
   <div class="bar">
-    <span class="qwrap"><input id="q" type="search" placeholder="ابحث بالاسم أو الكنية" autocomplete="off"><button id="q-clear" type="button" aria-label="مسح البحث" title="مسح البحث" hidden><span aria-hidden="true">✕</span></button></span>
+    <span class="qwrap"><input id="q" type="search" placeholder="ابحث بالاسم أو الكنية" autocomplete="off"><button id="q-voice" type="button" aria-label="بحث صوتي" title="تحدث للبحث بالاسم"><span aria-hidden="true">🎙️</span></button><button id="q-clear" type="button" aria-label="مسح البحث" title="مسح البحث" hidden><span aria-hidden="true">✕</span></button></span>
+    <button id="q-filter" type="button" class="btn-adv-search" title="تصفية وبحث متقدم">⚙️ تصفية</button>
     <div id="qn" hidden><button id="qp" class="ghost" aria-label="النتيجة السابقة">›</button><span id="qc"></span><button id="qx" class="ghost" aria-label="النتيجة التالية">‹</button></div>
     <div class="seg" role="group" aria-label="طريقة العرض"><button id="v-graph" aria-label="عرض المخطط"><span class="ic">🌳</span>مخطط</button><button id="v-list" aria-label="عرض القائمة"><span class="ic">☰</span>قائمة</button></div>
+  </div>
+  <div id="adv-search-active-bar" class="adv-search-active-bar" style="display:none"></div>
+  <section id="genstep" class="genstep"><button id="btn-gen-minus" aria-label="إخفاء جيل" title="إخفاء جيل">−</button><span id="genstep-val">الأجيال: 1 إلى 2</span><button id="btn-gen-plus" aria-label="إظهار جيل إضافي" title="إظهار جيل إضافي">+</button></section>
+  <div id="branch-visibility-bar" class="branch-vis-bar" style="display:none">
+    <span class="branch-vis-title">🌿 فروع الشجرة:</span>
+    <div id="branch-chips-list" class="branch-chips-list"></div>
+    <button id="branch-vis-all" class="branch-vis-btn" type="button">إظهار الكل</button>
   </div>
 
   <main>
     <div id="vp" class="vp"><div id="stage"><svg id="lines"></svg><div id="nodes"></div></div>
-      <div class="zoom"><button id="z-fit" class="zfit" aria-label="ملاءمة الشاشة">ملاءمة<br>الشاشة</button></div>
+      <div class="zoom"><button id="z-me" class="zme" title="توسيط الشجرة عليّ (هذا أنا)">👤<br>هذا أنا</button><button id="z-fit" class="zfit" aria-label="ملاءمة الشاشة">ملاءمة<br>الشاشة</button></div>
+    </div>
+    <div id="dir-ctrls" class="dir-ctrls" hidden>
+      <div class="dir-bar">
+        <div class="dir-tabs">
+          <button type="button" class="dir-tab active" data-dir-mode="gen">🔢 حسب الجيل</button>
+          <button type="button" class="dir-tab" data-dir-mode="alpha">🔤 حسب الأبجدية (أ-ي)</button>
+          <button type="button" class="dir-tab" data-dir-mode="tree">🌳 عرض الشجرة الهرمي</button>
+        </div>
+        <div id="dir-counter" class="dir-counter">👥 <span>0</span> عضو</div>
+      </div>
     </div>
     <ul id="tree" class="tree" hidden></ul><p id="empty" hidden>لا توجد نتائج لهذا البحث.</p>
   </main>
@@ -93,6 +185,7 @@
   <dialog id="profile"><div id="profile-body"></div><button id="profile-x" class="ghost">إغلاق</button></dialog>
   <dialog id="pick"><h2 id="pick-title"></h2><input id="pick-q" type="search" placeholder="🔍 ابحث بالاسم…"><div id="pick-filters"></div><div id="pick-list"></div><p id="pick-count" class="sub"></p>
     <div class="row"><button id="pick-ok" type="button">➕ إضافة المحددين</button><button id="pick-x" class="ghost" type="button">إلغاء</button></div></dialog>
+  <dialog id="app-dlg"><div id="app-dlg-msg" style="white-space:pre-wrap"></div><input id="app-dlg-input" hidden><div class="row" style="margin-top:14px"><button id="app-dlg-ok" type="button">موافق</button><button id="app-dlg-cancel" type="button" class="ghost">إلغاء</button></div></dialog>
 
   <input type="file" id="photo-file" accept="image/*" hidden>
   <input type="file" id="ev-file" accept="image/*" hidden>
@@ -102,21 +195,10 @@
     <button id="bb-events" type="button"><svg class="bb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg><span>المناسبات</span></button>
     <span id="bb-more-slot"></span>
   </nav>
-  <script src="js/config.js?v=ann17"></script>
-  <script src="js/api.js?v=ann65"></script>
-  <script src="js/app.js?v=ann103"></script>
-  <script src="js/pwa.js?v=pwa3"></script>
-  <script>
-    const btnToggle = document.getElementById('btn-toggle-code');
-    const inputCode = document.getElementById('code');
-    if (btnToggle && inputCode) {
-      btnToggle.addEventListener('click', () => {
-        const isPassword = inputCode.type === 'password';
-        inputCode.type = isPassword ? 'text' : 'password';
-        btnToggle.textContent = isPassword ? '🔒' : '👁️';
-      });
-    }
-  </script>
+  <script src="js/config.js?v=e3c992f"></script>
+  <script src="js/api.js?v=e3c992f"></script>
+  <script src="js/app.js?v=e3c992f"></script>
+  <script src="js/pwa.js?v=e3c992f"></script>
   <div id="toast" hidden></div>
 </body>
 </html>

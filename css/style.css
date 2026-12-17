@@ -4,7 +4,7 @@
    ========================================================= */
 
 /* ---------- 1) أساس ---------- */
-:root{--bg:#0b1120;--panel:#162033;--line:#2b3a55;--gold:#f59e0b;--green:#34d399;--txt:#f1f5f9;--mut:#94a3b8}
+:root{--bg:#0b1120;--panel:#162033;--line:#2b3a55;--gold:#f59e0b;--green:#34d399;--txt:#f1f5f9;--mut:#94a3b8;--blue:#38bdf8;--card:#0f172a;--ink:#f1f5f9} /* الجولة 13 (أ): --blue/--card/--ink كانت مستخدمة بلا تعريف (شريط الأجيال وشارة الإحصاء وزر التقويم وبطاقات الأخبار) */
 *{box-sizing:border-box;margin:0}
 body{font-family:Cairo,Tahoma,sans-serif;background:var(--bg);color:var(--txt);line-height:1.6;height:100dvh;display:flex;flex-direction:column}
 button,input{font:inherit;color:inherit}
@@ -29,6 +29,12 @@ h1{font-size:clamp(.95rem,3.6vw,1.25rem);font-weight:800;white-space:nowrap}
 .more[open] summary{border-color:var(--gold);color:var(--gold)}
 .menu{position:absolute;inset-inline-end:0;top:calc(100% + 6px);z-index:60;width:230px;max-height:calc(100dvh - 120px);overflow-y:auto;overscroll-behavior:contain;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
 .menu button{display:flex;justify-content:space-between;width:100%;background:transparent;color:var(--txt);font-weight:400;text-align:start;padding:8px 10px;border-radius:8px}
+/* الجولة 10 — البند 15: مجموعات القائمة القابلة للطي */
+.menu-sec{border-top:1px solid var(--line);margin-top:4px}
+.menu-sec summary{list-style:none;cursor:pointer;font-size:.78rem;font-weight:700;color:var(--gold);padding:8px 10px 4px;display:flex;justify-content:space-between;align-items:center}
+.menu-sec summary::-webkit-details-marker{display:none}
+.menu-sec summary::after{content:'▸';color:var(--mut);font-size:.7rem}
+.menu-sec[open ] summary::after{content:'▾'}
 .menu button:disabled{opacity:.55;cursor:default}
 .menu small{color:var(--gold);font-size:.68rem}
 
@@ -50,8 +56,8 @@ h1{font-size:clamp(.95rem,3.6vw,1.25rem);font-weight:800;white-space:nowrap}
 .ctl{display:flex;gap:2px;flex:none}
 .lnk{background:transparent;color:var(--gold);padding:4px 8px;font-size:.8rem;font-weight:600}
 
-.bar{display:flex;gap:8px;padding:10px 16px}
-#q{flex:1 1 220px;min-width:0;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
+.bar{display:flex;gap:8px;padding:8px 16px;max-width:900px;margin-inline:auto}
+#q{flex:1 1 220px;min-width:0;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
 #qn{display:flex;align-items:center;gap:4px;flex:none;font-size:.8rem;color:var(--mut);white-space:nowrap}
 #qn button{padding:2px 10px;font-size:1.1rem}
 .seg{display:flex}
@@ -95,8 +101,8 @@ main{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;width:
 .gn .tg{position:absolute;bottom:-11px;inset-inline:0;margin:auto;width:max-content;min-width:42px;height:22px;border-radius:99px;padding:0 10px;font-size:.72rem;background:var(--bg);color:var(--gold);border:1px solid var(--gold)}
 .gn .tg[aria-expanded=true]{background:var(--gold);color:#1c1204}
 
-.zoom{position:absolute;bottom:14px;inset-inline-end:14px;display:flex;flex-direction:column;gap:6px}
-.zoom button{width:40px;height:40px;padding:0;font-size:1.2rem;background:var(--panel);color:var(--txt);border:1px solid var(--line)}
+.zoom{position:absolute;bottom:14px;inset-inline-end:14px;display:flex;flex-direction:column;gap:14px;z-index:20;max-width:calc(100% - 28px);box-sizing:border-box} /* الجولة 10 — البند 17: الفاصل 6→14px ليرتفع «هذا أنا» ~2ملم فوق «ملائمة الشاشة» */
+.zoom button{width:auto;min-width:48px;min-height:44px;padding:4px 6px;font-size:.78rem;background:var(--panel);color:var(--txt);border:1px solid var(--line);box-sizing:border-box}
 
 /* ---------- 4) القائمة (للجوال) ---------- */
 .tree,.tree ul{list-style:none;padding:0}
@@ -416,6 +422,7 @@ h1{overflow:hidden;text-overflow:ellipsis}
   .stats{padding:4px 10px 2px}
   .genstep{padding:4px 0}
   .bar{padding:6px 10px}
+  .zoom{bottom:72px;inset-inline-end:10px}
 }
 
 /* ---------- 28) الشريط السفلي ولوحة الملف (ann66، طلب المالك 2026-10-24) ---------- */
@@ -506,9 +513,14 @@ h1{overflow:hidden;text-overflow:ellipsis}
 
 /* ---------- 35) زر مسح البحث داخل الخانة (يسار الحقل في RTL) — pwa2 ---------- */
 .qwrap{position:relative;flex:1 1 220px;min-width:0;display:flex}
-.qwrap #q{flex:1 1 auto;width:100%}
-.qwrap.has #q{padding-left:38px}
+.qwrap #q{flex:1 1 auto;width:100%;padding-left:36px}
+.qwrap.has #q{padding-left:68px}
 #q::-webkit-search-cancel-button,#q::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
+#q-voice{position:absolute;left:4px;top:50%;transform:translateY(-50%);width:28px;height:28px;padding:0;border:0;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:15px;border-radius:50%;transition:background .2s,transform .2s}
+#q-voice:hover{background:rgba(245,158,11,.15)}
+#q-voice.listening{animation:voicePulse 1s infinite alternate;background:rgba(239,68,68,.25)}
+@keyframes voicePulse{from{transform:translateY(-50%) scale(1);box-shadow:0 0 0 0 rgba(239,68,68,.6)}to{transform:translateY(-50%) scale(1.15);box-shadow:0 0 0 8px rgba(239,68,68,0)}}
+.qwrap.has #q-voice{left:34px}
 #q-clear{position:absolute;left:3px;top:50%;transform:translateY(-50%);width:32px;height:32px;padding:0;border:0;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
 #q-clear[hidden]{display:none}
 #q-clear span{width:20px;height:20px;border-radius:50%;background:var(--gold);color:#1c1204;font-size:11px;font-weight:900;line-height:20px;text-align:center;transition:background .15s,transform .15s}
@@ -550,3 +562,706 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 
 /* ---------- 41) زوج بنسبة 2:1 — الكنية ثلثان والترتيب ثلث (ann94) ---------- */
 .pairrow.w21 .fl:first-child{flex:2 1 0}
+
+/* ---------- 42) خريطة انتشار العائلة والمدن (فرع تجربة) ---------- */
+.city-feature-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.cf-header h2{font-size:1.2rem;margin-bottom:2px}
+.cf-stats-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px}
+.cfs-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.cfs-card.origin{border-color:rgba(245,158,11,.45);background:linear-gradient(145deg,rgba(245,158,11,.15),var(--panel))}
+.cfs-card small{font-size:.7rem;color:var(--mut)}
+.cfs-card b{font-size:.95rem;color:var(--txt)}
+.cfs-card.origin b{color:var(--gold)}
+.cfs-card span{font-size:.78rem;color:var(--green)}
+
+.cf-view-toggle{display:flex;gap:6px;border-radius:10px;background:var(--panel);padding:4px;border:1px solid var(--line)}
+.cf-tab{flex:1;background:transparent;color:var(--mut);border:0;border-radius:7px;padding:7px 10px;font-size:.84rem;font-weight:600;transition:.15s}
+.cf-tab.active{background:var(--gold);color:#1c1204}
+
+.city-chips-scroller{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.city-chips-scroller::-webkit-scrollbar{display:none}
+.city-chip{flex:none;background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:99px;padding:4px 10px;font-size:.8rem;display:inline-flex;align-items:center;gap:5px}
+.city-chip.origin{border-color:rgba(245,158,11,.45);color:var(--gold)}
+.city-chip.active{background:var(--gold);color:#1c1204;border-color:var(--gold)}
+.city-chip .cnum{font-size:.72rem;background:rgba(0,0,0,.25);padding:1px 6px;border-radius:99px}
+.city-chip.active .cnum{background:rgba(0,0,0,.35);color:#fff}
+
+.city-map-container{position:relative;background:#0d1627;border:1px solid var(--line);border-radius:14px;overflow:hidden;padding:8px;box-shadow:inset 0 2px 10px rgba(0,0,0,.4)}
+.city-map-svg{width:100%;height:auto;display:block}
+.map-sea{fill:#0d1627}
+.sea-lbl{fill:#334155;font-size:12px;font-weight:600;pointer-events:none}
+.map-land{fill:#16233b;stroke:#2c3e60;stroke-width:1.5;filter:drop-shadow(0 4px 12px rgba(0,0,0,.5))}
+.map-region-line{fill:none;stroke:#23334d;stroke-width:1;stroke-dasharray:3 4}
+.reg-hint{fill:#475569;font-size:11px;font-weight:600;pointer-events:none}
+
+.city-pin-group{transition:transform .2s}
+.city-pin-group:hover{transform:scale(1.15);transform-origin:center}
+.pin-pulse{fill:#38bdf8;opacity:.25;animation:pinpulse 2s infinite ease-out}
+.is-origin .pin-pulse{fill:#f59e0b;opacity:.4}
+@keyframes pinpulse{0%{r:9;opacity:.6}100%{r:24;opacity:0}}
+.pin-dot{fill:#38bdf8;stroke:#0d1627;stroke-width:2;transition:.2s}
+.is-origin .pin-dot{fill:#f59e0b;stroke:#fbbf24;stroke-width:2.5}
+.city-pin-group.active .pin-dot{fill:#22c55e;stroke:#fff;stroke-width:3}
+.pin-count{fill:#0b1120;font-size:10px;font-weight:800;text-anchor:middle;pointer-events:none}
+.city-pin-group.active .pin-count{fill:#fff}
+.pin-label{fill:#cbd5e1;font-size:11px;font-weight:700;text-anchor:middle;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+.is-origin .pin-label{fill:#f59e0b}
+.city-pin-group.active .pin-label{fill:#34d399;font-size:12px}
+
+.map-legend{display:flex;justify-content:center;gap:14px;padding:6px 0 2px;font-size:.75rem;color:var(--mut)}
+.lg-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#38bdf8;vertical-align:middle;margin-inline-end:4px}
+.lg-dot.origin{background:#f59e0b}
+
+.city-detail-box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.city-detail-header{display:flex;justify-content:space-between;align-items:flex-start}
+.city-badge{font-size:.78rem;background:rgba(52,211,153,.15);color:var(--green);padding:2px 8px;border-radius:99px;margin-inline-start:6px;font-weight:600}
+.city-mini-stats{display:flex;gap:12px;font-size:.82rem;color:var(--txt);background:rgba(0,0,0,.2);padding:6px 10px;border-radius:8px}
+.city-mini-stats span b{color:var(--gold)}
+.city-search-input{width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:.85rem}
+.city-members-box{max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;padding:4px 0}
+
+.city-list-view{display:flex;flex-direction:column;gap:8px}
+.city-list-item{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.city-list-item summary{cursor:pointer;display:flex;justify-content:space-between;align-items:center;list-style:none}
+.city-list-item summary::-webkit-details-marker{display:none}
+.cli-title{display:flex;flex-direction:column;gap:4px;flex:1;margin-inline-end:12px}
+.cli-bar{width:100%;height:6px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden}
+.cli-bar-fill{height:100%;background:#38bdf8;border-radius:99px}
+.cli-bar-fill.origin{background:var(--gold)}
+.cli-count{font-size:.88rem;color:var(--mut);font-weight:600;white-space:nowrap}
+.cli-count small{font-size:.75rem}
+.cli-body{padding-top:8px;margin-top:8px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:3px}
+
+/* ---------- 43) صفحة إحصائيات العائلة الشاملة (فرع تجربة) ---------- */
+.fstats-wrap{display:flex;flex-direction:column;gap:14px;padding:2px 0}
+.fstats-head h2{font-size:1.2rem;margin-bottom:2px}
+.fstats-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.fsc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px}
+.fsc.gold{border-color:rgba(245,158,11,.45);background:linear-gradient(135deg,rgba(245,158,11,.12),var(--panel))}
+.fsc.green{border-color:rgba(52,211,153,.45);background:linear-gradient(135deg,rgba(52,211,153,.12),var(--panel))}
+.fsc.blue{border-color:rgba(56,189,248,.45);background:linear-gradient(135deg,rgba(56,189,248,.12),var(--panel))}
+.fsc.purple{border-color:rgba(192,132,252,.45);background:linear-gradient(135deg,rgba(192,132,252,.12),var(--panel))}
+.fsc .fsc-top{display:flex;justify-content:space-between;align-items:center;font-size:.75rem;color:var(--mut)}
+.fsc .fsc-val{font-size:1.4rem;font-weight:800;color:var(--txt);line-height:1.2}
+.fsc.gold .fsc-val{color:var(--gold)}
+.fsc.green .fsc-val{color:var(--green)}
+.fsc.blue .fsc-val{color:var(--blue)}
+.fsc.purple .fsc-val{color:#c084fc}
+.fsc .fsc-sub{font-size:.75rem;color:var(--mut)}
+
+.fstats-section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.fstats-sec-title{font-size:.95rem;font-weight:700;color:var(--gold);display:flex;justify-content:space-between;align-items:center}
+.fstats-sec-title small{font-size:.75rem;color:var(--mut);font-weight:400}
+
+.dist-bar-wrap{display:flex;flex-direction:column;gap:6px}
+.dist-bar{height:12px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;display:flex}
+.dist-segment{height:100%;transition:width .4s ease}
+.dist-labels{display:flex;justify-content:space-between;font-size:.78rem;color:var(--mut)}
+.dist-labels span b{color:var(--txt)}
+
+.gen-bars-list{display:flex;flex-direction:column;gap:7px}
+.gen-bar-row{display:flex;align-items:center;gap:10px;font-size:.82rem}
+.gen-bar-label{width:75px;flex:none;font-weight:600}
+.gen-bar-track{flex:1;height:10px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden;position:relative}
+.gen-bar-fill{height:100%;background:linear-gradient(90deg,var(--blue),var(--green));border-radius:99px}
+.gen-bar-counts{width:70px;flex:none;text-align:end;font-size:.78rem;color:var(--mut)}
+.gen-bar-counts b{color:var(--txt)}
+
+.top-names-grid{display:flex;flex-wrap:wrap;gap:6px}
+.top-name-pill{background:rgba(0,0,0,.3);border:1px solid var(--line);color:var(--txt);border-radius:99px;padding:4px 10px;font-size:.82rem;display:inline-flex;align-items:center;gap:6px;cursor:pointer;transition:.15s}
+.top-name-pill:hover{border-color:var(--gold);background:rgba(245,158,11,.15);color:var(--gold)}
+.top-name-pill span{background:rgba(255,255,255,.1);padding:1px 6px;border-radius:99px;font-size:.72rem}
+
+.badge-cloud{display:flex;flex-wrap:wrap;gap:6px}
+.bstat-item{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);border-radius:8px;padding:5px 9px;font-size:.8rem;color:var(--gold);display:flex;align-items:center;gap:6px}
+.bstat-item b{background:var(--gold);color:#1c1204;padding:0 5px;border-radius:99px;font-size:.72rem}
+
+/* ---------- 44) تذكير ومناسبات الأسرة (فرع تجربة) ---------- */
+.evrem-wrap{display:flex;flex-direction:column;gap:14px;padding:2px 0}
+.evrem-head h2{font-size:1.2rem;margin-bottom:2px}
+.countdown-banner{background:linear-gradient(135deg,rgba(245,158,11,.18),rgba(30,41,59,.9));border:1.5px solid var(--gold);border-radius:14px;padding:14px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;box-shadow:0 8px 24px rgba(245,158,11,.15)}
+.cd-tag{font-size:.75rem;background:var(--gold);color:#1c1204;font-weight:800;padding:2px 10px;border-radius:99px}
+.cd-title{font-size:1.15rem;font-weight:800;color:#fff}
+.cd-grid{display:flex;gap:10px;justify-content:center}
+.cd-box{background:rgba(0,0,0,.45);border:1px solid rgba(245,158,11,.35);border-radius:10px;padding:6px 12px;min-width:62px;display:flex;flex-direction:column;align-items:center}
+.cd-num{font-size:1.4rem;font-weight:900;color:var(--gold);line-height:1.2}
+.cd-lbl{font-size:.68rem;color:var(--mut)}
+.cd-sub{font-size:.82rem;color:#cbd5e1}
+
+.ev-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;transition:border-color .2s}
+.ev-card:hover{border-color:rgba(245,158,11,.4)}
+.ev-card.past{opacity:.75;background:rgba(22,32,51,.6)}
+.ev-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.ev-card-top h3{font-size:1rem;font-weight:700;color:var(--txt)}
+.ev-card-top.past h3{color:var(--mut)}
+.ev-time-badge{font-size:.75rem;padding:2px 8px;border-radius:99px;font-weight:600;white-space:nowrap}
+.ev-time-badge.soon{background:rgba(245,158,11,.2);color:var(--gold);border:1px solid rgba(245,158,11,.4)}
+.ev-time-badge.today{background:rgba(239,68,68,.2);color:#fca5a5;border:1px solid #ef4444}
+.ev-time-badge.ended{background:rgba(255,255,255,.08);color:var(--mut)}
+.ev-meta-row{display:flex;flex-direction:column;gap:3px;font-size:.82rem;color:var(--mut)}
+.ev-meta-row span{display:flex;align-items:center;gap:6px}
+.ev-desc{font-size:.85rem;color:#cbd5e1;line-height:1.5;background:rgba(0,0,0,.15);padding:8px 10px;border-radius:8px;border-right:3px solid var(--gold)}
+.ev-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.ev-btn{padding:5px 10px;font-size:.78rem;border-radius:7px;display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-weight:600}
+.ev-btn.wa{background:#25d366;color:#fff}
+.ev-btn.cal{background:rgba(56,189,248,.15);color:var(--blue);border:1px solid rgba(56,189,248,.35)}
+.ev-btn.cal:hover{background:var(--blue);color:#0b1120}
+
+.notif-promo{background:rgba(56,189,248,.1);border:1px dashed rgba(56,189,248,.4);border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.notif-promo p{font-size:.8rem;color:#cbd5e1}
+.notif-promo button{flex:none;font-size:.78rem;padding:5px 12px}
+
+/* ---------- 45) تصدير الشجرة PDF والطباعة (فرع تجربة) ---------- */
+.pdf-export-box{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.pdf-options-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.pdf-opt-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:5px}
+.pdf-opt-card label{font-size:.78rem;color:var(--mut);font-weight:600}
+.pdf-opt-card select,.pdf-opt-card input{width:100%;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:.82rem}
+
+.pdf-preview-box{background:#fff;color:#1e293b;border-radius:10px;padding:14px;border:1px solid #cbd5e1;display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.pdf-preview-header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.pdf-preview-header h4{font-size:1.05rem;color:#0f172a}
+.pdf-preview-summary{font-size:.75rem;color:#64748b}
+
+.pdf-action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.pdf-action-row button{flex:1;min-width:140px;padding:9px 14px;font-size:.86rem;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+
+@media print {
+  body{background:#fff!important;color:#000!important;height:auto!important;overflow:visible!important}
+  header,#bbar,.bar,.stats,#genstep,.zoom,#event,#newsbar,dialog,.hbtns,.ctl{display:none!important}
+  main,#vp,#stage{position:static!important;width:100%!important;height:auto!important;overflow:visible!important}
+  #nodes{transform:none!important}
+  .card{border:1px solid #333!important;background:#fff!important;color:#000!important;box-shadow:none!important}
+  .card b{color:#000!important}
+  .card small{color:#444!important}
+  .card .tg{display:none!important}
+  #lines line,#lines path{stroke:#333!important}
+}
+
+/* ---------- 46) مساعد الأنساب والقرابة الذكي (فرع تجربة) ---------- */
+.ai-kin-wrap{display:flex;flex-direction:column;gap:10px;height:70vh;max-height:600px}
+.ai-kin-header{display:flex;align-items:center;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.ai-kin-header h2{font-size:1.15rem;color:var(--txt)}
+.ai-kin-chat{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:8px 2px}
+.ai-msg{display:flex;flex-direction:column;gap:4px;max-width:88%;padding:10px 14px;border-radius:14px;font-size:.88rem;line-height:1.6}
+.ai-msg.user{align-self:flex-start;background:var(--gold);color:#1c1204;font-weight:600;border-bottom-right-radius:2px}
+.ai-msg.bot{align-self:flex-end;background:var(--panel);border:1px solid var(--line);color:var(--txt);border-bottom-left-radius:2px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.ai-msg.bot b{color:var(--gold)}
+.ai-msg-tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.ai-quick-pills{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.ai-quick-pills::-webkit-scrollbar{display:none}
+.ai-pill{flex:none;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:99px;padding:4px 10px;font-size:.78rem;color:var(--txt);cursor:pointer;transition:.15s}
+.ai-pill:hover{border-color:var(--gold);color:var(--gold);background:rgba(245,158,11,.1)}
+.ai-input-row{display:flex;gap:8px;padding-top:6px;border-top:1px solid var(--line)}
+.ai-input-row input{flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:.88rem}
+.ai-input-row button{flex:none;padding:8px 16px;border-radius:10px;font-weight:700}
+
+/* ---------- 47) لعبة اعرف قريبك للأطفال (فرع تجربة) ---------- */
+.game-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.game-scoreboard{display:flex;justify-content:space-between;align-items:center;background:linear-gradient(135deg,rgba(245,158,11,.15),rgba(52,211,153,.15));border:1.5px solid var(--gold);border-radius:12px;padding:8px 14px}
+.game-score-box{font-size:.9rem;font-weight:700}
+.game-score-box b{color:var(--gold);font-size:1.2rem}
+.game-badge{background:var(--gold);color:#1c1204;padding:2px 8px;border-radius:99px;font-size:.75rem;font-weight:800}
+
+.game-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.game-q-num{font-size:.75rem;color:var(--mut);font-weight:600}
+.game-question{font-size:1.1rem;font-weight:700;color:#fff;line-height:1.5}
+.game-question b{color:var(--gold)}
+
+.game-options-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.game-opt-btn{background:rgba(255,255,255,.06);border:1.5px solid var(--line);border-radius:10px;padding:12px 10px;font-size:.88rem;color:var(--txt);font-weight:600;cursor:pointer;transition:.15s;text-align:center}
+.game-opt-btn:hover:not(:disabled){border-color:var(--gold);background:rgba(245,158,11,.1);transform:translateY(-2px)}
+.game-opt-btn.correct{background:#15803d!important;border-color:#22c55e!important;color:#fff!important}
+.game-opt-btn.wrong{background:#991b1b!important;border-color:#ef4444!important;color:#fff!important}
+
+.game-feedback{padding:8px 12px;border-radius:8px;font-size:.88rem;font-weight:700;display:none}
+.game-feedback.show{display:block}
+.game-feedback.correct{background:rgba(34,197,94,.15);color:#4ade80;border:1px solid #22c55e}
+.game-feedback.wrong{background:rgba(239,68,68,.15);color:#fca5a5;border:1px solid #ef4444}
+.game-next-btn{padding:10px 20px;border-radius:10px;font-size:.9rem;font-weight:800;background:var(--gold);color:#1c1204;cursor:pointer;align-self:center}
+
+/* ---------- 48) الخط الزمني المتحرك لتاريخ العائلة (فرع تجربة) ---------- */
+.tl-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.tl-controls{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.tl-btn-tour{background:var(--gold);color:#1c1204;font-weight:700;padding:6px 14px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+
+.timeline-stream{position:relative;padding:10px 0 10px 18px;margin-inline-start:12px;border-inline-start:2px solid var(--gold);display:flex;flex-direction:column;gap:20px}
+.tl-item{position:relative;display:flex;flex-direction:column;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;transition:all .3s ease}
+.tl-item.active{border-color:var(--gold);box-shadow:0 0 20px rgba(245,158,11,.25);transform:scale(1.02)}
+.tl-dot{position:absolute;inset-inline-start:-26px;top:16px;width:14px;height:14px;border-radius:50%;background:var(--gold);border:3px solid var(--bg);box-shadow:0 0 10px var(--gold)}
+.tl-badge{font-size:.75rem;background:rgba(245,158,11,.15);color:var(--gold);padding:2px 8px;border-radius:99px;width:fit-content;font-weight:700}
+.tl-title{font-size:1.05rem;font-weight:700;color:#fff}
+.tl-desc{font-size:.85rem;color:#cbd5e1;line-height:1.6}
+.tl-members{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+
+/* ---------- 49) القصص الصوتية لكبار العائلة (فرع تجربة) ---------- */
+.audio-stories-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.as-player-card{background:linear-gradient(135deg,rgba(30,41,59,.95),rgba(15,23,42,.95));border:1.5px solid var(--gold);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.as-speaker-header{display:flex;align-items:center;gap:12px}
+.as-avatar{width:54px;height:54px;border-radius:50%;border:2px solid var(--gold);object-fit:cover;background:#1e293b}
+.as-speaker-info h3{font-size:1.05rem;color:#fff;margin:0}
+.as-speaker-info p{font-size:.78rem;color:var(--mut);margin:0}
+.as-audio-el{width:100%;height:38px;border-radius:8px;margin-top:4px}
+.as-story-text{font-size:.85rem;color:#cbd5e1;line-height:1.7;background:rgba(0,0,0,.25);padding:10px 12px;border-radius:8px;max-height:140px;overflow-y:auto;border-inline-start:3px solid var(--gold)}
+
+.as-record-box{background:var(--panel);border:1px dashed var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.as-record-btn{background:#ef4444;color:#fff;border-radius:8px;padding:8px 14px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.as-record-btn.recording{animation:pulse-rec 1.2s infinite}
+@keyframes pulse-rec{0%{opacity:1}50%{opacity:.5}100%{opacity:1}}
+
+.as-list{display:flex;flex-direction:column;gap:8px}
+.as-item{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;transition:.15s}
+.as-item:hover{border-color:var(--gold);background:rgba(245,158,11,.08)}
+.as-item.active{border-color:var(--gold);background:rgba(245,158,11,.15)}
+
+/* ---------- 50) العرض السينمائي ثلاثي الأبعاد (فرع تجربة) ---------- */
+.view3d-wrap{display:flex;flex-direction:column;gap:10px;height:78vh;max-height:700px}
+.view3d-controls{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;flex-wrap:wrap;gap:6px}
+.view3d-stage-box{flex:1;position:relative;background:#050811;border:1.5px solid rgba(245,158,11,.3);border-radius:14px;overflow:hidden;box-shadow:inset 0 0 50px rgba(0,0,0,.8)}
+.view3d-canvas{width:100%;height:100%;display:block;cursor:grab}
+.view3d-canvas:active{cursor:grabbing}
+.view3d-hud{position:absolute;bottom:12px;inset-inline:12px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+.view3d-hud-pill{background:rgba(15,23,42,.85);border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-size:.75rem;color:var(--mut);backdrop-filter:blur(6px);pointer-events:auto}
+.view3d-info-card{position:absolute;top:12px;inset-inline-start:12px;background:rgba(15,23,42,.9);border:1px solid var(--gold);border-radius:10px;padding:8px 12px;max-width:260px;font-size:.82rem;backdrop-filter:blur(8px);display:none;pointer-events:auto;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+
+/* ---------- 51) بطاقة النسب الرقمية للواتساب (فرع تجربة) ---------- */
+.lcard-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.lcard-box{background:linear-gradient(135deg,#0d1527,#16233b);border:2px solid var(--gold);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:10px;text-align:center;box-shadow:0 12px 36px rgba(0,0,0,.6);position:relative}
+.lcard-box::before{content:'';position:absolute;inset:4px;border:1px solid rgba(245,158,11,.3);border-radius:12px;pointer-events:none}
+.lcard-top{display:flex;flex-direction:column;align-items:center;gap:4px}
+.lcard-name{font-size:1.3rem;font-weight:800;color:var(--gold)}
+.lcard-chain{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:.84rem;line-height:1.8;color:#cbd5e1;text-align:start}
+.lcard-chain b{color:var(--txt)}
+.lcard-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.lcard-btn-wa{flex:1;background:#25d366;color:#fff;border-radius:8px;padding:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+
+/* ---------- 52) دعوات الاجتماعات وتأكيد الحضور RSVP (فرع تجربة) ---------- */
+.invite-card{background:linear-gradient(135deg,#0d1527,#16233b);border:1.5px solid var(--gold);border-radius:14px;padding:16px;margin-bottom:12px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.invite-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
+.rsvp-box{background:rgba(15,23,42,.7);border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px}
+.rsvp-stats{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.rsvp-pill{padding:3px 10px;border-radius:99px;font-size:.75rem;font-weight:700}
+.rsvp-pill.yes{background:rgba(52,211,153,.15);color:#34d399;border:1px solid #34d399}
+.rsvp-pill.no{background:rgba(248,113,113,.15);color:#f87171;border:1px solid #f87171}
+.rsvp-pill.maybe{background:rgba(251,191,36,.15);color:#fbbf24;border:1px solid #fbbf24}
+.rsvp-list{display:flex;flex-direction:column;gap:6px;max-height:160px;overflow-y:auto;font-size:.8rem;padding:4px 0}
+.rsvp-item{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.03);padding:6px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.05)}
+.rsvp-form-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+@media(max-width:480px){.rsvp-form-row{grid-template-columns:1fr}}
+
+/* ---------- 53) أرشيف الوثائق والصور القديمة (فرع تجربة) ---------- */
+.archive-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.archive-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.archive-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:6px}
+.arch-card{background:linear-gradient(145deg,#0e1726,#1b253b);border:1px solid rgba(245,158,11,.3);border-radius:12px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.4);display:flex;flex-direction:column;transition:transform .2s,border-color .2s;cursor:pointer}
+.arch-card:hover{transform:translateY(-2px);border-color:var(--gold)}
+.arch-thumb-box{height:160px;background:#050811;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.arch-thumb{width:100%;height:100%;object-fit:cover}
+.arch-pill-type{position:absolute;top:8px;inset-inline-start:8px;background:rgba(15,23,42,.85);border:1px solid var(--gold);color:var(--gold);padding:2px 8px;border-radius:99px;font-size:.7rem;font-weight:700}
+.arch-pill-date{position:absolute;bottom:8px;inset-inline-end:8px;background:rgba(0,0,0,.8);color:#fff;padding:2px 8px;border-radius:6px;font-size:.7rem}
+.arch-content{padding:12px;display:flex;flex-direction:column;gap:6px;flex:1}
+.arch-title{font-size:.95rem;font-weight:700;color:#fff}
+.arch-desc{font-size:.78rem;color:var(--mut);line-height:1.6;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.arch-meta{font-size:.72rem;color:#94a3b8;display:flex;justify-content:space-between;margin-top:auto;border-top:1px solid rgba(255,255,255,.07);padding-top:6px}
+.arch-modal-view{display:flex;flex-direction:column;gap:12px}
+.arch-modal-img{max-height:400px;object-fit:contain;width:100%;background:#030712;border-radius:8px;border:1px solid var(--line)}
+.arch-transcription{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:.82rem;line-height:1.8;color:#cbd5e1}
+
+/* ---------- 55) وضع العرض التلقائي للشاشات والاجتماعات (فرع تجربة) ---------- */
+.kiosk-overlay{position:fixed;inset:0;z-index:99999;background:radial-gradient(circle at 50% 30%,#111d35 0%,#060b17 100%);color:#fff;display:flex;flex-direction:column;justify-content:space-between;padding:30px;overflow:hidden}
+.kiosk-top-bar{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(245,158,11,.3);padding-bottom:14px}
+.kiosk-slide-stage{flex:1;display:flex;align-items:center;justify-content:center;padding:20px 0}
+.kiosk-slide{max-width:960px;width:100%;text-align:center;animation:kioskFadeIn .7s ease-out;display:flex;flex-direction:column;align-items:center;gap:16px}
+@keyframes kioskFadeIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
+.kiosk-bottom-bar{display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(255,255,255,.1);padding-top:14px}
+.kiosk-dots{display:flex;gap:8px}
+.kiosk-dot{width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,.2);transition:.3s;cursor:pointer}
+.kiosk-dot.active{background:var(--gold);width:28px;border-radius:99px}
+.kiosk-stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;width:100%}
+@media(max-width:640px){.kiosk-stat-grid{grid-template-columns:repeat(2,1fr)}}
+.kiosk-stat-box{background:rgba(15,23,42,.7);border:1.5px solid var(--gold);border-radius:14px;padding:18px 10px;text-align:center}
+.kiosk-stat-num{font-size:2.2rem;font-weight:900;color:var(--gold);line-height:1.2}
+.kiosk-stat-lbl{font-size:.9rem;color:#cbd5e1;margin-top:4px}
+
+/* ---------- 56) دفتر العائلة - سجل المواليد والوفيات والزواجات (فرع تجربة) ---------- */
+.fbook-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.fbook-tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);padding-bottom:8px;flex-wrap:wrap}
+.fbook-tab-btn{padding:8px 14px;border-radius:8px;font-size:.82rem;font-weight:700;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--txt);cursor:pointer;transition:.15s}
+.fbook-tab-btn:hover{border-color:var(--gold);color:var(--gold)}
+.fbook-tab-btn.active{background:var(--gold);color:#1c1204;border-color:var(--gold)}
+.fbook-table-box{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
+.fbook-table{width:100%;border-collapse:collapse;font-size:.82rem;text-align:start}
+.fbook-table th{background:rgba(0,0,0,.3);color:var(--gold);padding:10px;border-bottom:1px solid var(--line);font-weight:700;white-space:nowrap}
+.fbook-table td{padding:9px 10px;border-bottom:1px solid rgba(255,255,255,.05);color:#cbd5e1}
+.fbook-table tr:hover td{background:rgba(245,158,11,.05)}
+
+/* ---------- 57) تذكير بالدعاء للمتوفين (فرع تجربة) ---------- */
+.dua-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.dua-banner{background:linear-gradient(135deg,#064e3b,#065f46);border:1.5px solid #34d399;border-radius:12px;padding:16px;text-align:center;color:#ecfdf5;box-shadow:0 8px 24px rgba(6,78,59,.3)}
+.dua-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;margin-top:6px}
+.dua-card{background:linear-gradient(145deg,#0d1527,#16233b);border:1px solid rgba(52,211,153,.3);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px;box-shadow:0 6px 20px rgba(0,0,0,.4);position:relative}
+.dua-card::before{content:'';position:absolute;inset:4px;border:1px solid rgba(52,211,153,.15);border-radius:8px;pointer-events:none}
+.dua-card-title{font-size:1.05rem;font-weight:800;color:#6ee7b7}
+.dua-card-chain{font-size:.76rem;color:#cbd5e1;line-height:1.6;background:rgba(0,0,0,.3);padding:6px 10px;border-radius:6px}
+.dua-text-box{font-size:.82rem;color:#d1fae5;line-height:1.7;background:rgba(6,78,59,.25);border:1px solid rgba(52,211,153,.2);border-radius:8px;padding:10px;font-style:italic}
+.dua-btn-wa{background:#059669;color:#fff;border-radius:8px;padding:8px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;font-size:.8rem;border:0}
+
+/* ---------- 58) تقويم العائلة السنوي (فرع تجربة) ---------- */
+.cal-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.cal-header{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px}
+.cal-day-head{text-align:center;font-size:.75rem;font-weight:700;color:var(--gold);padding:6px 0}
+.cal-day{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:6px 4px;min-height:64px;display:flex;flex-direction:column;justify-content:space-between;font-size:.75rem;position:relative}
+.cal-day.today{border-color:var(--gold);background:rgba(245,158,11,.08)}
+.cal-day.has-event{border-color:#38bdf8;background:rgba(56,189,248,.1)}
+.cal-day-num{font-weight:700;color:var(--txt)}
+.cal-day-hj{font-size:.65rem;color:var(--mut)}
+.cal-ev-dot{background:var(--gold);color:#1c1204;border-radius:4px;padding:1px 3px;font-size:.62rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+
+/* ---------- 59) وضع الأطفال المبسط (فرع تجربة) ---------- */
+.kids-overlay{position:fixed;inset:0;z-index:99998;background:linear-gradient(135deg,#0c1a30,#1e3a5f);color:#fff;display:flex;flex-direction:column;overflow-y:auto;padding:20px}
+.kids-top{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.08);border:2px solid #38bdf8;border-radius:16px;padding:12px 18px}
+.kids-hero{text-align:center;padding:16px 0}
+.kids-hero h1{font-size:2.2rem;color:#facc15;margin:6px 0;font-weight:900}
+.kids-hero p{font-size:1.1rem;color:#e2e8f0;margin:0}
+.kids-circle{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;max-width:900px;margin:16px auto;width:100%}
+.kids-card{background:linear-gradient(145deg,#1e293b,#0f172a);border:2.5px solid #38bdf8;border-radius:18px;padding:18px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.4);cursor:pointer;transition:transform .2s,border-color .2s}
+.kids-card:hover{transform:scale(1.04);border-color:#facc15}
+.kids-card-avatar{font-size:3rem;margin-bottom:6px}
+.kids-card-rel{background:rgba(250,204,21,.2);border:1px solid #facc15;color:#facc15;border-radius:99px;padding:2px 10px;font-size:.8rem;font-weight:800;display:inline-block}
+.kids-card-name{font-size:1.15rem;font-weight:800;color:#fff;margin-top:6px}
+.kids-actions-bar{display:flex;gap:12px;justify-content:center;margin-top:20px;flex-wrap:wrap}
+.kids-big-btn{background:linear-gradient(135deg,#f59e0b,#d97706);color:#1c1204;font-size:1.15rem;font-weight:900;border:none;border-radius:14px;padding:14px 26px;cursor:pointer;box-shadow:0 6px 18px rgba(245,158,11,.4);display:inline-flex;align-items:center;gap:8px}
+
+/* ---------- 60) إشعارات ورسائل واتساب للإعلانات (فرع تجربة) ---------- */
+.wa-ann-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.wa-tpl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.wa-tpl-btn{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:.8rem;font-weight:700;color:var(--txt);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;transition:.15s}
+.wa-tpl-btn:hover{border-color:var(--gold);color:var(--gold)}
+.wa-tpl-btn.active{background:rgba(37,211,102,.15);border-color:#25d366;color:#25d366}
+.wa-preview-box{background:#0b141a;border:1px solid #1f2c34;border-radius:12px;padding:14px;position:relative}
+.wa-bubble{background:#005c4b;color:#e9edef;border-radius:8px;padding:12px;font-size:.85rem;line-height:1.7;white-space:pre-wrap;box-shadow:0 2px 5px rgba(0,0,0,.3)}
+
+/* ---------- 61) قسم وبوابة نساء العائلة (فرع تجربة) ---------- */
+.women-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.women-gate-card{background:linear-gradient(135deg,#1f132b,#2d1537);border:2px solid #ec4899;border-radius:16px;padding:20px;box-shadow:0 10px 30px rgba(236,72,153,.2);text-align:center}
+.women-gate-title{font-size:1.35rem;font-weight:900;color:#f472b6;margin-bottom:6px}
+.women-form{display:flex;flex-direction:column;gap:10px;text-align:start;margin-top:12px}
+.women-form label{font-size:.78rem;font-weight:700;color:#fbcfe8}
+.women-form input,.women-form select{width:100%;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.4);border:1.5px solid rgba(236,72,153,.4);color:#fff;font-size:.85rem}
+.women-form input:focus,.women-form select:focus{border-color:#f472b6;outline:none}
+.women-btn-submit{background:linear-gradient(135deg,#ec4899,#db2777);color:#fff;border:none;border-radius:10px;padding:10px 20px;font-size:.92rem;font-weight:800;cursor:pointer;margin-top:6px;box-shadow:0 4px 14px rgba(236,72,153,.4)}
+.women-portal-view{display:flex;flex-direction:column;gap:12px}
+.women-banner{background:linear-gradient(135deg,#2e1065,#3b0764);border:1.5px solid #c084fc;border-radius:14px;padding:16px;color:#f3e8ff;display:flex;justify-content:space-between;align-items:center}
+.women-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:6px}
+.women-card{background:linear-gradient(145deg,#160b29,#231138);border:1.5px solid rgba(236,72,153,.35);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.women-card:hover{border-color:#f472b6}
+.women-card-name{font-size:1.05rem;font-weight:800;color:#fbcfe8}
+.women-pill{background:rgba(236,72,153,.15);border:1px solid #ec4899;color:#f472b6;border-radius:99px;padding:2px 8px;font-size:.72rem;font-weight:700}
+
+/* ---------- 62) النسخ الاحتياطي التلقائي واستعادة البيانات (فرع تجربة) ---------- */
+.backup-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.backup-list{display:flex;flex-direction:column;gap:8px;max-height:380px;overflow-y:auto}
+.backup-item{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.backup-item:hover{border-color:var(--gold)}
+.backup-meta{font-size:.78rem;color:var(--mut)}
+
+/* ---------- 63) لوحة جودة البيانات للمشرف (فرع تجربة) ---------- */
+.dq-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.dq-stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.dq-stat-card{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center}
+.dq-stat-num{font-size:1.6rem;font-weight:900;color:var(--gold)}
+.dq-stat-lbl{font-size:.76rem;color:var(--mut);margin-top:2px}
+.dq-issue-item{background:rgba(15,23,42,.6);border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.dq-fix-btn{background:#10b981;color:#fff;border:none;border-radius:6px;padding:6px 12px;font-size:.75rem;font-weight:700;cursor:pointer}
+
+/* ---------- 64) تلميحات إكمال الشجرة (فرع تجربة) ---------- */
+.hints-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.hints-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.hint-card{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px;transition:border-color .15s}
+.hint-card:hover{border-color:var(--gold)}
+.hint-badge{padding:2px 8px;border-radius:99px;font-size:.7rem;font-weight:700}
+
+/* ---------- 65) استيراد الأعضاء من إكسل و CSV (فرع تجربة) ---------- */
+.import-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.import-dropzone{border:2px dashed var(--gold);border-radius:12px;padding:22px;text-align:center;background:rgba(245,158,11,.04);cursor:pointer;transition:.2s}
+.import-dropzone:hover{background:rgba(245,158,11,.08)}
+.import-table-box{max-height:280px;overflow-x:auto;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+
+/* ---------- 66) المخططات البديلة: مروحة الأجداد والساعة الرملية والنسل (فرع تجربة) ---------- */
+.alt-charts-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
+.alt-charts-stage{background:#060a14;border:1.5px solid var(--gold);border-radius:12px;min-height:360px;display:flex;align-items:center;justify-content:center;overflow:auto;padding:16px;box-shadow:inset 0 0 30px rgba(0,0,0,.7)}
+/* الجولة 10 — البند 14: الوضع الواسع للّوحات — يلغي قاعدة اللوحة الجانبية (§28) فيضع النافذة في المنتصف بعرض كبير؛
+   عام وقابل لإعادة الاستخدام من أي لوحة (حالياً المخططات البديلة فقط). يُزال تلقائياً عند إغلاق النافذة. */
+#profile.wide[open]{position:fixed;inset:0;margin:auto;width:min(96vw,1100px);height:fit-content;max-height:92dvh;border-radius:14px}
+.fan-svg{max-width:100%;height:auto;display:block}
+
+/* ---------- 67) شبكة العلاقات الشاملة (فرع تجربة) ---------- */
+.net-wrap{display:flex;flex-direction:column;gap:10px;height:75vh;max-height:650px}
+.net-stage-box{flex:1;position:relative;background:#050914;border:1.5px solid var(--gold);border-radius:12px;overflow:hidden}
+.net-canvas{width:100%;height:100%;display:block;cursor:grab}
+.net-canvas:active{cursor:grabbing}
+.net-legend{display:flex;gap:12px;align-items:center;background:rgba(15,23,42,.85);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:.75rem;flex-wrap:wrap}
+
+/* ---------- 68) تصفية الأسلاف والنسل (فرع تجربة) ---------- */
+.tree-filter-banner{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,.92);border:1.5px solid var(--gold);border-radius:30px;padding:6px 16px;display:flex;align-items:center;gap:12px;z-index:40;box-shadow:0 6px 20px rgba(0,0,0,.6);font-size:.82rem;color:var(--txt);backdrop-filter:blur(6px)}
+
+/* ---------- 69) زر هذا أنا والتمركز (فرع تجربة) ---------- */
+.zme{padding:6px;border-radius:8px;background:rgba(15,23,42,.85);border:1px solid var(--gold);color:var(--gold);font-weight:700;font-size:.7rem;cursor:pointer;line-height:1.2;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.4);transition:all .2s ease}
+.zme:hover{background:var(--gold);color:#0f172a}
+.me-highlight{outline:3px solid #f59e0b !important;box-shadow:0 0 25px #f59e0b, 0 0 50px rgba(245,158,11,.6) !important;animation:pulseMe 1s ease-in-out infinite alternate}
+@keyframes pulseMe{0%{transform:scale(1)} 100%{transform:scale(1.06)}}
+
+/* ---------- 70) دليل الأعضاء الكامل (فرع تجربة) ---------- */
+.dir-ctrls{padding:8px 12px;background:rgba(15,23,42,.95);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.dir-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.dir-tabs{display:flex;gap:6px}
+.dir-tab{background:var(--bg);border:1px solid var(--line);color:var(--mut);padding:5px 12px;border-radius:20px;font-size:.78rem;cursor:pointer;transition:all .2s ease}
+.dir-tab.active{background:var(--gold);color:#0f172a;font-weight:700;border-color:var(--gold)}
+.dir-counter{font-size:.82rem;color:var(--gold);font-weight:700}
+.dir-group-head{background:rgba(30,41,59,.9);border:1px solid var(--line);border-radius:8px;padding:8px 14px;margin:12px 0 6px 0;display:flex;justify-content:space-between;align-items:center;font-weight:700;color:var(--gold);font-size:.88rem;cursor:pointer}
+.dir-group-count{background:rgba(245,158,11,.2);color:var(--gold);border-radius:12px;padding:2px 8px;font-size:.75rem}
+.dir-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin-bottom:12px}
+.dir-card{background:var(--card,#0f172a);border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;align-items:center;gap:10px;cursor:pointer;transition:all .15s ease}
+.dir-card:hover{border-color:var(--gold);transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.3)}
+
+/* ---------- 71) أشجار منفصلة وإظهار/إخفاء الفروع (فرع تجربة) ---------- */
+.branch-vis-bar{display:flex;align-items:center;gap:8px;padding:6px 12px;background:rgba(15,23,42,.9);border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap;font-size:.78rem;z-index:25}
+.branch-vis-title{color:var(--gold);font-weight:700;margin-left:4px}
+.branch-chips-list{display:flex;gap:6px;align-items:center}
+.branch-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:16px;background:var(--bg);border:1px solid var(--line);color:var(--txt);cursor:pointer;font-size:.76rem;transition:all .15s ease}
+.branch-chip.active{background:rgba(245,158,11,.15);border-color:var(--gold);color:var(--gold);font-weight:700}
+.branch-chip.hidden-branch{opacity:.45;background:transparent;text-decoration:line-through;color:var(--mut)}
+.branch-vis-btn{background:transparent;border:1px solid var(--gold);color:var(--gold);border-radius:12px;padding:2px 8px;font-size:.72rem;cursor:pointer}
+
+/* ---------- 72) إعادة الترتيب بالسحب والإفلات (فرع تجربة) ---------- */
+.dnd-list{display:flex;flex-direction:column;gap:8px;margin:14px 0;max-height:420px;overflow-y:auto}
+.dnd-item{display:flex;align-items:center;gap:10px;background:rgba(15,23,42,.9);border:1.5px solid var(--line);border-radius:8px;padding:8px 12px;cursor:grab;transition:all .15s ease;user-select:none}
+.dnd-item.dragging{opacity:.4;border-style:dashed;border-color:var(--gold)}
+.dnd-item:hover{border-color:var(--gold);background:rgba(30,41,59,.9)}
+.dnd-handle{cursor:grab;color:var(--gold);font-size:1.2rem;line-height:1}
+.dnd-rank{background:rgba(245,158,11,.2);color:var(--gold);border-radius:12px;padding:2px 8px;font-size:.75rem;font-weight:700}
+.dnd-ctrls{display:flex;gap:4px;margin-right:auto}
+.dnd-btn{background:transparent;border:1px solid var(--line);color:var(--txt);border-radius:6px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:.78rem}
+.dnd-btn:hover{border-color:var(--gold);color:var(--gold)}
+
+/* ---------- 73) واجهة ثنائية اللغة (AR / EN) ---------- */
+[lang="en"] body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+[dir="ltr"] .bar{flex-direction:row}
+[dir="ltr"] .qwrap button{right:auto;left:6px}
+[dir="ltr"] .zoom{left:auto;right:14px}
+[dir="ltr"] .ctl{margin-right:0;margin-left:auto}
+[dir="ltr"] .dir-bar{flex-direction:row}
+
+/* ---------- 74) بحث متقدم وتصفية مع بدائل إملائية ---------- */
+.btn-adv-search{background:var(--bg);border:1px solid var(--line);color:var(--gold);border-radius:8px;padding:6px 10px;font-size:.8rem;cursor:pointer;display:inline-flex;align-items:center;gap:4px;transition:all .15s ease}
+.btn-adv-search.active{border-color:var(--gold);background:rgba(245,158,11,.15);font-weight:700}
+.adv-search-active-bar{display:flex;align-items:center;gap:8px;padding:4px 14px;background:rgba(245,158,11,.1);border-bottom:1px solid var(--gold);font-size:.78rem;color:var(--gold);flex-wrap:wrap}
+.adv-spell-chip{background:rgba(59,130,246,.15);border:1px solid #3b82f6;color:#93c5fd;border-radius:12px;padding:2px 8px;font-size:.75rem;cursor:pointer;display:inline-block;margin:2px}
+
+/* ---------- 75) خريطة أحداث العائلة بالخط الزمني ---------- */
+.evmap-slider-wrap{background:rgba(15,23,42,.95);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;display:flex;flex-direction:column;gap:8px}
+.evmap-slider-row{display:flex;align-items:center;gap:12px}
+.evmap-slider{flex:1;accent-color:var(--gold);height:6px;cursor:pointer}
+.evmap-year-display{font-size:1.1rem;font-weight:700;color:var(--gold);min-width:110px;text-align:center;background:rgba(245,158,11,.15);border:1px solid var(--gold);border-radius:6px;padding:3px 8px}
+.evmap-play-btn{background:var(--gold);color:#0f172a;border:none;border-radius:8px;padding:6px 14px;font-weight:700;cursor:pointer;font-size:.82rem}
+.evmap-cards-list{display:flex;flex-direction:column;gap:8px;max-height:220px;overflow-y:auto;margin-top:10px}
+.evmap-card{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+
+/* ---------- 76) طبقة الخريطة التاريخية القديمة ---------- */
+.antique-map-box{position:relative;background:#1a140d !important;border:2px solid var(--gold) !important;box-shadow:inset 0 0 40px rgba(0,0,0,.85), 0 0 20px rgba(245,158,11,.2)}
+.antique-ctrls{display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(26,20,13,.95);border:1.5px solid var(--gold);border-radius:8px;padding:8px 14px;margin:8px 0;font-size:.82rem;flex-wrap:wrap}
+.antique-slider{accent-color:var(--gold);cursor:pointer}
+
+/* ---------- 77) تنبيهات الفرع والأقارب الجدد ---------- */
+.btn-alerts{position:relative;padding:4px 8px;font-size:1rem}
+.alerts-badge{position:absolute;top:0;right:0;background:#ef4444;color:#fff;border-radius:10px;padding:1px 5px;font-size:.68rem;font-weight:700;line-height:1}
+.alert-item{background:rgba(15,23,42,.85);border:1px solid var(--line);border-radius:8px;padding:10px 14px;display:flex;align-items:flex-start;gap:12px;margin-bottom:8px;transition:all .15s ease}
+.alert-item.unread{border-color:var(--gold);background:rgba(245,158,11,.08)}
+.alert-icon{font-size:1.3rem;line-height:1}
+
+/* ---------- 78) صفحة أصل لقب آل مطارد ---------- */
+.origin-page{display:flex;flex-direction:column;gap:14px;line-height:1.7}
+.origin-hero{background:linear-gradient(135deg, rgba(245,158,11,.15) 0%, rgba(15,23,42,.95) 100%);border:1.5px solid var(--gold);border-radius:12px;padding:16px;text-align:center}
+.origin-title{font-size:1.4rem;color:var(--gold);font-weight:700;margin:0 0 6px 0}
+.origin-sec{background:rgba(15,23,42,.7);border:1px solid var(--line);border-radius:10px;padding:14px}
+.origin-sec h3{color:var(--gold);font-size:1rem;margin:0 0 8px 0;display:flex;align-items:center;gap:6px}
+.origin-chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:.82rem;background:rgba(245,158,11,.08);padding:8px 12px;border-radius:8px;border:1px dashed var(--gold);margin:8px 0}
+
+/* ---------- 79) طلب مساعدة من الأقارب ---------- */
+.help-req-card{background:rgba(15,23,42,.85);border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px;transition:all .15s ease}
+.help-req-card.open{border-color:var(--gold)}
+.help-req-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.help-req-badge{background:rgba(245,158,11,.15);color:var(--gold);border-radius:12px;padding:2px 8px;font-size:.73rem;font-weight:700}
+
+/* ---------- 80) ألبوم صور العضو ---------- */
+.mem-album-wrap{display:flex;flex-direction:column;gap:12px}
+.mem-album-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:8px}
+.mem-album-card{background:rgba(15,23,42,.9);border:1.5px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer;transition:all .15s ease}
+.mem-album-card:hover{border-color:var(--gold);transform:scale(1.02)}
+.mem-album-img{width:100%;height:115px;object-fit:cover;display:block}
+.mem-album-cap{padding:6px 8px;font-size:.73rem;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(15,23,42,.95)}
+
+/* ---------- 81) ترميم وتلوين الصور القديمة بالذكاء الاصطناعي ---------- */
+.ai-restore-wrap { display: flex; flex-direction: column; gap: 12px; }
+.ai-restore-compare { position: relative; width: 100%; max-height: 50vh; overflow: hidden; border-radius: 10px; border: 1.5px solid var(--gold); background: #000; display: flex; justify-content: center; align-items: center; }
+.ai-restore-canvas { max-width: 100%; max-height: 50vh; display: block; object-fit: contain; }
+.ai-restore-tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.ai-restore-btn { background: rgba(245,158,11,.15); border: 1px solid var(--gold); color: var(--gold); border-radius: 6px; padding: 6px 12px; font-size: .8rem; font-weight: 700; cursor: pointer; transition: all .15s ease; }
+.ai-restore-btn:hover, .ai-restore-btn.active { background: var(--gold); color: #0f172a; }
+
+/* ---------- 82) تحليل الصور القديمة واستنتاج تاريخها ومكانها ---------- */
+.photo-analysis-wrap { display: flex; flex-direction: column; gap: 14px; }
+.photo-analysis-grid { display: grid; grid-template-columns: 280px 1fr; gap: 16px; }
+@media (max-width: 640px) { .photo-analysis-grid { grid-template-columns: 1fr; } }
+.analysis-img-box { background: rgba(15,23,42,.9); border: 1.5px solid var(--gold); border-radius: 10px; overflow: hidden; text-align: center; padding: 10px; }
+.analysis-card { background: rgba(15,23,42,.7); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+.analysis-card h4 { margin: 0 0 6px 0; color: var(--gold); font-size: .88rem; display: flex; align-items: center; gap: 6px; }
+.analysis-meter { height: 6px; background: rgba(255,255,255,.1); border-radius: 4px; overflow: hidden; margin-top: 4px; }
+.analysis-bar { height: 100%; background: linear-gradient(90deg, var(--gold), #22c55e); border-radius: 4px; }
+
+/* ---------- 83) قراءة بيانات الصور وعرض مكانها على الخريطة ---------- */
+.exif-map-wrap { display: flex; flex-direction: column; gap: 12px; }
+.exif-photo-list { display: flex; gap: 8px; overflow-x: auto; padding: 6px 2px; }
+.exif-photo-item { flex: 0 0 110px; border: 1.5px solid var(--line); border-radius: 8px; background: rgba(15,23,42,.9); cursor: pointer; padding: 6px; text-align: center; transition: all .15s ease; }
+.exif-photo-item.active, .exif-photo-item:hover { border-color: var(--gold); }
+.exif-photo-thumb { width: 100%; height: 65px; object-fit: cover; border-radius: 4px; }
+.exif-meta-pill { font-size: .68rem; color: var(--gold); background: rgba(245,158,11,.1); border-radius: 4px; padding: 2px 4px; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- 84) نسخ الوثائق الخطية والتسجيلات إلى نص قابل للبحث ---------- */
+.transcribe-wrap { display: flex; flex-direction: column; gap: 12px; }
+.transcribe-tabs { display: flex; gap: 8px; border-bottom: 1.5px solid var(--line); padding-bottom: 8px; }
+.transcribe-tab-btn { background: transparent; border: 1px solid var(--line); color: var(--txt); padding: 6px 14px; border-radius: 8px; font-size: .84rem; cursor: pointer; transition: all .15s ease; }
+.transcribe-tab-btn.active { background: var(--gold); color: #0f172a; font-weight: 700; border-color: var(--gold); }
+.transcribe-preview-box { background: rgba(15,23,42,.85); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+.transcribe-text-area { width: 100%; min-height: 140px; background: rgba(15,23,42,.95); border: 1px solid var(--line); border-radius: 8px; padding: 10px; color: var(--txt); font-family: monospace, sans-serif; font-size: .84rem; line-height: 1.6; resize: vertical; box-sizing: border-box; }
+.transcribe-item-row { background: rgba(15,23,42,.7); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+
+/* ---------- 85) قبور ومدافن العائلة (المواقع فقط) ---------- */
+.cemetery-wrap { display: flex; flex-direction: column; gap: 14px; }
+.cemetery-card { background: rgba(15,23,42,.85); border: 1.5px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; transition: all .15s ease; }
+.cemetery-card:hover { border-color: var(--gold); }
+.cemetery-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cemetery-dua-banner { background: rgba(34,197,94,.08); border: 1.5px solid rgba(34,197,94,.4); border-radius: 10px; padding: 12px 16px; text-align: center; color: #86efac; font-size: .84rem; line-height: 1.7; }
+
+/* ---------- 86) مشاركة الشجرة وبطاقة العضو برمز QR مع كود ---------- */
+.qr-share-wrap { display: flex; flex-direction: column; gap: 12px; }
+.qr-card-preview { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border: 2px solid var(--gold); border-radius: 12px; padding: 20px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 320px; margin: 0 auto; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.qr-canvas-box { background: #fff; padding: 12px; border-radius: 10px; display: inline-block; box-shadow: 0 4px 12px rgba(0,0,0,.2); }
+.qr-passcode-badge { background: rgba(245,158,11,.15); border: 1.5px dashed var(--gold); color: var(--gold); font-size: 1rem; font-weight: 700; letter-spacing: 2px; padding: 4px 14px; border-radius: 8px; }
+
+/* ---------- 87) روابط دعوة شخصية تحمل اسم المدعو ---------- */
+.pinv-wrap { display: flex; flex-direction: column; gap: 12px; }
+.pinv-card { background: linear-gradient(135deg, rgba(245,158,11,.12) 0%, rgba(15,23,42,.95) 100%); border: 2px solid var(--gold); border-radius: 12px; padding: 20px; text-align: center; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+.pinv-guest-title { font-size: 1.25rem; font-weight: 700; color: var(--gold); }
+.pinv-badge { background: rgba(245,158,11,.15); border: 1px solid var(--gold); color: var(--gold); padding: 3px 10px; border-radius: 12px; font-size: .76rem; font-weight: 700; }
+.pinv-welcome-banner { background: linear-gradient(135deg, rgba(245,158,11,.2) 0%, rgba(15,23,42,.98) 100%); border: 2px solid var(--gold); border-radius: 12px; padding: 14px 20px; text-align: center; margin-bottom: 12px; }
+
+/* ---------- 88) لوحة أخبار العائلة ومنشورات الأقارب ---------- */
+.fnews-wrap { display: flex; flex-direction: column; gap: 14px; }
+.fnews-post { background: rgba(15,23,42,.85); border: 1.5px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; transition: all .15s ease; }
+.fnews-post:hover { border-color: var(--gold); }
+.fnews-post-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.fnews-author-avatar { width: 38px; height: 38px; border-radius: 50%; background: var(--gold); color: #0f172a; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: .88rem; }
+.fnews-tag { border-radius: 12px; padding: 2px 8px; font-size: .72rem; font-weight: 700; }
+.fnews-reactions { display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 8px; flex-wrap: wrap; }
+.fnews-react-btn { background: rgba(15,23,42,.8); border: 1px solid var(--line); color: var(--txt); border-radius: 16px; padding: 3px 10px; font-size: .76rem; cursor: pointer; display: flex; align-items: center; gap: 4px; transition: all .15s ease; }
+.fnews-react-btn:hover, .fnews-react-btn.reacted { border-color: var(--gold); color: var(--gold); background: rgba(245,158,11,.1); }
+
+/* ---------- 89) تصويت العائلة على القرارات ---------- */
+.fvote-wrap { display: flex; flex-direction: column; gap: 14px; }
+.fvote-card { background: rgba(15,23,42,.85); border: 1.5px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; transition: all .15s ease; }
+.fvote-card:hover { border-color: var(--gold); }
+.fvote-option-row { background: rgba(15,23,42,.6); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; position: relative; overflow: hidden; cursor: pointer; transition: all .15s ease; display: flex; justify-content: space-between; align-items: center; }
+.fvote-option-row:hover, .fvote-option-row.voted { border-color: var(--gold); }
+.fvote-progress-fill { position: absolute; top: 0; right: 0; bottom: 0; background: rgba(245,158,11,.15); pointer-events: none; transition: width .4s ease; border-left: 2px solid var(--gold); }
+
+/* ---------- 90) دليل مهن وأعمال أفراد العائلة ---------- */
+.career-wrap { display: flex; flex-direction: column; gap: 14px; }
+.career-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.career-card { background: rgba(15,23,42,.85); border: 1.5px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; transition: all .15s ease; }
+.career-card:hover { border-color: var(--gold); transform: translateY(-2px); }
+.career-badge { background: rgba(245,158,11,.15); color: var(--gold); border-radius: 12px; padding: 2px 8px; font-size: .72rem; font-weight: 700; display: inline-block; }
+
+/* ---------- 91) رسائل موقوتة من كبار العائلة ---------- */
+.capsule-wrap { display: flex; flex-direction: column; gap: 14px; }
+.capsule-card { background: rgba(15,23,42,.85); border: 1.5px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; transition: all .15s ease; }
+.capsule-card.unlocked { border-color: var(--gold); background: linear-gradient(135deg, rgba(245,158,11,.08) 0%, rgba(15,23,42,.9) 100%); }
+.capsule-card.locked { opacity: .85; border-style: dashed; }
+.capsule-seal { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 12px; font-size: .74rem; font-weight: 700; }
+
+/* ---------- 92) تذكير بذكرى الزواج للأزواج ---------- */
+.anniv-wrap { display: flex; flex-direction: column; gap: 14px; }
+.anniv-card { background: rgba(15,23,42,.85); border: 1.5px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; transition: all .15s ease; }
+.anniv-card:hover { border-color: var(--gold); }
+.anniv-badge { background: rgba(244,114,182,.15); color: #f472b6; border: 1px solid #f472b6; border-radius: 12px; padding: 2px 8px; font-size: .72rem; font-weight: 700; }
+
+/* ---------- 93) صفحة قصة ومحطات الحياة ---------- */
+.lstory-wrap { display: flex; flex-direction: column; gap: 14px; }
+.lstory-timeline { position: relative; padding-right: 28px; display: flex; flex-direction: column; gap: 16px; margin-top: 10px; }
+.lstory-timeline::before { content: ''; position: absolute; right: 10px; top: 8px; bottom: 8px; width: 2px; background: linear-gradient(180deg, var(--gold) 0%, rgba(245,158,11,.2) 100%); }
+.lstory-node { position: relative; background: rgba(15,23,42,.85); border: 1.5px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; transition: all .15s ease; }
+.lstory-node:hover { border-color: var(--gold); }
+.lstory-dot { position: absolute; right: -24px; top: 14px; width: 14px; height: 14px; border-radius: 50%; background: var(--gold); border: 3px solid #0f172a; box-shadow: 0 0 8px rgba(245,158,11,.6); }
+
+/* ---------- 94) قصص ومأثورات أفراد العائلة المكتوبة ---------- */
+.mstory-wrap { display: flex; flex-direction: column; gap: 14px; }
+.mstory-card { background: rgba(15,23,42,.85); border: 1.5px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; transition: all .15s ease; }
+.mstory-card:hover { border-color: var(--gold); }
+.mstory-badge { background: rgba(245,158,11,.15); color: var(--gold); border: 1px solid var(--gold); border-radius: 12px; padding: 2px 8px; font-size: .72rem; font-weight: 700; }
+
+/* ---------- 95) قواعد العائلة وتراجم أعلامها ---------- */
+.frules-wrap { display: flex; flex-direction: column; gap: 14px; }
+.frules-rule-box { background: rgba(15,23,42,.85); border: 1.5px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.frules-rule-box:hover { border-color: var(--gold); }
+.frules-bio-card { background: linear-gradient(135deg, rgba(245,158,11,.08) 0%, rgba(15,23,42,.9) 100%); border: 1.5px solid var(--gold); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+
+/* ---------- 96) مجلس العائلة (الأعضاء والقرارات) ---------- */
+.council-wrap { display: flex; flex-direction: column; gap: 14px; }
+.council-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.council-member-card { background: rgba(15,23,42,.85); border: 1.5px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; transition: all .15s ease; }
+.council-member-card:hover { border-color: var(--gold); }
+.council-decree-card { background: rgba(15,23,42,.85); border: 1.5px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; transition: all .15s ease; }
+.council-decree-card:hover { border-color: var(--gold); }
+
+/* ---------- 97) صندوق العائلة التكافلي والخيري ---------- */
+.fund-wrap { display: flex; flex-direction: column; gap: 14px; }
+.fund-stat-box { background: rgba(15,23,42,.85); border: 1.5px solid var(--line); border-radius: 10px; padding: 12px; text-align: center; }
+.fund-campaign-card { background: rgba(15,23,42,.85); border: 1.5px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; transition: all .15s ease; }
+.fund-campaign-card:hover { border-color: var(--gold); }
+.fund-bank-card { background: linear-gradient(135deg, rgba(245,158,11,.15) 0%, rgba(15,23,42,.98) 100%); border: 2px solid var(--gold); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+
+/* ---------- 98) شجرة فارغة قابلة للطباعة والتعبئة يدوياً ---------- */
+.blank-tree-wrap { display: flex; flex-direction: column; gap: 14px; }
+.blank-tree-preview-box { background: #fff; border: 2px solid var(--gold); border-radius: 12px; padding: 16px; overflow: auto; text-align: center; box-shadow: 0 4px 16px rgba(0,0,0,.3); max-height: 55vh; }
+
+/* ---------- 99) تقارير جاهزة ومخصصة ---------- */
+.reports-wrap { display: flex; flex-direction: column; gap: 14px; }
+.reports-table { width: 100%; border-collapse: collapse; font-size: .8rem; margin-top: 8px; }
+.reports-table th { background: rgba(245,158,11,.15); color: var(--gold); padding: 8px 10px; border: 1px solid var(--line); text-align: right; }
+.reports-table td { padding: 6px 10px; border: 1px solid var(--line); color: var(--txt); }
+.reports-table tr:nth-child(even) { background: rgba(15,23,42,.4); }
+
+/* ---------- 100) تصدير الشجرة كصورة PNG أو ملف SVG ---------- */
+.export-media-wrap { display: flex; flex-direction: column; gap: 14px; }
+.export-media-preview { background: #06101e; border: 2px solid var(--gold); border-radius: 12px; padding: 14px; text-align: center; max-height: 48vh; overflow: auto; }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
