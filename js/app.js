@@ -261,6 +261,29 @@ const cardLongName = m => {
   while (p && n < 4) { out += (isFemale(cur) ? ' بنت ' : ' بن ') + shortName(p); cur = p; p = S.byId.get(p.father_id); n++; }
   return out;
 };
+
+/* شارة المنصب بجانب الاسم (طلب عمر 18 ديسمبر 2026): الحاملون السابقون والحاليون لعميد الأسرة وأمينها.
+   المصدر الوحيد بيانات المناصب المزروعة COUNCIL_OFFICE_SEED — لا قائمة ثانية.
+   المطابقة بتطبيع عربي وتجريد كلمات النسب، وتشترط تطابق أول ثلاثة أجزاء من الاسم على الأقل
+   (أو الاسم الكامل) حذراً من التطابق الخاطئ؛ من لا يوجد في البيانات لا شارة له ولا خطأ.
+   لا تظهر لاسم مقنّع، وتظهر فقط حيث يظهر الاسم أصلاً، ولا تحل محل شارة الشرف/الوظيفة. */
+const OFFICE_BADGE_LABEL = { 'عميد الأسرة': ['عميد الأسرة', 'عميد أسرة سابق'], 'أمين الأسرة': ['أمين الأسرة', 'أمين سابق'] };
+const _officeNameParts = name => stripKin(normAr(String(name || '').replace(/[.,،]/g, ' '))).split(' ').filter(w => w && w !== 'د');
+const _officeBadgeCache = new WeakMap();
+function officeBadgeHtml(m) {
+  if (!m || !m.full_name || m.name_masked) return '';
+  if (_officeBadgeCache.has(m)) return _officeBadgeCache.get(m);
+  const mp = _officeNameParts(m.full_name);
+  const labels = [];
+  if (mp.length >= 3) for (const seed of COUNCIL_OFFICE_SEED) {
+    const lab = OFFICE_BADGE_LABEL[seed.office]; if (!lab) continue;
+    const hp = _officeNameParts(seed.holderName);
+    if (hp.length >= 3 && hp.slice(0, 3).every((w, i) => mp[i] === w)) labels.push(seed.status === 'current' ? lab[0] : lab[1]);
+  }
+  const html = labels.map(l => `<span class="bd office">${esc(l)}</span>`).join('');
+  _officeBadgeCache.set(m, html);
+  return html;
+}
 function stats() {
   const n = f => S.members.filter(f).length, gens = S.members.reduce((x, m) => Math.max(x, gen(m)), 0);
   const c = [['👥', T('statTotal'), S.members.length, 'total'], ['👨', T('statMale'), n(m => m.gender === 'male'), 'male'], ['👩', T('statFemale'), n(m => isFemale(m)), 'female'],
@@ -496,9 +519,9 @@ function renderGraph(fitView) {
   for (const { x, y, m } of pos.values()) {
     const all = dispKids(m), ks = kidsOf(m), o = ks.length > 0, hit = S.hit?.has(m.id);
     for (const c of ks) { const q = pos.get(c.id); lines += `<path style="stroke:${COL[(gen(c) - 1) % COL.length]}" d="M${X(x) + W / 2} ${y + H} V${y + H + GY / 2} H${X(q.x) + W / 2} V${q.y}"/>`; }
-    nodes += `<div class="gn${hit ? ' hit' : ''}${m.id === S.curId ? ' cur' : ''}${m.is_alive === false ? ' dead' : ''}" style="left:${X(x)}px;top:${y}px;--ac:${COL[(gen(m) - 1) % COL.length]};--i:${k++}" data-p="${m.id}" tabindex="0" role="button">
+    nodes += `<div class="gn${gen(m) === 1 ? ' founder' : ''}${hit ? ' hit' : ''}${m.id === S.curId ? ' cur' : ''}${m.is_alive === false ? ' dead' : ''}" style="left:${X(x)}px;top:${y}px;--ac:${COL[(gen(m) - 1) % COL.length]};--i:${k++}" data-p="${m.id}" tabindex="0" role="button">
       <i>${T('genWord')} ${gen(m)}</i>${!livingHidden(m) && S.photos.get(m.id) ? `<img class="gimg" src="${S.photos.get(m.id)}" alt="">` : ''}${m.is_alive === false ? '' : '<em class="al"></em>'}
-      <b>${esc(cardName(m))}</b><small class="stt ${m.is_alive === false ? 'dead' : 'alive'}">${m.is_alive === false ? ripText(m) : aliveText(m)}${!livingHidden(m) && m.nickname ? ' · ' + esc(m.nickname) : ''}</small>${m.achievement_badge && !m.badge_is_job ? `<span class="bd">${esc(m.achievement_badge)}</span>` : ''}
+      <b>${esc(cardName(m))}</b><small class="stt ${m.is_alive === false ? 'dead' : 'alive'}">${m.is_alive === false ? ripText(m) : aliveText(m)}${!livingHidden(m) && m.nickname ? ' · ' + esc(m.nickname) : ''}</small>${m.achievement_badge && !m.badge_is_job ? `<span class="bd">${esc(m.achievement_badge)}</span>` : ''}${officeBadgeHtml(m)}
       <small class="meta">${esc([(m.city && !livingHidden(m) ? '📍 ' + m.city : ''), kidsTxt(m)].filter(Boolean).join(' · '))}</small>
       ${all.length ? `<button class="tg" data-t="${m.id}" aria-expanded="${o}" aria-label="${o ? T('collapseWord') : T('showWord')} ${T('branchWord')} ${esc(m.full_name)}">${o ? T('collapseWord') : T('showWord')} ${all.length}</button>` : ''}</div>`;
   }
@@ -548,7 +571,7 @@ function node(m) {
   return `<li><div class="card${hit ? ' hit' : ''}${m.id === S.curId ? ' cur' : ''}">
     ${k.length ? `<button class="tg tgl" data-t="${m.id}" aria-expanded="${o}" aria-label="${o ? T('collapseWord') : T('showWord')} ${T('branchWord')} ${esc(m.full_name)}">${o ? T('collapseWord') : T('showWord')}</button>` : '<span class="tg dot"></span>'}
     <div class="nm" data-p="${m.id}" tabindex="0" role="button">${!livingHidden(m) && S.photos.get(m.id) ? `<img class="gimg2" src="${S.photos.get(m.id)}" alt="">` : ''}<b>${esc(cardName(m))}</b>${!livingHidden(m) && m.nickname ? `<small>${esc(m.nickname)}</small>` : ''}<small>${T('genWord')} ${gen(m)}${m.city && !livingHidden(m) ? ' · 📍 ' + esc(m.city) : ''}</small></div>
-    ${m.achievement_badge && !m.badge_is_job ? `<span class="bd">${esc(m.achievement_badge)}</span>` : ''}${kidsTxt(m) ? `<span class="ct">${kidsTxt(m)}</span>` : ''}${m.is_alive === false ? `<span class="rip">${ripText(m)}</span>` : ''}
+    ${m.achievement_badge && !m.badge_is_job ? `<span class="bd">${esc(m.achievement_badge)}</span>` : ''}${officeBadgeHtml(m)}${kidsTxt(m) ? `<span class="ct">${kidsTxt(m)}</span>` : ''}${m.is_alive === false ? `<span class="rip">${ripText(m)}</span>` : ''}
   </div>${k.length && o ? `<ul>${k.map(node).join('')}</ul>` : ''}</li>`;
 }
 
@@ -818,7 +841,7 @@ function profile(id) {
   const reorderBtn = canMember(m) && (S.kids.get(m.id) || []).length > 1 ? '<button type="button" class="ghost" data-act="reorder" title="ترتيب أبناء هذا الفرد بالسحب">↕️ ترتيب الأبناء</button>' : '';
   $('#profile-body').innerHTML = `${livingNotice}${!lh && S.photos.get(m.id) ? `<img class="pimg" src="${S.photos.get(m.id)}" alt="">` : ''}<h2>${esc(m.full_name)}</h2>
     <p class="sub">${!lh && m.nickname ? esc(m.nickname) + ' · ' : ''}${T('genWord')} ${gen(m)}${m.is_alive === false ? ' · ' + ripText(m) : ''}</p>
-    ${m.achievement_badge ? (m.badge_is_job ? `<p class="sub">الوظيفة: ${esc(m.achievement_badge)}</p>` : `<p><span class="bd">${esc(m.achievement_badge)}</span></p>`) : ''}
+    ${m.achievement_badge ? (m.badge_is_job ? `<p class="sub">الوظيفة: ${esc(m.achievement_badge)}</p>` : `<p><span class="bd">${esc(m.achievement_badge)}</span></p>`) : ''}${officeBadgeHtml(m) ? `<p>${officeBadgeHtml(m)}</p>` : ''}
     <dl>${row('الأب', father ? esc(father.full_name) : '')}${row('الأم', mother ? (isVisitor ? 'محمية 🔒' : esc(mother.full_name)) : '')}
       ${row(hub && hub.marriage_status === 'divorced' ? 'زوج سابق' : 'الزوج', husband ? esc(husband.full_name) : '')}
       ${row('الزوجات', wives.map(w => { const wkids = S.members.filter(x => x.wife_mother_id === w.id); const div = w.marriage_status === 'divorced'; return esc(w.full_name) + (w.family_name ? ' (' + esc(w.family_name) + ')' : '') + (div ? ' · <b>زوجة سابقة</b>' : '') + (wkids.length ? ' · أبناؤها: ' + wkids.map(k => esc(k.full_name)).join('، ') : '') + (w.member_id ? ' · من الأسرة' + (S.byId.get(w.member_id)?.name_masked ? '' : ' <button class="x" data-so="' + esc(w.member_id) + '">ملفها</button>') : '') + (canMember(m) ? `<button class="x" data-we="${esc(w.id)}" aria-label="تعديل بيانات الزوجة">✏️</button><button class="x" data-ws="${esc(w.id)}" data-wst="${div ? 'current' : 'divorced'}">${div ? '↩ إعادة كزوجة حالية' : '💔 إنهاء الزواج (طلاق)'}</button><button class="x" data-wd="${esc(w.id)}" aria-label="حذف زوجة">✕</button>` : ''); }).join('، ') + (noMotherKids.length ? (wives.length ? ' · ' : '') + 'أبناء بلا أم مسجلة: ' + noMotherKids.map(k => esc(k.full_name)).join('، ') : ''))}
@@ -8293,7 +8316,7 @@ function renderDirCard(m) {
     <div class="dir-card${hit ? ' hit' : ''}${isMe ? ' me-highlight' : ''}" data-p="${m.id}" tabindex="0" role="button">
       ${photo && !livingHidden(m) ? `<img class="gimg2" src="${photo}" alt="" style="width:38px;height:38px;border-radius:50%;object-fit:cover;border:1.5px solid var(--gold)">` : `<div style="width:38px;height:38px;border-radius:50%;background:rgba(245,158,11,.15);color:var(--gold);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem">${isFemale(m) ? '👧' : '👤'}</div>`}
       <div style="flex:1;min-width:0">
-        <b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.88rem;color:var(--txt)">${esc(cardName(m))}</b>
+        <b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.88rem;color:var(--txt)">${esc(cardName(m))}</b>${officeBadgeHtml(m)}
         <div style="font-size:.72rem;color:var(--mut);display:flex;gap:6px;align-items:center;margin-top:2px;flex-wrap:wrap">
           <span style="color:var(--gold)">${T('genWord')} ${gen(m)}</span>
           ${m.city && !livingHidden(m) ? `<span>· 📍 ${esc(m.city)}</span>` : ''}
@@ -8944,7 +8967,7 @@ I18N = {
     permEmpty: 'لا توجد فروع مسجلة بعد.',
     councilTabDecrees: '📜 سجل القرارات والتعاميم',
     councilTabMembers: '👥 أعضاء وهيئة المجلس واللجان',
-    councilTabSec: '🗝️ أمناء المجلس',
+    councilTabSec: '🗝️ المناصب والأمناء',
     councilCur: 'الحاليون',
     councilFormer: 'السابقون',
     councilEndMem: 'إنهاء العضوية',
@@ -8955,8 +8978,12 @@ I18N = {
     councilEndDate: 'تاريخ نهاية العضوية',
     councilAppointSec: 'تعيين أمين',
     councilChangeSec: 'تغيير الأمين',
+    councilAppointOffice: 'تعيين الحامل',
+    councilChangeOffice: 'تغيير الحامل',
+    councilHolder: 'الحامل (من أفراد الشجرة)',
     councilVacant: 'شاغر — لم يُعيَّن بعد',
     councilSecNote: 'بقية الأمناء بانتظار قائمة عمر — يُضاف كل منصب جديد هنا.',
+    councilPeriodBasis: 'الفترات بحسب تواريخ اجتماعات الأسرة السنوية',
     councilFormerEmpty: 'لا يوجد أعضاء سابقون بعد.',
     councilCurrentEmpty: 'لم يُشكَّل المجلس بعد — يضيف المالك أو المحرر أعضاءه من أفراد الشجرة.',
     rulesTitle: '⚖️ ميثاق وقواعد العائلة',
@@ -9201,7 +9228,7 @@ I18N = {
     permEmpty: 'No branches registered yet.',
     councilTabDecrees: '📜 Decisions & Circulars',
     councilTabMembers: '👥 Council Members & Committees',
-    councilTabSec: '🗝️ Council Secretaries',
+    councilTabSec: '🗝️ Offices & Secretaries',
     councilCur: 'Current',
     councilFormer: 'Former',
     councilEndMem: 'End membership',
@@ -9212,8 +9239,12 @@ I18N = {
     councilEndDate: 'Membership end date',
     councilAppointSec: 'Appoint secretary',
     councilChangeSec: 'Change secretary',
+    councilAppointOffice: 'Appoint holder',
+    councilChangeOffice: 'Change holder',
+    councilHolder: 'Holder (from the tree)',
     councilVacant: 'Vacant — not appointed yet',
     councilSecNote: 'The remaining secretary posts await Omar’s list — each new post is added here.',
+    councilPeriodBasis: 'Periods are based on the annual family meeting dates',
     councilFormerEmpty: 'No former members yet.',
     councilCurrentEmpty: 'The council has not been formed yet — the owner or editor adds its members from the tree.',
     rulesTitle: '⚖️ Family Charter & Rules',
@@ -14280,11 +14311,26 @@ function openNotablesBiographies() {
 /* الجولة 10 — البنود 7 و8 و9:
    - عضوية متعاقبة: لكل عضو حالة (حالي/سابق) + دورة + تواريخ؛ «إنهاء العضوية» ينقله للسابقين مع التاريخ بدل حذفه،
      و«إعادة للعضوية» تنشئ سجل دورة جديدة ويبقى القديم. السجلات القديمة بلا حالة تُهاجَر كحالية.
-   - الأمناء: سجل مناصب عام COUNCIL_OFFICES (أمين المجلس فقط الآن — بقية القائمة بانتظار عمر)؛
+   - المناصب والأمناء: سجل مناصب عام COUNCIL_OFFICES (عميد الأسرة + أمين المجلس — بقية قائمة الأمناء بانتظار عمر)؛
+     عمداء الأسرة وأمناؤها بذرة في الكود من جدول الاجتماعات السنوية تظهر لكل زائر وتُدمج مع المحلي دون تكرار؛
      لكل منصب حامل حالي أو «شاغر» + حاملون سابقون بدوراتهم؛ تغيير الأمين ينقل السابق للسابقين بدل حذفه.
    - أقسام مستقلة: تبويبات منفصلة (القرارات والتعاميم / الأعضاء / الأمناء) — لا خلط.
    التخزين محلي (localStorage) كما كان — لا جدول خادم للمجلس بعد؛ موثّق في تقرير الجولة 10. */
-const COUNCIL_OFFICES = ['أمين المجلس'];
+const COUNCIL_OFFICES = ['عميد الأسرة', 'أمين الأسرة', 'أمين المجلس'];
+/* بذرة عمداء الأسرة من جدول اجتماعات الأسرة السنوية (أرسله عمر 18 ديسمبر 2026) —
+   تظهر لكل زائر افتراضياً، وتُدمج مع أي بيانات محلية دون تكرار أو مسح لما أدخله المالك.
+   الفترات باليوم والشهر والسنة هجرياً وميلادياً بحسب تواريخ الاجتماعات (أول اجتماع ظهر فيه بالمنصب إلى آخر اجتماع) — بلا تواريخ تعيين مخترعة. */
+const COUNCIL_OFFICE_SEED = [
+  { id: 'seed-dean-1432', office: 'عميد الأسرة', holderMemberId: '', holderName: 'ذياب بن عبدالهادي بن مرعي', icon: '🏛️', status: 'former', term: 'من 4/10/1432هـ (2/9/2011م) إلى 3/10/1433هـ (20/8/2012م)', startDate: '', endDate: '' },
+  { id: 'seed-dean-1434', office: 'عميد الأسرة', holderMemberId: '', holderName: 'عبدالهادي بن سعيد بن عبدالهادي', icon: '🏛️', status: 'former', term: 'من 3/10/1434هـ (10/8/2013م) إلى 1436هـ (آخر اجتماع له 4/10/1435هـ – 31/7/2014م، وبقي عميداً في 1436هـ بلا اجتماع)', startDate: '', endDate: '' },
+  { id: 'seed-dean-1437', office: 'عميد الأسرة', holderMemberId: '', holderName: 'محمد بن عبدالله بن عبدالهادي', icon: '🏛️', status: 'current', term: 'من 3/10/1437هـ (8/7/2016م) إلى حتى الآن', startDate: '', endDate: '' },
+  /* أمناء الأسرة من الجدول نفسه (خانة 1432هـ فارغة فيه فلا اسم لها)؛ الحالي د. فهد أخبر به عمر
+     وتولى بعد اجتماع 1447هـ — بداية فترته معروضة «بعد 1447هـ» لعدم وجود تاريخ تعيين دقيق. */
+  { id: 'seed-fsec-1433', office: 'أمين الأسرة', holderMemberId: '', holderName: 'ذياب بن عثمان بن عبدالهادي', icon: '🗝️', status: 'former', term: 'من 3/10/1433هـ (20/8/2012م) إلى 3/10/1437هـ (8/7/2016م)', startDate: '', endDate: '' },
+  { id: 'seed-fsec-1438', office: 'أمين الأسرة', holderMemberId: '', holderName: 'خالد بن سراج بن عبدالهادي', icon: '🗝️', status: 'former', term: 'من 4/10/1438هـ (28/6/2017م) إلى 16/12/1443هـ (15/7/2022م)', startDate: '', endDate: '' },
+  { id: 'seed-fsec-1444', office: 'أمين الأسرة', holderMemberId: '', holderName: 'عبدالهادي بن محمد بن عبدالله', icon: '🗝️', status: 'former', term: 'من 12/12/1444هـ (30/6/2023م) إلى 15/2/1447هـ (9/8/2025م)', startDate: '', endDate: '' },
+  { id: 'seed-fsec-current', office: 'أمين الأسرة', holderMemberId: '', holderName: 'د. فهد بن ذياب بن عثمان', icon: '🗝️', status: 'current', term: 'بعد 15/2/1447هـ (9/8/2025م) – حتى الآن', startDate: '', endDate: '' }
+];
 function openCouncilDecreesModal(initialTab = 'decrees') {
   /* قرارات وأعضاء المجلس من إدخال المستخدم فقط — بلا قرارات ولا تشكيل افتراضيين مختلقين */
   const readDecrees = () => { try { return JSON.parse(localStorage.getItem('almatarid_council_decrees') || '[]'); } catch (e) { console.warn('[almatarid]', e); return []; } };
@@ -14296,6 +14342,14 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
   const normOffice = r => ({ ...r, status: r.status || 'current', term: r.term || '', startDate: r.startDate || '', endDate: r.endDate || '' });
   const readOffices = () => { try { return (JSON.parse(localStorage.getItem('almatarid_council_offices') || '[]') || []).map(normOffice); } catch (e) { console.warn('[almatarid]', e); return []; } };
   const allOffices = readOffices();
+  /* دمج البذرة: تُضاف فقط إن لم يوجد سجل بنفس المعرف أو نفس المنصب والاسم،
+     وإن كان المالك قد عيّن حاملاً حالياً آخر للمنصب محلياً لا تُفرض بذرة «الحالي» فوقه. */
+  COUNCIL_OFFICE_SEED.forEach(seed => {
+    const dup = allOffices.some(o => o.id === seed.id || (o.office === seed.office && (o.holderName || '') === seed.holderName));
+    if (dup) return;
+    if (seed.status === 'current' && allOffices.some(o => o.office === seed.office && o.status === 'current')) return;
+    allOffices.push({ ...seed });
+  });
   const saveMembers = () => { try { localStorage.setItem('almatarid_council_members', JSON.stringify(allMembers)); } catch (e) { console.warn('[almatarid]', e); } };
   const saveOffices = () => { try { localStorage.setItem('almatarid_council_offices', JSON.stringify(allOffices)); } catch (e) { console.warn('[almatarid]', e); } };
 
@@ -14313,6 +14367,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
   function memberCard(m, opts) {
     const former = m.status === 'former';
     const noManage = opts && opts.noManage; /* بطاقات الأمناء: إدارتهم من التعيين/التغيير لا من أزرار العضوية */
+    const curBadge = opts && opts.currentBadge; /* تمييز الحامل الحالي للمنصب */
     return `
       <div class="council-member-card">
         <div style="font-size:1.6rem">${esc(m.icon || '👤')}</div>
@@ -14321,7 +14376,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
           <div style="font-size:.76rem;color:var(--txt);font-weight:700">${esc(m.role)}</div>
           <div style="font-size:.7rem;color:var(--mut)">${esc(m.branch)}</div>
           ${termLine(m) ? `<div style="font-size:.7rem;color:var(--mut)">${esc(termLine(m))}</div>` : ''}
-          ${former ? `<span class="fnews-tag" style="background:rgba(148,163,184,.15);color:#94a3b8;border:1px solid #94a3b8">${T('councilFormer')}</span>` : ''}
+          ${former ? `<span class="fnews-tag" style="background:rgba(148,163,184,.15);color:#94a3b8;border:1px solid #94a3b8">${T('councilFormer')}</span>` : curBadge ? `<span class="fnews-tag" style="background:rgba(34,197,94,.15);color:#22c55e;border:1px solid #22c55e">${T('councilCur')}</span>` : ''}
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
             ${m.memberId ? `<button type="button" class="x" style="font-size:.72rem;color:var(--gold);font-weight:700" data-m04="profile" data-m04-id="${m.memberId}">👤 ملفه بالشجرة</button>` : ''}
             ${canEdit() && !former && !noManage ? `<button type="button" class="x" style="font-size:.72rem;color:#f87171;font-weight:700" data-end-mem="${m.memberId}">${T('councilEndMem')}</button>` : ''}
@@ -14453,6 +14508,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
               <div style="background:rgba(245,158,11,.1);border:1.5px solid var(--gold);border-radius:10px;padding:12px 16px;text-align:center">
                 <b style="color:var(--gold);font-size:.95rem">${T('councilTabSec')}</b>
                 <div style="font-size:.78rem;color:var(--txt);margin-top:3px">${T('councilSecNote')}</div>
+                <div style="font-size:.72rem;color:var(--mut);margin-top:2px">${T('councilPeriodBasis')}</div>
               </div>
               ${COUNCIL_OFFICES.map(office => {
                 const holder = officeHolder(office);
@@ -14461,10 +14517,10 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                 <div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px">
                   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
                     <b style="color:var(--gold);font-size:.95rem">🗝️ ${esc(office)}</b>
-                    ${canEdit() ? `<button type="button" class="fstats-btn" data-appoint-sec="${esc(office)}" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.76rem;padding:5px 12px">${holder ? T('councilChangeSec') : T('councilAppointSec')}</button>` : ''}
+                    ${canEdit() ? `<button type="button" class="fstats-btn" data-appoint-sec="${esc(office)}" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.76rem;padding:5px 12px">${holder ? T('councilChangeOffice') : T('councilAppointOffice')}</button>` : ''}
                   </div>
                   ${holder ? `
-                    <div class="council-grid" style="margin-top:10px">${memberCard({ ...holder, name: holder.holderName, memberId: holder.holderMemberId, role: holder.office, branch: '' }, { noManage: true })}</div>
+                    <div class="council-grid" style="margin-top:10px">${memberCard({ ...holder, name: holder.holderName, memberId: holder.holderMemberId, role: holder.office, branch: '' }, { noManage: true, currentBadge: true })}</div>
                   ` : `
                     <div style="text-align:center;padding:18px 10px;color:var(--mut)">${T('councilVacant')}</div>
                   `}
@@ -14597,18 +14653,18 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
       btn.onclick = () => {
         const office = btn.dataset.appointSec;
         const memOpts = [['', '— اختر من أفراد الشجرة —'], ...[...S.members].sort(byName).map(m => [m.id, cardLongName(m)])];
-        openForm((officeHolder(office) ? T('councilChangeSec') : T('councilAppointSec')) + ' — ' + office, [
-          { k: 'memberId', label: 'الأمين (من أفراد الشجرة)', type: 'select', opts: memOpts, val: '' },
+        openForm((officeHolder(office) ? T('councilChangeOffice') : T('councilAppointOffice')) + ' — ' + office, [
+          { k: 'memberId', label: T('councilHolder'), type: 'select', opts: memOpts, val: '' },
           { k: 'term', label: T('councilTerm'), val: '' },
           { k: 'startDate', label: T('councilStartDate'), val: '' }
         ], async d => {
           const m = S.byId.get(d.memberId);
-          if (!m) throw new Error('اختر الأمين من الشجرة');
+          if (!m) throw new Error('اختر الحامل من الشجرة');
           const cur = officeHolder(office);
           if (cur) { cur.status = 'former'; cur.endDate = todayStr(); }
           allOffices.push({ id: 'off_' + Date.now(), office, holderMemberId: m.id, holderName: cardLongName(m), status: 'current', term: (d.term || '').trim(), startDate: (d.startDate || '').trim(), endDate: '' });
           saveOffices();
-          toast('✅ تم تعيين أمين المجلس: ' + cardLongName(m));
+          toast('✅ تم تعيين ' + office + ': ' + cardLongName(m));
           renderModal();
         });
       };
