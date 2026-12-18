@@ -3894,6 +3894,132 @@ $('#m-log').onclick = async () => {
     }).join('') || '<p class="sub">لا توجد تغييرات مسجّلة بعد.</p>'}`);
   } catch (err) { toast(err.message); }
 };
+
+/* ---------- تقارير نشاط المستخدمين (أمر المالك 19 ديسمبر 2026) ----------
+   مبنية فوق سجل التغييرات القائم (list_changes) لا سجل جديد.
+   حدود البيانات بصراحة داخل اللوحة: السجل لا يحمل فرع الفاعل ولا row_id،
+   فيُشتق الفرع من العضو المعدَّل وسلسلة آبائه حتى رأس فرع معيّن؛
+   وأفعال مستخدمي الصلاحيات تُسجل خادمياً «غير معروف» حتى يوسَّع السجل،
+   وأكواد بوابة النساء لا تدخل سجل التغييرات أصلاً فتظهر «غير مسجل». */
+const _brepState = { items: null, users: [], user: 'all', branch: 'all', period: 'month' };
+const _brepActorKey = a => a === 'المالك' ? 'owner' : a === 'المحرر' ? 'editor'
+  : /^مسؤول فرع:/.test(a || '') ? 'branch:' + String(a).replace(/^مسؤول فرع:\s*/, '')
+  : a === 'النظام' ? 'system' : 'unknown';
+const _brepCat = c => {
+  if (c.table === 'wives' && c.action === 'update' && c.changes && 'member_id' in c.changes) return 'ربط زوجة';
+  if (c.table === 'branch_editors') return c.action === 'set' ? 'تعيين مسؤول فرع' : 'إلغاء مسؤول فرع';
+  return (ACT[c.action] || c.action) + ' ' + (TBL[c.table] || c.table);
+};
+function _brepBranchOf(c) {
+  const roots = new Set((S.branches || []).map(b => b.root_id));
+  if (!roots.size) return null;
+  if (c.table === 'branch_editors') return null;
+  const ch = c.changes || {};
+  let mid = null;
+  if (c.table === 'members') mid = ch.id || (S.members.find(m => m.full_name === c.label) || {}).id;
+  else if (c.table === 'wives') {
+    const h = ch.husband_id;
+    mid = Array.isArray(h) ? (h[1] || h[0]) : h || (S.wives.find(w => w.full_name === c.label) || {}).husband_id;
+  }
+  for (let p = S.byId.get(mid), i = 0; p && i < 60; p = S.byId.get(p.father_id), i++)
+    if (roots.has(p.id)) return p.id;
+  return null;
+}
+const _brepBranchSize = rootId => { let n = 0; const walk = id => { n++; (S.kids.get(id) || []).forEach(k => walk(k.id)); }; walk(rootId); return n; };
+function _brepDemoItems() {
+  if (Array.isArray(S.demoChanges)) return S.demoChanges;
+  const d = n => new Date(Date.now() - n * 864e5).toISOString();
+  const b0 = (S.branches || [])[0], del = b0 ? delegateName(b0) : 'مسؤول تجريبي';
+  const m0 = S.members.find(m => m.father_id) || S.members[0] || {};
+  return [
+    { at: d(1), actor: 'مسؤول فرع: ' + del, table: 'members', action: 'insert', label: 'مولود تجريبي', changes: { id: m0.id, father_id: m0.father_id } },
+    { at: d(2), actor: 'المالك', table: 'members', action: 'update', label: m0.full_name || '', changes: { city: ['النماص', 'أبها'] } },
+    { at: d(3), actor: 'غير معروف', table: 'wives', action: 'update', label: 'زوجة تجريبية', changes: { member_id: [null, m0.id], husband_id: m0.id } },
+  ];
+}
+async function openActivityReports() {
+  $('.more').open = false;
+  if (S.role !== 'owner' && !hasPerm('settings.log')) { toast('تقارير نشاط المستخدمين للمالك ومن له صلاحية سجل التغييرات فقط'); return; }
+  let items, denied = '';
+  if (CFG.DEMO) items = _brepDemoItems();
+  else {
+    try {
+      const r = await rpc('list_changes', { p_passcode: S.code, p_limit: 500 });
+      if (!r.success) { denied = r.message || 'تعذر جلب السجل'; items = []; }
+      else items = r.items || [];
+    } catch (err) { denied = err.message; items = []; }
+  }
+  let appUsers = [];
+  try { appUsers = await usersList(); } catch (e) { appUsers = []; }
+  _brepState.items = items.map(c => ({ ...c, _actor: _brepActorKey(c.actor), _branch: _brepBranchOf(c), _cat: _brepCat(c), _at: new Date(c.at) }));
+  _brepState.users = [
+    { key: 'owner', name: 'المالك', title: 'مالك الموقع' },
+    { key: 'editor', name: 'المحرر', title: 'محرر العائلة' },
+    ...(S.branches || []).map(b => ({ key: 'branch:' + delegateName(b), name: delegateName(b) || 'مسؤول فرع', title: 'مسؤول فرع ' + (S.byId.get(b.root_id)?.full_name || ''), branch: b.root_id })),
+    ...appUsers.map(u => ({ key: 'app:' + u.name, name: u.name, title: u.title || 'مستخدم صلاحيات', appUser: true, active: u.active !== false })),
+    { key: 'unknown', name: 'فاعل غير مسمّى في السجل', title: 'أفعال مستخدمي الصلاحيات تُسجل «غير معروف» خادمياً حتى يوسَّع السجل' },
+    { key: 'system', name: 'النظام', title: 'عمليات تلقائية' },
+  ];
+  _brepState.denied = denied;
+  renderActivityReports();
+}
+function renderActivityReports() {
+  const st = _brepState, items = st.items || [];
+  const days = st.period === 'week' ? 7 : st.period === 'month' ? 30 : Infinity;
+  const since = Date.now() - days * 864e5;
+  const inPeriod = items.filter(c => c._at.getTime() >= since);
+  const filtered = inPeriod.filter(c => (st.user === 'all' || c._actor === st.user) && (st.branch === 'all' || c._branch === st.branch));
+  const perName = st.period === 'week' ? 'آخر أسبوع' : st.period === 'month' ? 'آخر شهر' : 'كل الفترة المسجلة';
+  const fmtD = d => d.toLocaleString('ar-SA-u-ca-gregory', { dateStyle: 'short', timeStyle: 'short' });
+  const userRows = st.users.map(u => {
+    const mine = inPeriod.filter(c => c._actor === u.key);
+    const last = items.filter(c => c._actor === u.key).sort((a, b) => b._at - a._at)[0];
+    const cnt = cat => mine.filter(c => c._cat.startsWith(cat)).length;
+    return { u, total: mine.length, adds: cnt('إضافة'), edits: cnt('تعديل'), links: mine.filter(c => c._cat === 'ربط زوجة').length, last: last ? last._at : null };
+  }).filter(r => r.total || r.last || !r.u.appUser || r.u.active);
+  const branchRows = (S.branches || []).map(b => {
+    const mine = inPeriod.filter(c => c._branch === b.root_id);
+    const last = items.filter(c => c._branch === b.root_id).sort((a, b2) => b2._at - a._at)[0];
+    return { b, total: mine.length, size: _brepBranchSize(b.root_id), last: last ? last._at : null };
+  });
+  const summaryText = [
+    '🧾 تقارير نشاط المستخدمين — ' + perName,
+    ...userRows.map(r => `- ${r.u.name} (${r.u.title}): ${r.total} عملية (إضافات ${r.adds}، تعديلات ${r.edits}، ربط زوجات ${r.links})، آخر نشاط: ${r.last ? fmtD(r.last) : 'غير مسجل'}${r.total ? '' : ' — خامل في الفترة'}`),
+    ...branchRows.map(r => `- فرع ${S.byId.get(r.b.root_id)?.full_name || ''} (المسؤول ${delegateName(r.b)}، ${r.size} فرداً): ${r.total} عملية في الفترة${r.total ? '' : ' — خامل'}`),
+    'أكواد بوابة النساء: غير مسجل في سجل التغييرات.',
+  ].join('\n');
+  showInfo(`<h2>🧾 تقارير نشاط المستخدمين</h2>
+    <p class="sub">من سجل التغييرات القائم (آخر ${items.length} عملية مسجلة)${CFG.DEMO ? ' — بيانات تجريبية' : ''}. الفرع مشتق من العضو المعدَّل وسلسلته حتى رأس فرع معيّن، فعملية على عضو حُذف أو تغيّر اسمه قد تبقى بلا فرع. أفعال مستخدمي الصلاحيات تُسجل خادمياً «غير معروف» حتى يوسَّع السجل، وأكواد بوابة النساء غير مسجل في السجل.</p>
+    ${st.denied ? `<p class="sub" style="color:#f87171">السجل خادمياً للمالك فقط حالياً، فلم تصل البيانات (${esc(st.denied)}). توسيعه لصلاحية سجل التغييرات يحتاج ملف SQL لاحقاً.</p>` : ''}
+    <div class="row" style="flex-wrap:wrap;gap:8px">
+      <label>المستخدم <select id="brep-user"><option value="all">الكل</option>${st.users.map(u => `<option value="${esc(u.key)}" ${st.user === u.key ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label>
+      <label>الفرع <select id="brep-branch"><option value="all">الكل</option>${(S.branches || []).map(b => `<option value="${esc(b.root_id)}" ${st.branch === b.root_id ? 'selected' : ''}>${esc(S.byId.get(b.root_id)?.full_name || '')}</option>`).join('')}</select></label>
+      <label>الفترة <select id="brep-period">
+        <option value="week" ${st.period === 'week' ? 'selected' : ''}>أسبوع</option>
+        <option value="month" ${st.period === 'month' ? 'selected' : ''}>شهر</option>
+        <option value="all" ${st.period === 'all' ? 'selected' : ''}>الكل</option></select></label>
+      <button type="button" class="ghost" id="brep-copy">📋 نسخ الملخص</button>
+      <button type="button" class="ghost" id="brep-print">🖨️ طباعة</button>
+    </div>
+    <h3>من يعمل ومن خامل — ${perName}</h3>
+    ${userRows.map(r => `<div class="evrow"><div><b>${esc(r.u.name)}</b> <small>${esc(r.u.title)}</small>
+      <small>${r.total} عملية · إضافات ${r.adds} · تعديلات ${r.edits} · ربط زوجات ${r.links} · أكواد نساء: غير مسجل · آخر نشاط: ${r.last ? fmtD(r.last) : 'غير مسجل'}${r.total ? '' : ' · <span style="color:#f59e0b">خامل في الفترة</span>'}</small></div></div>`).join('') || '<p class="sub">لا مستخدمين.</p>'}
+    <h3>الفروع ومسؤولوها</h3>
+    ${branchRows.length ? branchRows.map(r => `<div class="evrow"><div><b>فرع ${esc(S.byId.get(r.b.root_id)?.full_name || '')}</b>
+      <small>المسؤول: ${esc(delegateName(r.b))} · ${r.size} فرداً · ${r.total} عملية في الفترة · آخر نشاط: ${r.last ? fmtD(r.last) : 'غير مسجل'}${r.total ? '' : ' · <span style="color:#f59e0b">خامل في الفترة</span>'}</small></div></div>`).join('')
+      : '<p class="sub">لا مسؤولي فروع معيّنين بعد — عيّنهم من «مسؤولو الفروع» لتظهر تقارير فروعهم هنا.</p>'}
+    <h3>تفاصيل العمليات (${filtered.length})</h3>
+    ${filtered.map(c => `<div class="evrow"><div><b>${esc(c._cat)}: ${esc(c.label || '')}</b>
+      <small>${esc(c.actor)} · ${fmtD(c._at)}${c._branch ? ' · فرع ' + esc(S.byId.get(c._branch)?.full_name || '') : ''}</small></div></div>`).join('')
+      || '<p class="sub">لا عمليات مطابقة للفلتر في الفترة.</p>'}`);
+  $('#brep-user').onchange = e => { st.user = e.target.value; renderActivityReports(); };
+  $('#brep-branch').onchange = e => { st.branch = e.target.value; renderActivityReports(); };
+  $('#brep-period').onchange = e => { st.period = e.target.value; renderActivityReports(); };
+  $('#brep-copy').onclick = async () => { try { await navigator.clipboard.writeText(summaryText); toast('تم نسخ الملخص'); } catch (e) { toast(summaryText.slice(0, 120)); } };
+  $('#brep-print').onclick = () => window.print();
+}
+$('#m-brep').onclick = () => openActivityReports();
+
 $('#m-snap').onclick = () => openSnapshots(); /* ميزة 2: مدير اللقطات بدل اللقطة الفورية */
 
 /* ---------- 62-ب) استعادة نسخة سابقة من البيانات — لقطات القاعدة (فرع تجربة) ---------- */
@@ -4429,6 +4555,7 @@ const MENU_ONLY = {
   '#m-annpost': () => canEdit() || hasPerm('events.announce'),
   '#m-branches': () => S.role === 'owner' || hasPerm('settings.branches'),
   '#m-log': () => S.role === 'owner' || hasPerm('settings.log'),
+  '#m-brep': () => S.role === 'owner' || hasPerm('settings.log'), /* تقارير نشاط المستخدمين: مالك أو settings.log (الأمين) */
   '#m-users': () => S.role === 'owner',
   '#m-wlink': () => canEdit(), /* ربط الزوجات: مالك/محرر/members.edit */
   '#m-family': () => canEdit() || hasPerm('members.familyEditor'),
@@ -9679,6 +9806,7 @@ MENU_EN = {
   'm-branches': '👥 Branch Managers',
   'm-branch-perms': '📋 Branch Manager Permissions',
   'm-log': '📜 Change Log',
+  'm-brep': '🧾 User Activity Reports',
   'm-snap': '📸 Database Snapshot',
   'm-backups': '💾 Automatic Backup & Backup History',
   'm-settings': '⚙️ Access Settings',

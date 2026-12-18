@@ -89,8 +89,8 @@ main{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;width:
 .gn.hit{border-color:var(--gold);box-shadow:0 0 0 2px rgba(245,158,11,.5)}
 .gn.cur{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold),0 0 26px rgba(245,158,11,.7)}
 .gn.dead{opacity:.72;border-style:dashed}
-.gn.founder{width:245px;height:154px;margin-left:-37.5px;margin-top:-17px;padding-inline:14px} /* بطاقة المؤسس أكبر قليلاً لتستوعب الاسم، بهامش سالب يبقي مركزها على نقطة التخطيط */
-.gn.founder b{font-size:.95rem;line-height:1.55;-webkit-line-clamp:3}
+.gn.founder{width:282px;height:177px;margin-left:-56px;margin-top:-28.5px;padding-inline:16px} /* بطاقة المؤسس أكبر قليلاً لتستوعب الاسم، بهامش سالب يبقي مركزها على نقطة التخطيط */
+.gn.founder b{font-size:1.02rem;line-height:1.55;-webkit-line-clamp:3}
 .gn i{position:absolute;top:-11px;inset-inline:0;margin-inline:auto;width:max-content;padding:1px 12px;border-radius:99px;background:var(--ac,#f59e0b);color:#1c1204;font-size:.66rem;font-weight:700;font-style:normal;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 .gn .stt{font-weight:700;font-size:.74rem}
 .gn .stt.alive{color:var(--green)}
