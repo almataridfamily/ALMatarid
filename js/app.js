@@ -14558,7 +14558,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                 ${shownMembers.length ? shownMembers.map(m => memberCard(m)).join('') : `
                   <div style="text-align:center;padding:32px 10px;color:var(--mut);grid-column:1/-1">
                     <div style="font-size:2rem;margin-bottom:8px">👥</div>
-                    <div>${memberSubTab === 'former' ? T('councilFormerEmpty') : T('councilCurrentEmpty')}</div>
+                    <div>${memberSubTab === 'former' ? (officeFormers('عميد الأسرة').length ? 'لا أعضاء سابقون مسجلون غير العمداء السابقين أعلاه.' : T('councilFormerEmpty')) : (officeHolder('عميد الأسرة') ? 'بقية أعضاء المجلس لم يُضافوا بعد — يضيفهم المالك أو المحرر من أفراد الشجرة.' : T('councilCurrentEmpty'))}</div>
                   </div>
                 `}
               </div>
