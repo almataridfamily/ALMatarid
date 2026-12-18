@@ -1276,3 +1276,27 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   .menu-sec summary{flex-direction:row;justify-content:space-between;align-items:center;text-align:start}
   .menu button{justify-content:flex-start;gap:8px;text-align:start;white-space:normal}
 }
+
+/* إصلاحات تقرير 18 ديسمبر العميق: حقول مقروءة دائماً */
+input,select,textarea{background:#0b1220;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}
+input::placeholder,textarea::placeholder{color:var(--mut);opacity:1}
+.selrow .selfilter,.selrow select{background:#0b1220;color:var(--txt)}
+:root{--bg2:#0b1220;--tx:var(--txt)}
+@media(max-width:900px){
+  header{flex-wrap:wrap}
+  .ttl{flex:1 1 220px;min-width:200px}
+  .ttl h1{white-space:normal}
+  .verse-banner{width:150px;max-width:150px}
+  .menu{left:50%;right:auto;transform:translateX(-50%);width:min(94vw,360px)}
+  #bbar .more .menu{position:fixed;left:50%;right:auto;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));top:auto;width:min(94vw,360px);max-height:68dvh;z-index:80}
+}
+
+/* أهداف لمس ≥44px وشرائط لا تُقص */
+#bbar #btn-login{min-height:44px}
+button{min-height:36px}
+#btn-voice,.voice-btn{min-width:44px;min-height:44px}
+.branch-strip,.branches-bar{overflow-x:auto;scrollbar-width:thin;flex-wrap:nowrap}
+#event{overflow:visible;white-space:normal}
+.tree-filter-banner{position:sticky;top:0;z-index:5}
+.nl{white-space:normal;overflow-wrap:anywhere;text-align:start}
+@media(max-width:640px){#bbar #btn-login{max-width:46vw;font-size:.72rem}}
