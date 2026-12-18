@@ -4352,7 +4352,7 @@ const FEATURES = [
   { key: 'events-map', btn: '#m-events-map', cat: 'events', name: '📍 خريطة مناسبات العائلة', desc: 'أماكن المناسبات على الخريطة مع فلتر زمني' },
   { key: 'branch-alerts', btn: '#m-branch-alerts', cat: 'events', name: '🔔 تنبيهات فرعك', desc: 'تنبيه عند تعديل فرعك أو إضافة قريب جديد' },
   { key: 'web-push', btn: '#m-web-push', cat: 'events', name: '📲 إشعارات المتصفح (Web Push)', desc: 'اشترك ليصلك تنبيه عند مناسبة أو قريب جديد — التقاط الاشتراكات فقط؛ الإرسال يحتاج خادماً خارجياً بمفتاح إرسال خاص' },
-  { key: 'events-reminders', btn: '#m-events', cat: 'events', name: '🎉 تذكير المناسبات والعد التنازلي', desc: 'مناسبات قادمة مع عد تنازلي' },
+  { key: 'events-reminders', btn: '#m-events', cat: 'events', def: true, name: '🎉 تذكير المناسبات والعد التنازلي', desc: 'مناسبات قادمة مع عد تنازلي' },
   { key: 'annual-calendar', btn: '#m-calendar', cat: 'events', name: '🗓️ التقويم السنوي', desc: 'تقويم العائلة هجري وميلادي' },
   { key: 'dua-deceased', btn: '#m-dua-deceased', cat: 'events', name: '🤲 تذكير الدعاء للمتوفين', desc: 'تذكير بالدعاء لمن رحلوا' },
   { key: 'map-spread', btn: '#m-cities', cat: 'events', name: '🗺️ خريطة انتشار العائلة', desc: 'انتشار الأعضاء على خريطة المدن' },
