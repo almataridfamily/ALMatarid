@@ -215,17 +215,9 @@ function applyRole() {
   $('#btn-login').textContent = S.role === 'visitor' || !S.role ? T('login') : S.role === 'user' ? (S.user?.name || 'مستخدم') + (S.user?.title ? ' · ' + S.user.title : '') + ' · ' + T('logout') : roleLabel(S.role) + (S.role === 'branch' ? ' · ' + (S.byId.get(S.branch?.root_id)?.full_name || '') : '') + ' · ' + T('logout') + (CFG.DEMO ? ' (تجريبي)' : ''); /* ann50 */
   const _admPerms = ['members.edit','members.familyEditor','events.announce','settings.inbox','settings.branches','settings.log','backup.export','backup.snapshot'];
   $('#adm-menu').hidden = !(canEdit() || _admPerms.some(hasPerm));
-  $('#m-settings').hidden = S.role !== 'owner';
+  /* توحيد 18 ديسمبر 2026: ظهور كل بنود الأقسام وأسطحها يقرره مصدر واحد —
+     applyFeatureVisibility (سجل FEATURES + MENU_ONLY) — لا حراس أدوار مكررة هنا */
   const _mu = $('#m-users'); if (_mu) _mu.hidden = S.role !== 'owner';
-  $('#m-branches').hidden = !(S.role === 'owner' || hasPerm('settings.branches'));
-  $('#m-log').hidden = !(S.role === 'owner' || hasPerm('settings.log'));
-  $('#m-snap').hidden = $('#m-backups').hidden = !(S.role === 'owner' || hasPerm('backup.snapshot'));
-  $('#m-export').hidden = !(canEdit() || hasPerm('backup.export'));
-  $('#m-annpost').hidden = !(canEdit() || hasPerm('events.announce'));
-  $('#m-inbox').hidden = !(S.role === 'owner' || hasPerm('settings.inbox'));
-  $('#m-family').hidden = !(canEdit() || hasPerm('members.familyEditor'));
-  $('#m-cards').hidden = !(['owner', 'editor', 'branch'].includes(S.role) || hasPerm('events.cards'));
-  $('#m-branch-perms').hidden = !['owner', 'editor', 'branch'].includes(S.role);
   applyFeatureVisibility(); /* نظام الإخفاء — يعيد تطبيق إظهار/إخفاء أزرار الميزات عند تبديل الدور */
   initFeatToggles();
   syncToggles();
@@ -317,6 +309,8 @@ const evList = () => (S.events || []).map(e => ({ ...e, t: new Date(e.event_date
 let evRot = null, evTick = null, evHold = false;
 function showEvent() {
   const box = $('#event');
+  /* توحيد 18 ديسمبر 2026: شريط المناسبات سطح لميزة events-reminders — إخفاؤها يخفيه معها */
+  try { if (typeof FEATURES !== 'undefined' && !featOn('events-reminders')) { clearInterval(evRot); clearInterval(evTick); evRot = evTick = null; box.hidden = true; box.innerHTML = ''; return; } } catch (e) { /* قبل تعريف السجل عند الإقلاع */ }
   clearInterval(evRot); clearInterval(evTick); evRot = evTick = null;
   const L = evList();
   box.hidden = !L.length; if (!L.length) { box.innerHTML = ''; return; }
@@ -4163,11 +4157,14 @@ $('#m-family').onclick = menuClose(() => familyEditor(null));
 
 /* ---------- الأقسام المُبرزة بالشريط العلوي (ann25) ---------- */
 /* المالك والمحرر يفعّلان ⭐ من قائمة الأقسام نفسها، فتظهر كأزرار بارزة أعلى الصفحة لكل الزوار */
+/* توحيد 18 ديسمبر 2026: العنصر الرابع مفتاح الميزة في السجل (المفاتيح المخزنة قديمة
+   cities/events لا تطابق مفاتيح الميزات map-spread/events-reminders، فكان الشريط
+   المميز يتجاهل إخفاءهما) — الشريط يتبع featOn وfeatRoleOk كغيره */
 const FEAT = [
-  ['cities', '🗺️ خريطة المدن', '#m-cities'], ['fullstats', '📊 الإحصائيات', '#m-fullstats'], ['names', '📋 جميع الأسماء', '#m-names'],
-  ['events', '🎉 مناسبات الأسرة', '#m-events'], ['honor', '🏅 لوحة الشرف', '#m-honor'],
-  ['cards', '💌 بطاقات التهاني والتعازي', '#m-cards'], ['kin', '🧭 مستكشف القرابة', '#m-kin'],
-  ['suggest', '📝 اقتراح وتصحيح', '#m-suggest'], ['csv', '📊 تصدير إكسل', '#m-csv']
+  ['cities', '🗺️ خريطة المدن', '#m-cities', 'map-spread'], ['fullstats', '📊 الإحصائيات', '#m-fullstats', 'fullstats'], ['names', '📋 جميع الأسماء', '#m-names', 'names'],
+  ['events', '🎉 مناسبات الأسرة', '#m-events', 'events-reminders'], ['honor', '🏅 لوحة الشرف', '#m-honor', 'honor'],
+  ['cards', '💌 بطاقات التهاني والتعازي', '#m-cards', 'cards'], ['kin', '🧭 مستكشف القرابة', '#m-kin', 'kin'],
+  ['suggest', '📝 اقتراح وتصحيح', '#m-suggest', 'suggest'], ['csv', '📊 تصدير إكسل', '#m-csv', 'csv']
 ];
 /* الجولة 10: هاتان الميزتان لهما زر مخصص في الترويسة أصلاً (btn-lang / btn-alerts) — لا تُثبَّتا في الشريط حتى لا يظهر زرّان */
 const NO_STRIP_PIN = ['lang-toggle', 'branch-alerts'];
@@ -4176,7 +4173,7 @@ function renderFeat() {
   const nav = $('#feat');
   if (nav) {
     /* الجولة 14: قسم أساسي أخفاه المالك من جدول الميزات لا يظهر بطاقته في الشريط المميز أيضاً */
-    const list = FEAT.filter(([k]) => (S.featured || []).includes(k) && (!featByKey(k) || featOn(k)) && (k !== 'cards' || ['owner', 'editor', 'branch', 'family'].includes(S.role))).map(([k, label]) => [k, featLabel(k, label)]); /* ann44 */
+    const list = FEAT.filter(([k, , , fk]) => (S.featured || []).includes(k) && featOn(fk) && featRoleOk(featByKey(fk))).map(([k, label]) => [k, featLabel(k, label)]); /* توحيد: الشريط المميز كالأقسام تماماً */
     /* نظام الإخفاء: بطاقات الميزات المثبّتة تُلحق ببطاقات الأقسام الأساسية — المجموع سقفه 6، وبلا تكرار لقسم مميز أصلاً */
     const pins = (S.pinnedFeatures || []).filter(k => { const f = FEATURES.find(x => x.key === k); return f && f.btn && featOn(k) && featRoleOk(f) && !NO_STRIP_PIN.includes(k) && !(S.featured || []).includes(k); }).map(k => [k, fname(FEATURES.find(x => x.key === k))]);
     const all = list.concat(pins);
@@ -4223,8 +4220,8 @@ const FEAT_CATS = [['backup', '💾 النسخ والأمان'], ['privacy', '�
 /* key: مفتاح ثابت | btn: زر القائمة (null = بلا زر: إعداد أو في الملف) | cat: الفئة | role: 'owner' = مالك فقط */
 const FEATURES = [
   /* النسخ والأمان */
-  { key: 'daily-backup', btn: '#m-backups', cat: 'backup', role: 'owner', name: '💾 النسخ الاحتياطي التلقائي اليومي', desc: 'نسخة يومية من قاعدة البيانات مع إشعار للمالك' },
-  { key: 'snapshot-restore', btn: '#m-snap', cat: 'backup', role: 'owner', name: '📸 استعادة من لقطة', desc: 'استعادة الشجرة من لقطة سابقة مع تأكيد مزدوج' },
+  { key: 'daily-backup', btn: '#m-backups', cat: 'backup', role: 'owner', perm: 'backup.snapshot', name: '💾 النسخ الاحتياطي التلقائي اليومي', desc: 'نسخة يومية من قاعدة البيانات مع إشعار للمالك' },
+  { key: 'snapshot-restore', btn: '#m-snap', cat: 'backup', role: 'owner', perm: 'backup.snapshot', name: '📸 استعادة من لقطة', desc: 'استعادة الشجرة من لقطة سابقة مع تأكيد مزدوج' },
   { key: 'owner-2fa', btn: '#m-settings', cat: 'backup', role: 'owner', name: '🔐 المصادقة الثنائية للمالك', desc: 'رمز PIN يحمي الإعدادات الحساسة' },
   /* الخصوصية والأعضاء */
   { key: 'living-privacy', btn: null, cat: 'privacy', kind: 'setting', name: '🙈 إخفاء الأحياء عن الزوار', desc: 'بيانات الأحياء (المدينة والكنية والنبذة والصورة) مخفية عن الزوار — مفعّلة افتراضياً' },
@@ -4237,9 +4234,9 @@ const FEATURES = [
   { key: 'names', btn: '#m-names', cat: 'charts', def: true, name: '📋 جميع الأسماء', desc: 'قسم أساسي: بحث وقائمة بجميع أسماء أعضاء الأسرة' },
   { key: 'honor', btn: '#m-honor', cat: 'heritage', def: true, name: '🏅 لوحة الشرف', desc: 'قسم أساسي: شارات التميز — المؤسس وحفظة كتاب الله والشاعر' },
   { key: 'kin', btn: '#m-kin', cat: 'charts', def: true, name: '🧭 مستكشف القرابة', desc: 'قسم أساسي: صلة القرابة بين عضوين عبر خط الآباء' },
-  { key: 'inbox', btn: '#m-inbox', cat: 'share', def: true, role: 'owner', name: '📥 صندوق الاقتراحات', desc: 'قسم أساسي للمالك فقط: الاقتراحات والتصحيحات الواردة — لا يُحذف أي طلب' },
-  { key: 'csv', btn: '#m-csv', cat: 'data', def: true, role: 'owner', name: '📊 تصدير إكسل', desc: 'قسم أساسي للمالك فقط: تصدير بيانات الأعضاء إلى ملف إكسل' },
-  { key: 'cards', btn: '#m-cards', cat: 'share', def: true, roles: ['owner', 'editor', 'branch', 'family'], name: '💌 بطاقات التهاني والتعازي', desc: 'بطاقات التهاني والتعازي — ظاهرة للعائلة بقرار المالك 18 ديسمبر 2026' },
+  { key: 'inbox', btn: '#m-inbox', cat: 'share', def: true, role: 'owner', perm: 'settings.inbox', name: '📥 صندوق الاقتراحات', desc: 'قسم أساسي للمالك فقط: الاقتراحات والتصحيحات الواردة — لا يُحذف أي طلب' },
+  { key: 'csv', btn: '#m-csv', cat: 'data', def: true, role: 'owner', perm: 'backup.export', name: '📊 تصدير إكسل', desc: 'قسم أساسي للمالك فقط: تصدير بيانات الأعضاء إلى ملف إكسل' },
+  { key: 'cards', btn: '#m-cards', cat: 'share', def: true, roles: ['owner', 'editor', 'branch', 'family'], perm: 'events.cards', name: '💌 بطاقات التهاني والتعازي', desc: 'بطاقات التهاني والتعازي — ظاهرة للعائلة بقرار المالك 18 ديسمبر 2026' },
   /* البيانات والجودة */
   { key: 'data-quality', btn: '#m-data-quality', cat: 'data', name: '✅ لوحة جودة البيانات', desc: 'تنبيهات عن البيانات الناقصة أو المتناقضة في الشجرة' },
   { key: 'date-conflicts', btn: '#m-data-quality', cat: 'data', name: '⚠️ كشف تناقض التواريخ', desc: 'تنبيه عند وفاة قبل الميلاد أو تواريخ مستحيلة' },
@@ -4297,6 +4294,7 @@ const FEATURES = [
   { key: 'time-capsule', btn: '#m-time-capsule', cat: 'share', name: '⏳ رسائل موقوتة', desc: 'رسائل من كبار العائلة تُفتح في وقتها' },
   { key: 'meeting-invites', btn: '#m-invites', cat: 'share', name: '📩 دعوات الاجتماعات مع RSVP', desc: 'دعوات الاجتماعات وتأكيد الحضور' },
   { key: 'wa-announcements', btn: '#m-wa-announcements', cat: 'share', name: '💬 إشعارات واتساب', desc: 'إعلانات العائلة عبر واتساب' },
+  { key: 'suggest', btn: '#m-suggest', cat: 'share', def: true, name: '📝 اقتراح وتصحيح', desc: 'قسم أساسي: إرسال اقتراح أو تصحيح بيانات للمالك — كان بلا ميزة في السجل فلا يخفيه الجدول (توحيد 18 ديسمبر 2026)' },
   { key: 'women-portal', btn: '#m-women-portal', cat: 'share', def: true, name: '🚺 بوابة النساء', desc: 'بوابة النساء بأكواد فردية — ظاهرة للعائلة بقرار المالك 18 ديسمبر 2026' },
   { key: 'digital-card', btn: '#m-lcard', cat: 'share', name: '📇 بطاقة النسب الرقمية', desc: 'بطاقتك الرقمية في العائلة' },
   /* المجلس والتقارير */
@@ -4309,7 +4307,9 @@ const FEATURES = [
   { key: 'fullstats', btn: '#m-fullstats', cat: 'council', name: '📊 الإحصائيات', desc: 'إحصائيات الشجرة: الأجيال والأعداد والمدن' }
 ];
 const featByKey = k => FEATURES.find(f => f.key === k);
-const featRoleOk = f => (!f.role || f.role === S.role) && (!f.roles || f.roles.includes(S.role)); /* الجولة 14: roles لقسم البطاقات (مالك/محرر/فرع) */
+/* توحيد 18 ديسمبر 2026: لمن تظهر الميزة يقرره السجل وحده — دور (role/roles)
+   أو صلاحية مستخدم (perm)؛ بلا قيد = كل الأدوار. المالك يملك كل الصلاحيات. */
+const featRoleOk = f => !!f && ((!f.role && !f.roles) || f.role === S.role || (f.roles || []).includes(S.role) || (!!f.perm && hasPerm(f.perm)));
 const pinTotal = () => (S.featured || []).length + (S.pinnedFeatures || []).length;
 const LS_VIS = 'almatarid_visible_features', LS_PIN = 'almatarid_pinned_features';
 async function loadFeatureFlags() {
@@ -4331,23 +4331,51 @@ async function saveFeatureFlags() {
 }
 /* تطبيق الإخفاء على أزرار القائمة + زرّي الترويسة المرتبطين بميزتين (التنبيهات 21، اللغة 17).
    لا يُظهر زراً أخفاه applyRole حسب الدور أبداً — الإخفاء هنا إضافي فقط. */
+/* توحيد 18 ديسمبر 2026 (أمر المالك: التنسيق بين ما يظهر في الميزات ولمن
+   وبين الأقسام ولمن): بنود الأقسام التي ليست ميزات في السجل — أدوات إدارة
+   وعرض أساسية — حراس أدوارها هنا في مصدر واحد بجانب السجل، لا مبعثرة في
+   applyRole. كل بند قسم إما ميزة في FEATURES أو بند هنا؛ لا ثالث. */
+const MENU_ONLY = {
+  '#m-features': () => true, /* جدول الميزات نفسه: للعرض للجميع، والإظهار/الإخفاء للمالك ومن له settings.features */
+  '#m-export': () => canEdit() || hasPerm('backup.export'),
+  '#m-annpost': () => canEdit() || hasPerm('events.announce'),
+  '#m-branches': () => S.role === 'owner' || hasPerm('settings.branches'),
+  '#m-log': () => S.role === 'owner' || hasPerm('settings.log'),
+  '#m-users': () => S.role === 'owner',
+  '#m-family': () => canEdit() || hasPerm('members.familyEditor'),
+  '#m-branch-perms': () => ['owner', 'editor', 'branch'].includes(S.role),
+  '#m-genstep': () => canEdit(), '#m-stats': () => canEdit(), '#m-ctl': () => canEdit() /* مفاتيح عرض داخل قائمة الإدارة */
+};
+/* أسطح خارج قائمة الأقسام تتبع ميزتها نفسها: إخفاء الميزة يخفي سطحها معها */
+const FEAT_SURFACES = {
+  '#btn-alerts': 'branch-alerts', /* جرس الترويسة */
+  '#btn-lang': 'lang-toggle', /* زر لغة الترويسة */
+  '#bb-events': 'events-reminders', /* زر المناسبات بالشريط السفلي */
+  '#q-voice': 'voice-search', /* ميكروفون البحث */
+  '#q-filter': 'adv-search', /* زر تصفية البحث المتقدم */
+  '#gate-women': 'women-portal' /* زر بوابة النساء بشاشة الدخول */
+};
 function applyFeatureVisibility() {
-  /* زر واحد قد يخدم ميزتين (m-data-quality للميزتين 5 و6) — يظهر إن أُظهرت أيٌّ منهما */
+  /* زر واحد قد يخدم ميزتين (m-data-quality للميزتين 5 و6) — يظهر إن أُظهرت أيٌّ منهما لمن دوره */
   const byBtn = new Map();
   FEATURES.forEach(f => { if (!f.btn) return; if (!byBtn.has(f.btn)) byBtn.set(f.btn, []); byBtn.get(f.btn).push(f); });
   byBtn.forEach((fs, sel) => {
     const b = $(sel); if (!b) return;
-    /* featRoleOk يطابق قفل الدور في applyRole (المالك فقط لـ m-backups/m-snap/m-settings) فلا يُظهر زراً مقفلاً حسب الدور */
     b.hidden = !fs.some(f => featOn(f.key) && featRoleOk(f));
   });
-  const ba = $('#btn-alerts'); if (ba) ba.hidden = !featOn('branch-alerts');
-  const bl = $('#btn-lang'); if (bl) bl.hidden = !featOn('lang-toggle');
+  Object.entries(MENU_ONLY).forEach(([sel, ok]) => { const b = $(sel); if (b) b.hidden = !ok(); });
+  Object.entries(FEAT_SURFACES).forEach(([sel, key]) => { const b = $(sel); if (b) b.hidden = !(featOn(key) && featRoleOk(featByKey(key))); });
   const ml = $('#m-lang-toggle'); if (ml) ml.hidden = true; /* تقرير 18 ديسمبر — البند 2: زر اللغة في الشريط العلوي فقط */
-  document.querySelectorAll('.menu-sec').forEach(sec => { const btns = [...sec.querySelectorAll('button')]; sec.hidden = btns.length > 0 && btns.every(b => b.hidden); }); /* البند 1: مجموعة كل أزرارها مخفية لا تظهر */
+  /* قائمة الإدارة تظهر إن ظهر أي بند فيها؛ ومجموعة أقسام كل أزرارها مخفية لا تظهر */
+  const adm = $('#adm-menu');
+  if (adm) adm.hidden = ![...adm.querySelectorAll('button')].some(b => !b.hidden);
+  document.querySelectorAll('.menu-sec').forEach(sec => { const btns = [...sec.querySelectorAll('button')]; sec.hidden = btns.length > 0 && btns.every(b => b.hidden); });
+  if (typeof showEvent === 'function') showEvent(); /* شريط المناسبات يتبع ميزته فوراً */
 }
 function openFeature(key) {
   const f = featByKey(key); if (!f) return;
   if (!featOn(key)) { toast(T('toastFeatHidden')); return; }
+  if (!featRoleOk(f)) { toast(T('toastFeatHidden')); return; } /* توحيد: فتح الميزة من الجدول كظهور بندها تماماً */
   const p = $('#profile'); if (p && p.open) p.close(); /* إغلاق الجدول ليرى المستخدم الميزة */
   if (f.btn) { const b = $(f.btn); if (b) { b.click(); return; } }
   if (f.kind === 'profile') { const r = S.roots && S.roots[0]; if (r) profile(r.id); return; }
@@ -4383,7 +4411,7 @@ async function toggleFeaturePin(key) {
 /* جدول الميزات المنبثق: مجمّع حسب الفئة + بحث أعلى الصفحة؛ الصف قابل للنقر لفتح الميزة؛
    للمالك مفتاح إظهار/إخفاء + زر تثبيت في كل صف — الجدول نفسه لوحة تحكم الإظهار. */
 function openFeaturesTable() {
-  const isOwner = S.role === 'owner';
+  const isOwner = S.role === 'owner' || hasPerm('settings.features'); /* توحيد: من له صلاحية الميزات يرى مفاتيحها كما يعمل حارس التبديل */
   const prevQ = document.getElementById('feat-search')?.value || ''; /* حفظ نص البحث عند إعادة رسم الجدول بعد مفتاح */
   const rows = f => {
     const vis = featOn(f.key), pinned = (S.pinnedFeatures || []).includes(f.key);
@@ -4452,6 +4480,13 @@ function openFeaturesTable() {
    يبقى يعمل حتى لو أُعيد بناء الترويسة أو القائمة لاحقاً، ويستدعي openFeaturesTable مرة واحدة لكل نقرة.
    (الجولة السادسة: الزران كانا ميتين عند عمر رغم سلامة الربط المباشر في الجهاز — تفويض + رفع ?v= ينهيان أي نسخة قديمة محفوظة أو ربط ضائع.) */
 document.addEventListener('click', e => { if (e.target.closest('#btn-features, #m-features')) openFeaturesTable(); });
+/* توحيد 18 ديسمبر 2026: أي سطح (شريط مميز/سفلي/مثبّت) ينقر زر ميزة مخفية أو
+   ليست لدور الناقر لا يفتحها — الحارس نفسه الذي يخفي البند يمنع فتحه */
+document.addEventListener('click', e => {
+  const b = e.target.closest('.menu button[id]'); if (!b) return;
+  const fs = FEATURES.filter(f => f.btn === '#' + b.id);
+  if (fs.length && !fs.some(f => featOn(f.key) && featRoleOk(f))) { e.stopPropagation(); e.preventDefault(); toast(T('toastFeatHidden')); }
+}, true);
 
 /* M04: تفويض نقر موحد بدل onclick المضمّن (CSP يمنع المعالجات المضمّنة):
    أي عنصر يحمل data-m04 يُنفَّذ فعله هنا. القيم: close-profile / close-profile-login /
@@ -9701,6 +9736,7 @@ FEATURES_EN = {
   'meeting-invites': ['📩 Meeting Invites with RSVP', 'Meeting invitations and attendance confirmation'],
   'wa-announcements': ['💬 WhatsApp Notifications', 'Family announcements via WhatsApp'],
   'women-portal': ['🚺 Women’s Portal', 'Women’s portal with individual codes'],
+  'suggest': ['📝 Suggest & Correct', 'Send a suggestion or data correction to the owner'],
   'digital-card': ['📇 Digital Kinship Card', 'Your digital card in the family'],
   'council-decrees': ['🏛️ Family Council Page', 'Council members, secretaries, decisions and circulars'],
   'family-fund': ['💰 Family Fund', 'Fund contributions and campaigns'],
