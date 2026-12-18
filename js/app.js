@@ -4257,8 +4257,8 @@ const FEATURES = [
   { key: 'kids-mode', btn: '#m-kids-mode', cat: 'charts', name: '🧒 وضع الأطفال', desc: 'عرض مبسّط للأطفال' },
   /* البحث واللغات */
   { key: 'lang-toggle', btn: '#m-lang-toggle', cat: 'search', name: '🌐 واجهة عربي / إنجليزي', desc: 'تبديل لغة الواجهة' },
-  { key: 'adv-search', btn: '#m-adv-search', cat: 'search', name: '🔎 بحث متقدم بفلاتر', desc: 'بحث بالجيل والمدينة والحالة مع بدائل إملائية' },
-  { key: 'voice-search', btn: '#m-voice-search', cat: 'search', name: '🎙️ بحث صوتي', desc: 'ابحث بالصوت عن أي اسم' },
+  { key: 'adv-search', btn: '#m-adv-search', cat: 'search', def: true, name: '🔎 بحث متقدم بفلاتر', desc: 'بحث بالجيل والمدينة والحالة مع بدائل إملائية' },
+  { key: 'voice-search', btn: '#m-voice-search', cat: 'search', def: true, name: '🎙️ بحث صوتي', desc: 'ابحث بالصوت عن أي اسم' },
   { key: 'ai-kin', btn: '#m-ai-kin', cat: 'search', name: '🤖 مساعد الأنساب', desc: 'مساعد ذكاء اصطناعي يجيب عن أسئلة النسب' },
   /* المناسبات والخرائط */
   { key: 'events-map', btn: '#m-events-map', cat: 'events', name: '📍 خريطة مناسبات العائلة', desc: 'أماكن المناسبات على الخريطة مع فلتر زمني' },
