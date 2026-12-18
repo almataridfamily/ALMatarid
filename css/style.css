@@ -1300,3 +1300,7 @@ button{min-height:36px}
 .tree-filter-banner{position:sticky;top:0;z-index:5}
 .nl{white-space:normal;overflow-wrap:anywhere;text-align:start}
 @media(max-width:640px){#bbar #btn-login{max-width:46vw;font-size:.72rem}}
+
+/* المستخدمون والصلاحيات: مجموعات اختيار بلا فيض أفقي على الجوال والآيباد */
+.perm-group{min-width:0;box-sizing:border-box}
+.perm-group label{overflow-wrap:anywhere}
