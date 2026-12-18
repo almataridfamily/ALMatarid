@@ -3962,7 +3962,7 @@ function renderFeat() {
   const nav = $('#feat');
   if (nav) {
     /* الجولة 14: قسم أساسي أخفاه المالك من جدول الميزات لا يظهر بطاقته في الشريط المميز أيضاً */
-    const list = FEAT.filter(([k]) => (S.featured || []).includes(k) && (!featByKey(k) || featOn(k)) && (k !== 'cards' || ['owner', 'editor', 'branch'].includes(S.role))).map(([k, label]) => [k, featLabel(k, label)]); /* ann44 */
+    const list = FEAT.filter(([k]) => (S.featured || []).includes(k) && (!featByKey(k) || featOn(k)) && (k !== 'cards' || ['owner', 'editor', 'branch', 'family'].includes(S.role))).map(([k, label]) => [k, featLabel(k, label)]); /* ann44 */
     /* نظام الإخفاء: بطاقات الميزات المثبّتة تُلحق ببطاقات الأقسام الأساسية — المجموع سقفه 6، وبلا تكرار لقسم مميز أصلاً */
     const pins = (S.pinnedFeatures || []).filter(k => { const f = FEATURES.find(x => x.key === k); return f && f.btn && featOn(k) && featRoleOk(f) && !NO_STRIP_PIN.includes(k) && !(S.featured || []).includes(k); }).map(k => [k, fname(FEATURES.find(x => x.key === k))]);
     const all = list.concat(pins);
@@ -4025,7 +4025,7 @@ const FEATURES = [
   { key: 'kin', btn: '#m-kin', cat: 'charts', def: true, name: '🧭 مستكشف القرابة', desc: 'قسم أساسي: صلة القرابة بين عضوين عبر خط الآباء' },
   { key: 'inbox', btn: '#m-inbox', cat: 'share', def: true, role: 'owner', name: '📥 صندوق الاقتراحات', desc: 'قسم أساسي للمالك فقط: الاقتراحات والتصحيحات الواردة — لا يُحذف أي طلب' },
   { key: 'csv', btn: '#m-csv', cat: 'data', def: true, role: 'owner', name: '📊 تصدير إكسل', desc: 'قسم أساسي للمالك فقط: تصدير بيانات الأعضاء إلى ملف إكسل' },
-  { key: 'cards', btn: '#m-cards', cat: 'share', def: true, roles: ['owner', 'editor', 'branch'], name: '💌 بطاقات التهاني والتعازي', desc: 'قسم أساسي للمالك والمحرر ومسؤولي الفروع: بطاقات التهاني والتعازي' },
+  { key: 'cards', btn: '#m-cards', cat: 'share', def: true, roles: ['owner', 'editor', 'branch', 'family'], name: '💌 بطاقات التهاني والتعازي', desc: 'بطاقات التهاني والتعازي — ظاهرة للعائلة بقرار المالك 18 ديسمبر 2026' },
   /* البيانات والجودة */
   { key: 'data-quality', btn: '#m-data-quality', cat: 'data', name: '✅ لوحة جودة البيانات', desc: 'تنبيهات عن البيانات الناقصة أو المتناقضة في الشجرة' },
   { key: 'date-conflicts', btn: '#m-data-quality', cat: 'data', name: '⚠️ كشف تناقض التواريخ', desc: 'تنبيه عند وفاة قبل الميلاد أو تواريخ مستحيلة' },
@@ -4083,7 +4083,7 @@ const FEATURES = [
   { key: 'time-capsule', btn: '#m-time-capsule', cat: 'share', name: '⏳ رسائل موقوتة', desc: 'رسائل من كبار العائلة تُفتح في وقتها' },
   { key: 'meeting-invites', btn: '#m-invites', cat: 'share', name: '📩 دعوات الاجتماعات مع RSVP', desc: 'دعوات الاجتماعات وتأكيد الحضور' },
   { key: 'wa-announcements', btn: '#m-wa-announcements', cat: 'share', name: '💬 إشعارات واتساب', desc: 'إعلانات العائلة عبر واتساب' },
-  { key: 'women-portal', btn: '#m-women-portal', cat: 'share', name: '🚺 بوابة النساء', desc: 'بوابة النساء بأكواد فردية' },
+  { key: 'women-portal', btn: '#m-women-portal', cat: 'share', def: true, name: '🚺 بوابة النساء', desc: 'بوابة النساء بأكواد فردية — ظاهرة للعائلة بقرار المالك 18 ديسمبر 2026' },
   { key: 'digital-card', btn: '#m-lcard', cat: 'share', name: '📇 بطاقة النسب الرقمية', desc: 'بطاقتك الرقمية في العائلة' },
   /* المجلس والتقارير */
   { key: 'council-decrees', btn: '#m-council-decrees', cat: 'council', name: '🏛️ صفحة مجلس العائلة', desc: 'الأعضاء والأمناء والقرارات والتعاميم' },
