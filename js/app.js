@@ -9469,6 +9469,7 @@ I18N = {
     councilTabDecrees: '📜 سجل القرارات والتعاميم',
     councilTabMembers: '👥 أعضاء وهيئة المجلس واللجان',
     councilTabSec: '🗝️ الأمناء',
+    councilTabCommittees: '🧩 لجان الأسرة',
     councilCur: 'الحاليون',
     councilFormer: 'السابقون',
     councilEndMem: 'إنهاء العضوية',
@@ -9733,6 +9734,7 @@ I18N = {
     councilTabDecrees: '📜 Decisions & Circulars',
     councilTabMembers: '👥 Council Members & Committees',
     councilTabSec: '🗝️ Secretaries',
+    councilTabCommittees: '🧩 Family Committees',
     councilCur: 'Current',
     councilFormer: 'Former',
     councilEndMem: 'End membership',
@@ -14849,6 +14851,22 @@ const COUNCIL_OFFICE_SEED = [
   { id: 'seed-fsec-1444', office: 'أمين الأسرة', holderMemberId: '', holderName: 'عبدالهادي بن محمد بن عبدالله', icon: '🗝️', status: 'former', term: 'من 12/12/1444هـ (30/6/2023م) إلى 15/2/1447هـ (9/8/2025م)', startDate: '', endDate: '' },
   { id: 'seed-fsec-current', office: 'أمين الأسرة', holderMemberId: '', holderName: 'د. فهد بن ذياب بن عثمان', icon: '🗝️', status: 'current', term: 'بعد 15/2/1447هـ (9/8/2025م) – حتى الآن', startDate: '', endDate: '' }
 ];
+/* لجان الأسرة بأمر المالك 19 ديسمبر 2026: ثلاث لجان ثابتة تندرج تحت مجلس العائلة.
+   التخزين محلي (localStorage) كالمجلس القائم — لا جدول خادم بعد؛ SQL لاحق منفصل
+   في database/11_committees.sql (محلي، لا يُدفع ولا يُشغَّل إلا بأمر المالك). */
+const COUNCIL_COMMITTEES = [
+  { key: 'cultural', name: 'اللجنة الثقافية', icon: '📚', tasks: 'الأنشطة الثقافية والمسابقات والمحتوى الثقافي للأسرة.' },
+  { key: 'financial', name: 'اللجنة المالية', icon: '💰', tasks: 'إدارة صندوق الأسرة ومساهماته ومصروفاته، ورفع تقارير مالية دورية للمجلس.' },
+  { key: 'social', name: 'اللجنة الاجتماعية', icon: '🤝', tasks: 'صلة الأرحام ومتابعة أحوال أفراد الأسرة والزيارات.' },
+  { key: 'documentation', name: 'لجنة التوثيق', icon: '📜', tasks: 'توثيق أنساب الأسرة ووثائقها وصورها وقصصها وحفظها.' },
+  { key: 'media', name: 'لجنة الإعلام', icon: '📣', tasks: 'إعلام الأسرة وأخبارها ومنشوراتها وقنواتها.' },
+  { key: 'events', name: 'لجنة المناسبات', icon: '🎉', tasks: 'تنظيم اجتماعات الأسرة ومناسباتها السنوية.' },
+  { key: 'hospitality', name: 'لجنة الضيافة', icon: '☕', tasks: 'ضيافة الأسرة وضيوفها في الاجتماعات والمناسبات.' },
+  { key: 'women', name: 'لجنة النساء', icon: '🌸', tasks: 'شؤون نساء الأسرة وبوابتهن وأنشطتهن.' },
+  { key: 'youth', name: 'لجنة الشباب', icon: '🌱', tasks: 'أنشطة شباب الأسرة وبرامجهم ومبادراتهم.' },
+  { key: 'education', name: 'لجنة التعليم', icon: '🎓', tasks: 'تشجيع التعليم وتكريم المتفوقين ومتابعة أبناء الأسرة دراسياً.' },
+  { key: 'reconciliation', name: 'لجنة الصلح', icon: '🕊️', tasks: 'الإصلاح بين أفراد الأسرة وحل الخلافات بالحسنى.' }
+];
 function openCouncilDecreesModal(initialTab = 'decrees') {
   /* قرارات وأعضاء المجلس من إدخال المستخدم فقط — بلا قرارات ولا تشكيل افتراضيين مختلقين */
   const readDecrees = () => { try { return JSON.parse(localStorage.getItem('almatarid_council_decrees') || '[]'); } catch (e) { console.warn('[almatarid]', e); return []; } };
@@ -14870,6 +14888,17 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
   });
   const saveMembers = () => { try { localStorage.setItem('almatarid_council_members', JSON.stringify(allMembers)); } catch (e) { console.warn('[almatarid]', e); } };
   const saveOffices = () => { try { localStorage.setItem('almatarid_council_offices', JSON.stringify(allOffices)); } catch (e) { console.warn('[almatarid]', e); } };
+  /* لجان الأسرة: { meta: {key:{tasks,formedDate,status}}, members: [{id,committee,memberId,name,role,status,term,startDate,endDate}] } */
+  const readCommittees = () => { try { const d = JSON.parse(localStorage.getItem('almatarid_council_committees') || '{}'); return { meta: d.meta || {}, members: Array.isArray(d.members) ? d.members : [], custom: Array.isArray(d.custom) ? d.custom : [] }; } catch (e) { console.warn('[almatarid]', e); return { meta: {}, members: [], custom: [] }; } };
+  const commData = readCommittees();
+  const saveCommittees = () => { try { localStorage.setItem('almatarid_council_committees', JSON.stringify(commData)); } catch (e) { console.warn('[almatarid]', e); } };
+  const canManageComm = () => canEdit() || ['council.decisions', 'council.members', 'council.offices'].some(hasPerm);
+  const commMeta = c => ({ tasks: c.tasks, formedDate: '', status: 'قيد التشكيل', ...(commData.meta[c.key] || {}) });
+  const commCur = key => commData.members.filter(m => m.committee === key && (m.status || 'current') === 'current');
+  const commFormer = key => commData.members.filter(m => m.committee === key && m.status === 'former');
+  const commPresident = key => commCur(key).find(m => m.role === 'رئيس اللجنة');
+  const allCommittees = () => [...COUNCIL_COMMITTEES, ...commData.custom];
+  const commVisible = () => allCommittees().filter(c => canManageComm() || !(commData.meta[c.key] || {}).hidden);
 
   let currentTab = initialTab; // 'decrees', 'members', 'secretaries'
   let memberSubTab = 'current'; // 'current' | 'former'
@@ -14897,8 +14926,8 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
           ${former ? `<span class="fnews-tag" style="background:rgba(148,163,184,.15);color:#94a3b8;border:1px solid #94a3b8">${T('councilFormer')}</span>` : curBadge ? `<span class="fnews-tag" style="background:rgba(34,197,94,.15);color:#22c55e;border:1px solid #22c55e">${T('councilCur')}</span>` : ''}
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
             ${m.memberId ? `<button type="button" class="x" style="font-size:.72rem;color:var(--gold);font-weight:700" data-m04="profile" data-m04-id="${m.memberId}">👤 ملفه بالشجرة</button>` : ''}
-            ${(canEdit() || hasPerm('council.members')) && !former && !noManage ? `<button type="button" class="x" style="font-size:.72rem;color:#f87171;font-weight:700" data-end-mem="${m.memberId}">${T('councilEndMem')}</button>` : ''}
-            ${(canEdit() || hasPerm('council.members')) && former && !noManage ? `<button type="button" class="x" style="font-size:.72rem;color:#34d399;font-weight:700" data-rejoin-mem="${m.memberId}">${T('councilRejoin')}</button>` : ''}
+            ${((opts && opts.manage) || canEdit() || hasPerm('council.members')) && !former && !noManage ? `<button type="button" class="x" style="font-size:.72rem;color:#f87171;font-weight:700" ${(opts && opts.endAttr) || `data-end-mem="${m.memberId}"`}>${T('councilEndMem')}</button>` : ''}
+            ${((opts && opts.manage) || canEdit() || hasPerm('council.members')) && former && !noManage ? `<button type="button" class="x" style="font-size:.72rem;color:#34d399;font-weight:700" ${(opts && opts.rejoinAttr) || `data-rejoin-mem="${m.memberId}"`}>${T('councilRejoin')}</button>` : ''}
           </div>
         </div>
       </div>`;
@@ -14932,6 +14961,9 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
           </button>
           <button type="button" class="transcribe-tab-btn ${currentTab === 'members' ? 'active' : ''}" id="tab-btn-members">
             👥 ${T('councilTabMembers')} (${curMembers().length + (officeHolder('عميد الأسرة') ? 1 : 0)})
+          </button>
+          <button type="button" class="transcribe-tab-btn ${currentTab === 'committees' ? 'active' : ''}" id="tab-btn-committees">
+            ${T('councilTabCommittees')} (${commVisible().reduce((n, c) => n + commCur(c.key).length, 0)})
           </button>
           <button type="button" class="transcribe-tab-btn ${currentTab === 'secretaries' ? 'active' : ''}" id="tab-btn-secretaries">
             ${T('councilTabSec')} (${allOffices.filter(o => o.office !== 'عميد الأسرة').length})
@@ -15031,6 +15063,36 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                 `}
               </div>
             </div>
+          ` : currentTab === 'committees' ? `
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div style="background:rgba(245,158,11,.1);border:1.5px solid var(--gold);border-radius:10px;padding:12px 16px;text-align:center">
+                <b style="color:var(--gold);font-size:.95rem">🧩 لجان الأسرة</b>
+                <div style="font-size:.78rem;color:var(--txt);margin-top:3px">لجان تندرج تحت مجلس العائلة، لكل لجنة رئيس وأعضاء من أفراد الشجرة. المخفية لا تظهر للعائلة.</div>
+                ${canManageComm() ? '<button type="button" class="fstats-btn" id="btn-comm-new" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.76rem;padding:5px 12px;margin-top:8px">➕ إضافة لجنة جديدة</button>' : ''}
+                <div style="font-size:.72rem;color:var(--mut);margin-top:2px">تنبيه صادق: تشكيل اللجان محفوظ على هذا الجهاز كالمجلس حالياً، لا على الخادم بعد.</div>
+              </div>
+              ${commVisible().map(c => { const meta = commMeta(c); const pres = commPresident(c.key); const mems = commCur(c.key).filter(m => m.role !== 'رئيس اللجنة'); const formers = commFormer(c.key); const stColor = meta.status === 'قائمة' ? '#22c55e' : meta.status === 'موقوفة' ? '#f87171' : '#f59e0b'; return `
+              <div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                  <b style="color:var(--gold);font-size:.98rem">${c.icon} ${esc(c.name)}</b>
+                  <span style="display:flex;gap:6px;flex-wrap:wrap"><span class="fnews-tag" style="background:rgba(148,163,184,.12);color:${stColor};border:1px solid ${stColor}">${esc(meta.status)}</span>${meta.hidden ? '<span class="fnews-tag" style="background:rgba(248,113,113,.12);color:#f87171;border:1px solid #f87171">مخفية عن العائلة</span>' : ''}</span>
+                </div>
+                <div style="font-size:.8rem;color:var(--txt);line-height:1.7;margin-top:6px"><b>مهامها:</b> ${esc(meta.tasks)}</div>
+                <div style="font-size:.74rem;color:var(--mut);margin-top:2px">تاريخ التشكيل: ${meta.formedDate ? esc(meta.formedDate) : 'لم يُسجَّل بعد'} · الأعضاء الحاليون: ${commCur(c.key).length}</div>
+                ${canManageComm() ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+                  <button type="button" class="fstats-btn" data-comm-pres="${c.key}" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.74rem;padding:5px 10px">${pres ? 'تغيير الرئيس' : 'تعيين الرئيس'}</button>
+                  <button type="button" class="fstats-btn" data-comm-add="${c.key}" style="font-size:.74rem;padding:5px 10px">➕ إضافة عضو</button>
+                  <button type="button" class="fstats-btn" data-comm-edit="${c.key}" style="font-size:.74rem;padding:5px 10px">✏️ المهام والتشكيل والحالة</button>
+                  <button type="button" class="fstats-btn" data-comm-hide="${c.key}" style="font-size:.74rem;padding:5px 10px">${meta.hidden ? '👁️ إظهار للعائلة' : '🙈 إخفاء عن العائلة'}</button>
+                </div>` : ''}
+                <div style="font-size:.8rem;color:var(--mut);font-weight:700;margin:10px 0 6px">رئيس اللجنة</div>
+                ${pres ? `<div class="council-grid">${memberCard({ ...pres, branch: c.name, icon: c.icon }, { manage: canManageComm(), currentBadge: true, endAttr: `data-comm-end="${pres.id}"`, rejoinAttr: `data-comm-rejoin="${pres.id}"` })}</div>` : '<div style="text-align:center;padding:12px;color:var(--mut)">شاغر — لم يُعيَّن رئيس بعد.</div>'}
+                <div style="font-size:.8rem;color:var(--mut);font-weight:700;margin:10px 0 6px">الأعضاء (${mems.length})</div>
+                ${mems.length ? `<div class="council-grid">${mems.map(m => memberCard({ ...m, branch: c.name, icon: '👤' }, { manage: canManageComm(), endAttr: `data-comm-end="${m.id}"`, rejoinAttr: `data-comm-rejoin="${m.id}"` })).join('')}</div>` : '<div style="text-align:center;padding:12px;color:var(--mut)">لا أعضاء بعد.</div>'}
+                ${formers.length ? `<div style="font-size:.8rem;color:var(--mut);font-weight:700;margin:10px 0 6px">${T('councilFormer')} (${formers.length})</div>
+                <div class="council-grid">${formers.map(m => memberCard({ ...m, branch: c.name, icon: '👤' }, { manage: canManageComm(), endAttr: `data-comm-end="${m.id}"`, rejoinAttr: `data-comm-rejoin="${m.id}"` })).join('')}</div>` : ''}
+              </div>`; }).join('')}
+            </div>
           ` : `
             <div style="display:flex;flex-direction:column;gap:12px">
               <div style="background:rgba(245,158,11,.1);border:1.5px solid var(--gold);border-radius:10px;padding:12px 16px;text-align:center">
@@ -15072,6 +15134,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
     // Tab bindings
     $('#tab-btn-decrees').onclick = () => { currentTab = 'decrees'; renderModal(); };
     $('#tab-btn-members').onclick = () => { currentTab = 'members'; renderModal(); };
+    $('#tab-btn-committees').onclick = () => { currentTab = 'committees'; renderModal(); };
     $('#tab-btn-secretaries').onclick = () => { currentTab = 'secretaries'; renderModal(); };
     const bCur = $('#tab-btn-cur'); if (bCur) bCur.onclick = () => { memberSubTab = 'current'; renderModal(); };
     const bFormer = $('#tab-btn-former'); if (bFormer) bFormer.onclick = () => { memberSubTab = 'former'; renderModal(); };
@@ -15195,6 +15258,91 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
           toast('✅ تم تعيين ' + office + ': ' + cardLongName(m));
           renderModal();
         });
+      };
+    });
+    bindCommittees();
+  }
+
+  /* لجان الأسرة: تعيين رئيس/أعضاء وإنهاء وإعادة — السابقون محفوظون بفتراتهم كالمجلس */
+  function commMemberForm(c, role, prefill) {
+    const memOpts = [['', '— اختر من أفراد الشجرة —'], ...[...S.members].sort(byName).map(m => [m.id, cardLongName(m)])];
+    openForm((role === 'رئيس اللجنة' ? 'تعيين رئيس ' : 'إضافة عضو إلى ') + c.name, [
+      { k: 'memberId', label: 'العضو (من أفراد الشجرة)', type: 'select', opts: memOpts, val: prefill ? prefill.memberId : '' },
+      { k: 'term', label: T('councilTerm'), val: '' },
+      { k: 'startDate', label: T('councilStartDate'), val: '' }
+    ], async d => {
+      const m = S.byId.get(d.memberId);
+      if (!m) throw new Error('اختر العضو من الشجرة');
+      const existing = commCur(c.key).find(x => x.memberId === m.id);
+      if (role === 'رئيس اللجنة') {
+        const pres = commPresident(c.key);
+        if (pres && pres.memberId === m.id) throw new Error('هو رئيس اللجنة بالفعل');
+        if (pres) { pres.status = 'former'; pres.endDate = todayStr(); }
+        if (existing) { existing.role = 'رئيس اللجنة'; existing.term = (d.term || '').trim() || existing.term; existing.startDate = (d.startDate || '').trim() || existing.startDate; }
+        else commData.members.push({ id: 'comm_' + Date.now(), committee: c.key, memberId: m.id, name: cardLongName(m), role, status: 'current', term: (d.term || '').trim(), startDate: (d.startDate || '').trim(), endDate: '' });
+      } else {
+        if (existing) throw new Error('هذا العضو في اللجنة بالفعل');
+        commData.members.push({ id: 'comm_' + Date.now(), committee: c.key, memberId: m.id, name: cardLongName(m), role, status: 'current', term: (d.term || '').trim(), startDate: (d.startDate || '').trim(), endDate: '' });
+      }
+      if (!commData.meta[c.key]) commData.meta[c.key] = {};
+      if (!commData.meta[c.key].formedDate) commData.meta[c.key].formedDate = todayStr();
+      if (!commData.meta[c.key].status || commData.meta[c.key].status === 'قيد التشكيل') commData.meta[c.key].status = 'قائمة';
+      saveCommittees();
+      toast('✅ تم في ' + c.name + ': ' + cardLongName(m));
+      renderModal();
+    });
+  }
+  function bindCommittees() {
+    const nb = $('#btn-comm-new');
+    if (nb) nb.onclick = () => openForm('➕ إضافة لجنة جديدة', [
+      { k: 'name', label: 'اسم اللجنة', req: true, val: '' },
+      { k: 'icon', label: 'أيقونة (رمز واحد)', val: '🧩' },
+      { k: 'tasks', label: 'مهام اللجنة', type: 'area', req: true, val: '' }
+    ], async d => {
+      const name = (d.name || '').trim();
+      if (allCommittees().some(c => c.name === name)) throw new Error('لجنة بهذا الاسم موجودة');
+      commData.custom.push({ key: 'custom_' + Date.now(), name, icon: (d.icon || '🧩').trim() || '🧩', tasks: (d.tasks || '').trim() });
+      saveCommittees(); toast('✅ أُضيفت ' + name); renderModal();
+    });
+    document.querySelectorAll('[data-comm-hide]').forEach(btn => {
+      btn.onclick = () => {
+        const key = btn.dataset.commHide;
+        commData.meta[key] = { ...(commData.meta[key] || {}), hidden: !(commData.meta[key] || {}).hidden };
+        saveCommittees();
+        toast(commData.meta[key].hidden ? '🙈 أُخفيت اللجنة عن العائلة' : '👁️ أُظهرت اللجنة للعائلة');
+        renderModal();
+      };
+    });
+    document.querySelectorAll('[data-comm-pres]').forEach(btn => { btn.onclick = () => commMemberForm(allCommittees().find(c => c.key === btn.dataset.commPres), 'رئيس اللجنة'); });
+    document.querySelectorAll('[data-comm-add]').forEach(btn => { btn.onclick = () => commMemberForm(allCommittees().find(c => c.key === btn.dataset.commAdd), 'عضو'); });
+    document.querySelectorAll('[data-comm-edit]').forEach(btn => {
+      btn.onclick = () => {
+        const c = allCommittees().find(x => x.key === btn.dataset.commEdit); const meta = commMeta(c);
+        openForm('✏️ ' + c.name, [
+          { k: 'tasks', label: 'مهام اللجنة', type: 'area', req: true, val: meta.tasks },
+          { k: 'formedDate', label: 'تاريخ التشكيل', val: meta.formedDate },
+          { k: 'status', label: 'الحالة', type: 'select', opts: [['قيد التشكيل', 'قيد التشكيل'], ['قائمة', 'قائمة'], ['موقوفة', 'موقوفة']], val: meta.status }
+        ], async d => {
+          commData.meta[c.key] = { ...(commData.meta[c.key] || {}), tasks: (d.tasks || '').trim(), formedDate: (d.formedDate || '').trim(), status: d.status };
+          saveCommittees(); toast('✅ حُفظت بيانات ' + c.name); renderModal();
+        });
+      };
+    });
+    document.querySelectorAll('[data-comm-end]').forEach(btn => {
+      btn.onclick = async () => {
+        const m = commData.members.find(x => x.id === btn.dataset.commEnd && (x.status || 'current') === 'current');
+        if (!m) return;
+        if (!await confirmDlg(T('councilEndMemConfirm').replace('{n}', m.name))) return;
+        m.status = 'former'; m.endDate = todayStr(); saveCommittees();
+        toast('✅ تم إنهاء عضوية «' + m.name + '» — بقي في سابقين اللجنة.');
+        renderModal();
+      };
+    });
+    document.querySelectorAll('[data-comm-rejoin]').forEach(btn => {
+      btn.onclick = () => {
+        const old = commData.members.find(x => x.id === btn.dataset.commRejoin && x.status === 'former');
+        if (!old) return;
+        commMemberForm(allCommittees().find(c => c.key === old.committee), 'عضو', old);
       };
     });
   }
