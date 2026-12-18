@@ -673,10 +673,17 @@ function matchesSearchAndFilter(m, query, filter) {
     const mNormName = stripKin(norm(m.full_name || ''));
     const mNormNick = stripKin(norm(m.nickname || ''));
 
-    let matched = variants.some(v => mNormName.includes(v) || mNormNick.includes(v));
+    /* أمر المالك 18 ديسمبر 2026: بحث «سراج» للشخص نفسه لا أولاده — الكلمة
+       الواحدة تطابق الاسم الأول والكنية فقط، ولا يدخل الابن بنسب أبيه إلا
+       بسلسلة صريحة مثل «خالد بن سراج» */
+    const qTokens = q.split(' ').filter(Boolean);
+    const firstTok = mNormName.split(' ')[0] || '';
+    let matched = qTokens.length <= 1
+      ? variants.some(v => firstTok.includes(v) || mNormNick.includes(v))
+      : variants.some(v => mNormName.includes(v) || mNormNick.includes(v));
     m._hitRank = matched ? 0 : 2;
-    if (!matched) {
-      const tokens = q.split(' ').filter(Boolean);
+    if (!matched && qTokens.length > 1) {
+      const tokens = qTokens;
       const nameTokens = mNormName.split(' ');
       matched = tokens.every(t => nameTokens.some(nt => nt.includes(t) || t.includes(nt)));
       if (matched) m._hitRank = 1;
@@ -1157,6 +1164,86 @@ async function editWife(id) {
   const m = S.byId.get(w.husband_id); if (!m) return;
   wifeForm(m, w);
 }
+
+/* لوحة ربط الزوجات ببنات الأسرة (أمر المالك 18 ديسمبر 2026): زوجة مسجلة
+   باسمها دون member_id تُعرض مع مرشحات من عضوات الشجرة بمطابقة الاسم
+   وسلسلة الأب، والربط باعتماد صريح فقط — لا ربط تلقائي أبداً. الحفظ عبر
+   secure_update_wife نفسه مع حفظ الاسم والخصوصية وحالة الزواج كما هي. */
+const _wlinkParts = name => stripKin(normAr(String(name || '').replace(/[.,،]/g, ' '))).split(' ').filter(Boolean);
+const _wlinkExcluded = () => { try { return JSON.parse(localStorage.getItem('wlink-excluded') || '[]'); } catch (e) { return []; } };
+function _wlinkCandidates(w) {
+  const wp = _wlinkParts(w.full_name); if (!wp.length) return [];
+  const ex = _wlinkExcluded();
+  const linkedTo = new Map(S.wives.filter(x => x.member_id).map(x => [x.member_id, x]));
+  const out = [];
+  for (const m of S.members) {
+    if (!isFemale(m) || m.name_masked) continue;
+    if (ex.includes(w.id + '|' + m.id)) continue;
+    const cp = _wlinkParts(cardLongName(m));
+    if (!cp.length || cp[0] !== wp[0]) continue;
+    let score = 1; const why = ['الاسم الأول مطابق'];
+    if (wp[1] && cp[1] === wp[1]) { score += 2; why.push('الأب مطابق: ' + wp[1]); }
+    if (wp[2] && cp[2] === wp[2]) { score += 2; why.push('الجد مطابق: ' + wp[2]); }
+    if (wp.length > 1 && wp.every((x, i) => cp[i] === x)) { score += 2; why.push('سلسلة الاسم كاملة مطابقة'); }
+    const other = linkedTo.get(m.id);
+    out.push({ m, score, why: why.join(' · '), level: score >= 5 ? 'قوية' : score >= 3 ? 'متوسطة' : 'ضعيفة', other: other && other.id !== w.id ? other : null });
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, 5);
+}
+async function _wlinkSave(w, memberId) {
+  await op('secure_update_wife', { p_wife_id: w.id, p_full_name: w.full_name, p_family_name: w.family_name ?? null, p_member_id: memberId, p_name_public: !!w.name_public, p_name_hidden: !!w.name_hidden, p_passcode: S.code },
+    () => { w.member_id = memberId; });
+  if (!CFG.DEMO) await refresh();
+}
+function openWifeLinkPanel() {
+  if (!canEdit()) { toast('ربط الزوجات للمالك والمحرر ومن له صلاحية تعديل الأعضاء فقط'); return; }
+  const unlinked = S.wives.filter(w => !w.member_id);
+  const linked = S.wives.filter(w => w.member_id);
+  const cand = new Map(unlinked.map(w => [w.id, _wlinkCandidates(w)]));
+  const strong = unlinked.filter(w => cand.get(w.id).some(c => c.level === 'قوية')).length;
+  const kidsOf = w => S.members.filter(x => x.wife_mother_id === w.id).map(k => esc(k.full_name)).join('، ');
+  const candHtml = w => cand.get(w.id).map(c => `<div class="row" style="align-items:center;gap:6px;flex-wrap:wrap">
+      <span>🔗 <b>${esc(cardLongName(c.m))}</b> — مطابقة ${c.level} (${esc(c.why)})${c.other ? ' · ⚠️ مرتبطة أصلاً بزوج آخر: ' + esc(S.byId.get(c.other.husband_id)?.full_name || '') : ''}</span>
+      ${c.other ? '' : `<button type="button" class="x" data-wlink="${esc(w.id)}|${esc(c.m.id)}">اربط</button>`}
+      <button type="button" class="ghost x" data-wlinkno="${esc(w.id)}|${esc(c.m.id)}">ليست هي</button></div>`).join('');
+  showInfo(`<h2>🔗 ربط الزوجات ببنات الأسرة</h2>
+    <p class="sub">زوجات غير مرتبطات: <b>${unlinked.length}</b> · منها بمطابقة قوية: <b>${strong}</b> · مرتبطات أصلاً: <b>${linked.length}</b>. لا ربط تلقائياً — كل ربط باعتمادك. الزوجة من خارج الأسرة بلا مطابقة تبقى كما هي.</p>
+    ${unlinked.map(w => { const h = S.byId.get(w.husband_id); return `<div style="border:1px solid var(--line,#333);border-radius:10px;padding:10px;margin:8px 0">
+      <b>${esc(w.full_name)}</b>${w.family_name ? ' (' + esc(w.family_name) + ')' : ''} — زوجة ${esc(h?.full_name || '؟')}${kidsOf(w) ? ' · أبناؤها: ' + kidsOf(w) : ''}
+      ${candHtml(w) || '<p class="sub">لا مطابقة مرشحة من بنات الأسرة.</p>'}
+      <div class="row" style="gap:6px;flex-wrap:wrap"><input type="search" data-wlinkq="${esc(w.id)}" placeholder="🔍 بحث يدوي عن عضوة للربط…" style="flex:1;min-width:180px"><span data-wlinkres="${esc(w.id)}"></span></div>
+    </div>`; }).join('') || '<p class="sub">كل الزوجات مرتبطات.</p>'}
+    ${linked.length ? `<h3>المرتبطات (${linked.length})</h3>` + linked.map(w => `<div class="row" style="align-items:center;gap:6px;flex-wrap:wrap"><span>${esc(w.full_name)} — زوجة ${esc(S.byId.get(w.husband_id)?.full_name || '؟')} · مرتبطة بـ<b>${esc(cardLongName(S.byId.get(w.member_id)) || w.full_name)}</b></span><button type="button" class="ghost x" data-wunlink="${esc(w.id)}">فك الربط</button></div>`).join('') : ''}`);
+  const body = $('#profile-body');
+  body.querySelectorAll('[data-wlink]').forEach(b => b.onclick = async () => {
+    const [wid, mid] = b.dataset.wlink.split('|');
+    const w = S.wives.find(x => x.id === wid), m = S.byId.get(mid); if (!w || !m) return;
+    if (!await confirmDlg(`ربط الزوجة «${w.full_name}» بعضويتها «${cardLongName(m)}»؟ سيظهر في ملف زوجها أنها من الأسرة، وفي ملفها زوجها.`)) return;
+    try { await _wlinkSave(w, mid); toast('تم الربط ✓'); openWifeLinkPanel(); } catch (e) { toast(e.message); }
+  });
+  body.querySelectorAll('[data-wlinkno]').forEach(b => b.onclick = () => {
+    const ex = _wlinkExcluded(); ex.push(b.dataset.wlinkno);
+    try { localStorage.setItem('wlink-excluded', JSON.stringify(ex)); } catch (e) {}
+    openWifeLinkPanel();
+  });
+  body.querySelectorAll('[data-wunlink]').forEach(b => b.onclick = async () => {
+    const w = S.wives.find(x => x.id === b.dataset.wunlink); if (!w) return;
+    if (!await confirmDlg(`فك ربط «${w.full_name}» بعضويتها؟ تبقى زوجة مسجلة باسمها كما هي.`)) return;
+    try { await _wlinkSave(w, null); toast('فُك الربط ✓'); openWifeLinkPanel(); } catch (e) { toast(e.message); }
+  });
+  body.querySelectorAll('[data-wlinkq]').forEach(inp => inp.oninput = () => {
+    const wid = inp.dataset.wlinkq, res = body.querySelector(`[data-wlinkres="${wid}"]`);
+    const q = stripKin(normAr(inp.value.trim())); if (!q) { res.innerHTML = ''; return; }
+    const hits = S.members.filter(m => isFemale(m) && !m.name_masked && stripKin(normAr(cardLongName(m))).includes(q)).slice(0, 6);
+    res.innerHTML = hits.map(m => `<button type="button" class="x" data-wlink="${esc(wid)}|${esc(m.id)}">اربط بـ${esc(cardLongName(m))}</button>`).join(' ') || '<span class="sub">لا نتائج</span>';
+    res.querySelectorAll('[data-wlink]').forEach(b => b.onclick = async () => {
+      const [w2, mid] = b.dataset.wlink.split('|');
+      const w = S.wives.find(x => x.id === w2), m = S.byId.get(mid); if (!w || !m) return;
+      if (!await confirmDlg(`ربط الزوجة «${w.full_name}» بعضويتها «${cardLongName(m)}»؟`)) return;
+      try { await _wlinkSave(w, mid); toast('تم الربط ✓'); openWifeLinkPanel(); } catch (e) { toast(e.message); }
+    });
+  });
+}
 async function setWifeStatus(id, status) {
   const w = S.wives.find(x => x.id === id); if (!w) return;
   const msg = status === 'divorced' ? `إنهاء زواج «${w.full_name}» بالطلاق؟ ستصبح «زوجة سابقة»: تختفي عن جميع الزوار والمحررين ومسؤولي الفروع، وتبقى ظاهرة لك وحدك مع بقاء أبنائها مرتبطين بها.` : `إعادة «${w.full_name}» كزوجة حالية؟`;
@@ -1315,6 +1402,7 @@ function show2faPrompt(onSuccess) {
 }
 
 const _mUsersBtn = $('#m-users'); if (_mUsersBtn) _mUsersBtn.onclick = () => { $('.more').open = false; openUsersPanel(); };
+const _mWlinkBtn = $('#m-wlink'); if (_mWlinkBtn) _mWlinkBtn.onclick = () => { $('.more').open = false; openWifeLinkPanel(); };
 $('#m-settings').onclick = () => {
   $('.more').open = false;
   /* الجولة 13 (ج): فحص الدور قبل بروب التحقق الثنائي — كان نقر دور الأسرة يطلق البروب ثم يرفض برسالة مضللة «تعذّر الاتصال بالخادم» */
@@ -4342,6 +4430,7 @@ const MENU_ONLY = {
   '#m-branches': () => S.role === 'owner' || hasPerm('settings.branches'),
   '#m-log': () => S.role === 'owner' || hasPerm('settings.log'),
   '#m-users': () => S.role === 'owner',
+  '#m-wlink': () => canEdit(), /* ربط الزوجات: مالك/محرر/members.edit */
   '#m-family': () => canEdit() || hasPerm('members.familyEditor'),
   '#m-branch-perms': () => ['owner', 'editor', 'branch'].includes(S.role),
   '#m-genstep': () => canEdit(), '#m-stats': () => canEdit(), '#m-ctl': () => canEdit() /* مفاتيح عرض داخل قائمة الإدارة */
