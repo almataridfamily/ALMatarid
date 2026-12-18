@@ -6356,6 +6356,7 @@ function openWomenPortal() {
 }
 
 $('#m-women-portal').onclick = menuClose(() => openWomenPortal());
+const gateWomenBtn = $('#gate-women'); if (gateWomenBtn) gateWomenBtn.onclick = () => { $('#gate').close(); openWomenPortal(); }; /* دخول النساء من البداية بأمر المالك 18 ديسمبر 2026 */
 
 /* ---------- 62) نسخ احتياطي تلقائي يومي مع إشعار (فرع تجربة) ---------- */
 const MAX_AUTO_BACKUPS = 20;
