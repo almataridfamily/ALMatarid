@@ -9133,7 +9133,7 @@ I18N = {
   ar: {
     title: 'شجرة آل مطارد',
     sub: 'بنو عمرو · النماص',
-    tagline: 'AL MUTARID · توثيق الأنساب والتراث وصلة الأرحام',
+    tagline: 'ALMATARID · توثيق الأنساب والتراث وصلة الأرحام',
     beta: 'موقع تجريبي',
     docTitle: 'أسرة آل مطارد - بنو عمرو',
     searchPlaceholder: 'ابحث بالاسم أو الكنية',
@@ -9397,7 +9397,7 @@ I18N = {
   en: {
     title: 'Al-Mutarid Tree',
     sub: 'Banu Amr · Al-Namas',
-    tagline: 'AL MUTARID · Documenting lineages, heritage, and kinship',
+    tagline: 'ALMATARID · Documenting lineages, heritage, and kinship',
     beta: 'Trial site',
     docTitle: 'Al-Mutarid Family - Banu Amr',
     searchPlaceholder: 'Search by name or nickname...',
