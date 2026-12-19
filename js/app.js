@@ -110,6 +110,71 @@ let I18N = null, MENU_EN = null, FEATURES_EN = null, FEAT_CATS_EN = null, FEAT_E
 const T = k => (I18N && I18N[S.lang] && I18N[S.lang][k]) || (I18N && I18N.ar && I18N.ar[k]) || k;
 const isEn = () => S.lang === 'en';
 const V = { x: 0, y: 0, k: 1 };
+/* بقية الأقسام خادمياً (SQL 13، محلي لا يُدفع) بنفس نمط المجلس قصاً ولصقاً:
+   كل مفتاح localStorage يحمل بيانات أسرة يُزامَن إلى family_state، قراءة برمز
+   صالح وكتابة مالك/محرر/صاحب صلاحية القسم، ترحيل محلي المالك مرة واحدة إن
+   كان الخادم فارغاً، واحتياط محلي كامل عند غياب الجدول حتى يُشغَّل SQL.
+   مفاتيح الجهاز الشخصية (هذا أنا/اللغة/المقروء/أصواتي/النسخ) تبقى محلية. */
+const FAMILY_LS = {
+  'almatarid_family_posts': 'family_posts', 'almatarid_family_polls': 'family_polls',
+  'almatarid_archive_items': 'archive_items', 'almatarid_cemeteries': 'cemeteries',
+  'almatarid_careers': 'careers', 'almatarid_time_capsules': 'time_capsules',
+  'almatarid_written_stories': 'written_stories', 'almatarid_luminary_bios': 'luminary_bios',
+  'almatarid_fund_campaigns': 'fund_campaigns', 'almatarid_fund_account': 'fund_account',
+  'almatarid_fund_viewers': 'fund_viewers', 'almatarid_help_requests': 'help_requests',
+  'almatarid_transcripts': 'transcripts', 'almatarid_personal_invites': 'personal_invites',
+  'almatarid_family_secretary': 'family_secretary'
+};
+const FAMILY_LS_PREFIX = [['almatarid_milestones_', 'milestones:'], ['almatarid_album_', 'album:'], ['almatarid_rsvp_', 'rsvp:']];
+const familyKindOf = k => FAMILY_LS[k] || (FAMILY_LS_PREFIX.find(([pre]) => k.startsWith(pre)) ? FAMILY_LS_PREFIX.find(([pre]) => k.startsWith(pre))[1] + k.slice(FAMILY_LS_PREFIX.find(([pre]) => k.startsWith(pre))[0].length) : null);
+const familyKeyOf = kind => Object.keys(FAMILY_LS).find(k => FAMILY_LS[k] === kind) || (FAMILY_LS_PREFIX.find(([, pre]) => kind.startsWith(pre)) ? FAMILY_LS_PREFIX.find(([, pre]) => kind.startsWith(pre))[0] + kind.slice(FAMILY_LS_PREFIX.find(([, pre]) => kind.startsWith(pre))[1].length) : null);
+const familyEmpty = v => v == null || v === '' || (Array.isArray(v) ? !v.length : typeof v === 'object' ? !Object.keys(v).length : false);
+let familyServer = false, familySuppress = false;
+function pushFamily(kind, items) {
+  if (CFG.DEMO || !familyServer || !S.code || familySuppress) return;
+  rpc('secure_save_family_state', { p_passcode: S.code, p_kind: kind, p_items: items })
+    .then(r => { if (!r || r.success === false) toast('حُفظ محلياً فقط — لم يصل الخادم'); })
+    .catch(() => toast('حُفظ محلياً فقط — لم يصل الخادم'));
+}
+(function patchFamilyLs() {
+  const orig = localStorage.setItem.bind(localStorage);
+  localStorage.setItem = (k, v) => {
+    orig(k, v);
+    const kind = familyKindOf(k);
+    if (kind && !familySuppress) { try { pushFamily(kind, JSON.parse(v)); } catch (e) { /* قيمة غير JSON تبقى محلية */ } }
+  };
+})();
+async function loadFamilyState() {
+  if (CFG.DEMO || !S.code) return;
+  try {
+    const r = await rpc('get_family_state', { p_passcode: S.code });
+    if (!r || r.success === false || !r.state) return;
+    familyServer = true; window.__familyServer = true;
+    const local = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i), kind = k && familyKindOf(k);
+      if (!kind) continue;
+      try { const v = JSON.parse(localStorage.getItem(k)); if (!familyEmpty(v)) local[kind] = v; } catch (e) { /* تجاهل */ }
+    }
+    familySuppress = true;
+    try {
+      Object.entries(r.state).forEach(([kind, items]) => {
+        const k = familyKeyOf(kind);
+        if (k && !familyEmpty(items)) localStorage.setItem(k, JSON.stringify(items));
+      });
+    } finally { familySuppress = false; }
+    const toMigrate = Object.keys(local).filter(kind => familyEmpty(r.state[kind]));
+    if (toMigrate.length && !localStorage.getItem('almatarid_family_migrated') && (canEdit() || S.role === 'family' || S.role === 'branch')) {
+      let ok = true;
+      for (const kind of toMigrate) {
+        const w = await rpc('secure_save_family_state', { p_passcode: S.code, p_kind: kind, p_items: local[kind] }).catch(() => null);
+        if (!w || w.success === false) ok = false;
+      }
+      if (ok) { localStorage.setItem('almatarid_family_migrated', '1'); toast('✅ رُحّلت أقسام الأسرة إلى الخادم'); }
+    }
+  } catch (e) { /* SQL 13 لم يُشغَّل بعد — احتياط محلي كما كان */ }
+}
+
 
 /* ---------- بيانات وهمية للتصميم ---------- */
 function demo() {
@@ -154,6 +219,7 @@ async function load(code) {
   const offEl = $('#offline'); if (offEl) offEl.hidden = !offline;
   if (!CFG.DEMO && !offline) cacheBundle(b);
   if (offline) setTimeout(() => toast('📶 دون اتصال — تُعرض آخر نسخة محفوظة' + (cachedAt ? ' (' + new Date(cachedAt).toLocaleDateString('ar-SA') + ')' : '')), 500);
+  loadFamilyState(); /* بقية الأقسام خادمياً SQL 13 */
   loadFeatureFlags(); /* نظام الإخفاء — تحميل أعلام الميزات (خادم ثم localStorage) وتطبيقها */
   const day = n => new Date(Date.now() + n * 864e5 + 2 * 36e5).toISOString();
   S.events = CFG.DEMO ? [
@@ -4679,7 +4745,7 @@ function openFeaturesTable() {
   const rows = f => {
     const vis = featOn(f.key), pinned = (S.pinnedFeatures || []).includes(f.key);
     const ownerOnly = S.role === 'owner';
-    const kindBadge = ownerOnly ? ((f.kind === 'setting' ? `<span class="ftag">${T('ftKindSetting')}</span>` : f.kind === 'profile' ? `<span class="ftag">${T('ftKindProfile')}</span>` : '') + (LOCAL_KEYS.has(f.key) ? '<span class="ftag">محلي</span>' : '')) : '';
+    const kindBadge = ownerOnly ? ((f.kind === 'setting' ? `<span class="ftag">${T('ftKindSetting')}</span>` : f.kind === 'profile' ? `<span class="ftag">${T('ftKindProfile')}</span>` : '') + ((LOCAL_KEYS.has(f.key) && !(window.__familyServer && f.key !== 'daily-backup')) ? '<span class="ftag">محلي</span>' : '')) : '';
     const devNote = /قسم أساسي|للمالك فقط|توحيد|ديسمبر|السجل|SQL|خادماً خارجياً|مفتاح إرسال/.test(fdesc(f));
     const descHtml = ownerOnly || !devNote ? `<small>${esc(fdesc(f))}</small>` : '';
     const canSecEdit = ownerOnly || S.role === 'editor' || canEdit() || (f.perm && hasPerm(f.perm));
