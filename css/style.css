@@ -1323,3 +1323,13 @@ button{min-height:36px}
 .bar .qwrap{flex:1 1 180px;min-width:0}
 .bar #q-filter,.bar .seg,#qn{flex:none}
 @media (max-width:640px){.bar{flex-wrap:wrap}.bar .qwrap{flex:1 1 160px}}
+
+/* nine01: الدخول بالترويسة كل المقاسات — على الآيباد لا ينزل سطراً ثانياً */
+@media(min-width:760px) and (max-width:900px){
+  header{gap:8px;padding:8px 10px;flex-wrap:nowrap}
+  .ttl{flex:1 1 160px;min-width:140px}
+  .verse-banner{width:110px;max-width:110px}
+  header .ghost,.more summary{padding:6px 9px;white-space:nowrap}
+  #feat{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;min-width:0}
+}
+@media(max-width:640px){header #btn-login{width:auto;padding:6px 20px}}

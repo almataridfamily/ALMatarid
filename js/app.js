@@ -4681,6 +4681,7 @@ const FEAT_SURFACES = {
   '#btn-alerts': 'branch-alerts', /* جرس الترويسة */
   '#btn-lang': 'lang-toggle', /* زر لغة الترويسة */
   '#bb-events': 'events-reminders', /* زر المناسبات بالشريط السفلي */
+  '#bb-news': 'family-news', /* زر الأخبار بالشريط السفلي يتبع ميزتها (nine01) */
   '#q-voice': 'voice-search', /* ميكروفون البحث */
   '#q-filter': 'adv-search', /* زر تصفية البحث المتقدم */
   '#gate-women': 'women-gate-btn' /* زر بوابة النساء بشاشة الدخول — ميزته المستقلة */
@@ -4888,11 +4889,11 @@ const BBAR_MQ = window.matchMedia('(max-width: 640px), (pointer: coarse) and (ma
 function placeMore() {
   const moreEl = document.querySelector('.more'), loginEl = $('#btn-login'), hbtns = document.querySelector('.hbtns');
   if (!moreEl || !loginEl || !hbtns || !bbarSlot || !bbar) return;
+  /* nine01: الدخول في الترويسة كل المقاسات؛ الأقسام وحدها تنتقل للشريط السفلي */
+  if (loginEl.parentElement !== hbtns) hbtns.appendChild(loginEl);
   if (BBAR_MQ.matches) {
     if (moreEl.parentElement !== bbarSlot) bbarSlot.appendChild(moreEl);
-    if (loginEl.parentElement !== bbar) bbar.appendChild(loginEl);
   } else {
-    if (loginEl.parentElement !== hbtns) hbtns.appendChild(loginEl);
     if (moreEl.parentElement !== hbtns) hbtns.insertBefore(moreEl, loginEl);
     document.querySelector('.bar').classList.remove('show');
   }
@@ -4901,13 +4902,14 @@ placeMore();
 BBAR_MQ.addEventListener('change', placeMore);
 /* ann67: زر تبديل مخطط/قائمة بالشريط (يعرض العرض الآخر)، وزر بحث يُظهر/يخفي صف البحث */
 const BB_TREE = '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>', BB_LIST = '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>'; /* nav-redesign: أيقونات Lucide */
-function syncBbView() { const b = $('#bb-view'); if (!b) return; const g = S.view === 'graph'; b.innerHTML = `<svg class="bb-ic" viewBox="0 0 24 24" aria-hidden="true">${g ? BB_LIST : BB_TREE}</svg><span>${g ? T('vList') : T('bbTree')}</span>`; }
+function syncBbView() { const b = $('#bb-view'); if (!b) return; b.innerHTML = `<svg class="bb-ic" viewBox="0 0 24 24" aria-hidden="true">${BB_TREE}</svg><span>${T('bbTree')}</span>`; } /* nine01: اسم ثابت «الشجرة» ويبدّل مخطط/قائمة */
 $('#bb-view').onclick = () => { if (S.view === 'graph') $('#v-list').click(); else $('#v-graph').click(); syncBbView(); document.querySelector('main').scrollTo({ top: 0 }); };
 $('#v-graph').addEventListener('click', syncBbView);
 $('#v-list').addEventListener('click', syncBbView);
 syncBbView();
 $('#bb-search').onclick = () => { if (!window.matchMedia('(max-width: 640px)').matches) { $('#q').scrollIntoView({ block: 'center' }); $('#q').focus(); return; } /* تابلت: صف البحث ظاهر أصلًا */ const bar = document.querySelector('.bar'); bar.classList.toggle('show'); $('#bb-search').classList.toggle('on', bar.classList.contains('show')); if (bar.classList.contains('show')) $('#q').focus(); };
 $('#bb-events').onclick = () => { $('#m-events').click(); };
+$('#bb-news').onclick = () => { $('#m-family-news').click(); };
 
 /* زر «مسح» داخل خانة البحث: يظهر فقط عند وجود نص، يمسح ويعيد النتائج ويعيد التركيز */
 (() => {
@@ -9501,9 +9503,10 @@ I18N = {
     dirGroupCountOne: '{n} فرد',
     dirGroupCountMany: '{n} فرد',
     dirNoMatch: 'لا توجد نتائج مطابقة',
-    bbTree: 'مخطط',
+    bbTree: 'الشجرة',
     bbSearch: 'بحث',
     bbEvents: 'المناسبات',
+    bbNews: 'الأخبار',
     resultsOne: 'نتيجة واحدة',
     resultsMany: '{n} نتيجة',
     noResults: 'لا نتائج',
@@ -9772,6 +9775,7 @@ I18N = {
     bbTree: 'Tree',
     bbSearch: 'Search',
     bbEvents: 'Events',
+    bbNews: 'News',
     resultsOne: '1 result',
     resultsMany: '{n} results',
     noResults: 'No results',
@@ -10083,12 +10087,15 @@ MENU_EN = {
   'm-csv-import': '📥 Import Members from Excel/CSV',
   'm-branch-perms': '📋 Branch Manager Permissions',
   /* الجولة 10 — البند 15: عناوين مجموعات القائمة */
-  'ms-tree': '🌳 Tree & Views',
-  'ms-events': '🔔 Events & Meetings',
-  'ms-family': '👨‍👩‍👧 Family & Council',
-  'ms-media': '🖼️ Photos, Documents & Stories',
-  'ms-tools': '🔍 Search, Alerts & Tools',
-  'ms-export': '📦 Export & Import'
+  'ms-tree': '🌳 Tree',
+  'ms-search': '🔍 Search',
+  'ms-events': '🎉 Events',
+  'ms-news': '📢 News',
+  'ms-heritage': '🏅 Family & Heritage',
+  'ms-council': '🤝 Council & Solidarity',
+  'ms-women': '🚺 Women’s Portal',
+  'ms-profile': '👤 My Profile',
+  'ms-contact': '📝 Contact & Tools'
 };
 /* أسماء الميزات الـ72 بالإنجليزية (لجدول الميزات والشريط المثبّت) — الجولة 10 */
 FEATURES_EN = {
@@ -10256,6 +10263,8 @@ function applyLanguage(lang) {
   if (bbSearch) bbSearch.textContent = t.bbSearch;
   const bbEvents = $('#bb-events span');
   if (bbEvents) bbEvents.textContent = t.bbEvents;
+  const bbNews = $('#bb-news span');
+  if (bbNews) bbNews.textContent = t.bbNews;
   if (typeof syncBbView === 'function') syncBbView();
 
   const gateTitle = $('#gate-title');
