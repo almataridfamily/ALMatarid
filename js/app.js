@@ -4636,12 +4636,34 @@ function openFeaturesTable() {
     const pinBtn = isOwner && f.btn ? (NO_STRIP_PIN.includes(f.key) ? `<span class="ftag" title="${T('ftInHeaderTitle')}">${T('ftInHeader')}</span>` : `<button type="button" class="ftg ${pinned ? 'on' : ''}" data-pin="${f.key}" title="${pinned ? T('ftPinOn') : T('ftPinOff')}">${pinned ? T('ftPinned') : T('ftPin')}</button>`) : '';
     return `<tr data-fkey="${f.key}" data-ftext="${esc(stripKin(normAr(fname(f) + ' ' + fdesc(f))))}"><td class="fname" data-open="${f.key}"><b>${esc(fname(f))}</b><small>${esc(fdesc(f))}</small>${kindBadge}</td><td class="fctl">${visBtn}${pinBtn}</td></tr>`;
   };
-  const cats = FEAT_CATS.map(([ck, cl]) => {
-    const list = FEATURES.filter(f => f.cat === ck && (isOwner || (featOn(f.key) && featRoleOk(f))));
-    if (!list.length) return '';
+  /* دمج كامل 19 ديسمبر 2026 (أمر المالك): لوحة واحدة — كل قسم من أقسام القائمة
+     تحته ميزاته بمفاتيح الإظهار/الإخفاء، وبنود الإدارة قسم أول، والميزات بلا زر
+     قسم أخير. ما يسمح به المالك يظهر للأفراد وما يخفيه لا يظهر — الحارس نفسه. */
+  const menuRow = id => {
+    const b = document.getElementById(id); if (!b) return '';
+    const ok = MENU_ONLY['#' + id]; if (ok && !ok()) return '';
+    const label = b.textContent.replace(/\s+/g, ' ').trim();
+    return `<tr data-fkey="menu:${id}" data-ftext="${esc(stripKin(normAr(label)))}"><td class="fname" data-menu-open="${id}"><b>${esc(label)}</b></td><td class="fctl"><span class="ftag">${T('ftMenuOnly')}</span></td></tr>`;
+  };
+  const btnRows = id => {
+    const fs = FEATURES.filter(f => f.btn === '#' + id);
+    if (fs.length) return fs.filter(f => isOwner || (featOn(f.key) && featRoleOk(f))).map(rows).join('');
+    return menuRow(id);
+  };
+  const secHtml = (ck, title, body) => {
+    if (!body) return '';
+    const n = (body.match(/<tr /g) || []).length;
     const collapsed = (S.featCollapsed || new Set()).has(ck);
-    return `<div class="fcat${collapsed ? ' collapsed' : ''}" data-cat="${ck}"><h4 class="fcat-h" data-cat-toggle="${ck}">${esc(fcatName(ck))} <span class="fcnt">(${list.length})</span></h4><table class="ftbl"><tbody>${list.map(rows).join('')}</tbody></table></div>`;
-  }).join('');
+    return `<div class="fcat${collapsed ? ' collapsed' : ''}" data-cat="${ck}"><h4 class="fcat-h" data-cat-toggle="${ck}">${esc(title)} <span class="fcnt">(${n})</span></h4><table class="ftbl"><tbody>${body}</tbody></table></div>`;
+  };
+  const admIds = ['m-export', 'm-annpost', 'm-inbox', 'm-branches', 'm-log', 'm-brep', 'm-snap', 'm-backups', 'm-settings', 'm-users', 'm-wlink', 'm-branch-perms', 'm-genstep', 'm-stats', 'm-ctl'];
+  const cats = secHtml('adm', T('ftSecAdmin'), admIds.map(btnRows).join(''))
+    + [...document.querySelectorAll('.menu-sec')].map(sec => {
+        const sum = sec.querySelector('summary');
+        const ids = [...sec.querySelectorAll('button[id]')].map(b => b.id);
+        return secHtml(sum.id, sum.textContent.replace(/\s+/g, ' ').trim(), ids.map(btnRows).join(''));
+      }).join('')
+    + secHtml('settings-profile', T('ftSecSettings'), FEATURES.filter(f => !f.btn && (isOwner || (featOn(f.key) && featRoleOk(f)))).map(rows).join(''));
   const total = FEATURES.filter(f => isOwner || (featOn(f.key) && featRoleOk(f))).length;
   showInfo(`<style>
     .ftbl{width:100%;border-collapse:collapse;margin:0 0 10px}
@@ -4682,6 +4704,7 @@ function openFeaturesTable() {
   };
   if (inp && prevQ) { inp.value = prevQ; inp.oninput(); }
   body.querySelectorAll('[data-open]').forEach(td => td.onclick = () => openFeature(td.dataset.open));
+  body.querySelectorAll('[data-menu-open]').forEach(td => td.onclick = () => { const p = $('#profile'); if (p && p.open) p.close(); const b = document.getElementById(td.dataset.menuOpen); if (b) b.click(); });
   body.querySelectorAll('[data-vis]').forEach(b => b.onclick = e => { e.stopPropagation(); toggleFeatureVisibility(b.dataset.vis); });
   body.querySelectorAll('[data-pin]').forEach(b => b.onclick = e => { e.stopPropagation(); toggleFeaturePin(b.dataset.pin); });
   /* الجولة 10 — البند 16: طيّ/فتح مجموعة — الحالة في ذاكرة الصفحة فقط */
@@ -4695,7 +4718,13 @@ function openFeaturesTable() {
 /* ربط زرّي جدول الميزات بتفويض نقر على مستوى المستند (بدل onclick مباشر على الزر):
    يبقى يعمل حتى لو أُعيد بناء الترويسة أو القائمة لاحقاً، ويستدعي openFeaturesTable مرة واحدة لكل نقرة.
    (الجولة السادسة: الزران كانا ميتين عند عمر رغم سلامة الربط المباشر في الجهاز — تفويض + رفع ?v= ينهيان أي نسخة قديمة محفوظة أو ربط ضائع.) */
-document.addEventListener('click', e => { if (e.target.closest('#btn-features, #m-features')) openFeaturesTable(); });
+/* دمج كامل: مدخل واحد «الأقسام والميزات» — ملخص القائمة يفتح اللوحة الموحدة،
+   وقائمة الأزرار القديمة تبقى مخفية أهداف نقر فقط لا لوحة ثانية */
+document.addEventListener('click', e => {
+  if (e.target.closest('#m-features')) { openFeaturesTable(); return; }
+  const sum = e.target.closest('.more summary');
+  if (sum) { e.preventDefault(); openFeaturesTable(); }
+});
 /* توحيد 18 ديسمبر 2026: أي سطح (شريط مميز/سفلي/مثبّت) ينقر زر ميزة مخفية أو
    ليست لدور الناقر لا يفتحها — الحارس نفسه الذي يخفي البند يمنع فتحه */
 document.addEventListener('click', e => {
@@ -9295,8 +9324,8 @@ I18N = {
     evTypeDefault: 'مناسبة',
     evPrev: 'السابقة',
     evNext: 'التالية',
-    menuSummary: 'الأقسام',
-    btnFeatures: '✨ الميزات',
+    menuSummary: 'الأقسام والميزات',
+    btnFeatures: '✨ الأقسام والميزات',
     tglSec: 'إظهار / إخفاء العناصر',
     dirMember: 'عضو',
     dirMembers: 'عضو',
@@ -9331,9 +9360,12 @@ I18N = {
     advDead: 'المتوفون رحمهم الله',
     advActive: '⚙️ تصفية نشطة:',
     advClear: '✕ مسح التصفية',
-    ftTitle: '✨ جدول الميزات',
-    ftHintOwner: 'اضغط على اسم الميزة لفتحها، وعلى «ظاهرة/مخفية» لإظهارها أو إخفائها، وعلى «تثبيت» لإظهارها في الشريط أعلى الصفحة (حتى 6 بطاقات).',
-    ftHintVisitor: 'الميزات التي أظهرها المالك — اضغط على اسم الميزة لفتحها.',
+    ftTitle: '✨ الأقسام والميزات',
+    ftSecAdmin: '🛠️ الإدارة',
+    ftSecSettings: '⚙️ إعدادات وملف العضو',
+    ftMenuOnly: 'إدارة',
+    ftHintOwner: 'كل قسم تحته ميزاته: اضغط اسم الميزة لفتحها، و«ظاهرة/مخفية» لإظهارها للأفراد أو إخفائها عنهم، و«تثبيت» للشريط أعلى الصفحة (حتى 6 بطاقات).',
+    ftHintVisitor: 'الأقسام والميزات التي أظهرها المالك — اضغط على الاسم لفتحها.',
     ftCount: '{v} من {t} ميزة',
     ftSearchPh: '🔍 ابحث عن ميزة…',
     ftNoVisible: 'لا ميزات ظاهرة بعد.',
@@ -9560,8 +9592,8 @@ I18N = {
     evTypeDefault: 'Event',
     evPrev: 'Previous',
     evNext: 'Next',
-    menuSummary: 'Sections',
-    btnFeatures: '✨ Features',
+    menuSummary: 'Sections & Features',
+    btnFeatures: '✨ Sections & Features',
     tglSec: 'Show / Hide Items',
     dirMember: 'member',
     dirMembers: 'members',
@@ -9596,9 +9628,12 @@ I18N = {
     advDead: 'Deceased only',
     advActive: '⚙️ Active filter:',
     advClear: '✕ Clear filters',
-    ftTitle: '✨ Features Table',
-    ftHintOwner: 'Click a feature name to open it, “Visible/Hidden” to show or hide it, and “Pin” to show it in the strip at the top of the page (up to 6 cards).',
-    ftHintVisitor: 'Features shown by the owner — click a feature name to open it.',
+    ftTitle: '✨ Sections & Features',
+    ftSecAdmin: '🛠️ Admin',
+    ftSecSettings: '⚙️ Settings & Member Profile',
+    ftMenuOnly: 'Admin',
+    ftHintOwner: 'Each section lists its features: click a name to open it, “Visible/Hidden” to show or hide it for members, and “Pin” for the top strip (up to 6 cards).',
+    ftHintVisitor: 'Sections and features shown by the owner — click a name to open it.',
     ftCount: '{v} of {t} features',
     ftSearchPh: '🔍 Search for a feature…',
     ftNoVisible: 'No features shown yet.',
