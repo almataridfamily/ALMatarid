@@ -432,7 +432,7 @@ h1{overflow:hidden;text-overflow:ellipsis}
 /* الشريط السفلي: يظهر بالجوال فقط (≤640px) ويحل محل زر الأقسام بالترويسة —
    قائمة الأقسام نفسها تُنقل إليه بجافا سكربت (لا نسخة مكررة)، وقائمتها تفتح للأعلى.
    لوحة الملف: نافذة الملف الحالية (dialog#profile) تصبح لوحة سفلية بالجوال
-   ولوحة جانبية بسطح المكتب — بلا تغيير بسلوك فتحها (showModal) ولا ببياناتها */
+   وفي المنتصف على الكمبيوتر والآيباد — بلا تغيير بسلوك فتحها (showModal) ولا ببياناتها */
 #bbar{display:none}
 @media(max-width:640px),(pointer:coarse) and (max-width:1366px){
   /* nav-redesign: أيقونات خطية موحدة، العنصر النشط ذهبي مع مؤشر، «دخول» زر ذهبي، شفافية وضبابية */
@@ -461,8 +461,10 @@ h1{overflow:hidden;text-overflow:ellipsis}
   #profile-body{flex:1;min-height:0;overflow:auto}
 }
 @media(min-width:641px){
-  /* لوحة جانبية: ملتصقة بجهة البداية (اليمين بالعربية)، والشجرة ظاهرة بجانبها مع تعتيم */
-  #profile[open]{display:flex;flex-direction:column;margin:0;inset-inline-start:0;inset-inline-end:auto;top:0;bottom:0;height:100dvh;max-height:100dvh;width:min(430px,94vw);border-radius:0;overflow:hidden}
+  /* كل اللوحات في المنتصف (قاعدة المالك 19 ديسمبر 2026): نافذة منتصف الشاشة
+     بنمط sections-center نفسه — عرض مريح وارتفاع محدود وتمرير داخلي وزر إغلاق
+     ظاهر — لا لوحة جانبية؛ والجوال كما هو لوحة سفلية */
+  #profile[open]{position:fixed;inset:0;margin:auto;width:min(92vw,760px);height:fit-content;max-height:88dvh;border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
   #profile-body{flex:1;min-height:0;overflow:auto}
 }
 
@@ -999,7 +1001,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #profile.wide[open]{position:fixed;inset:0;margin:auto;width:min(96vw,1100px);height:fit-content;max-height:92dvh;border-radius:14px}
 /* لوحة «الأقسام» في المنتصف (حكم المالك 19 ديسمبر 2026): على الكمبيوتر والآيباد
    نافذة منتصف الشاشة بنمط .wide نفسه — عرض مريح وارتفاع محدود وتمرير داخلي —
-   بدل اللوحة الجانبية (§28)؛ والجوال كما هو لوحة سفلية. الفئة للوحة الأقسام وحدها. */
+   والجوال كما هو لوحة سفلية. عمّم التوسيط على كل اللوحات في §28، وبقيت الفئة بلا أثر إضافي. */
 @media(min-width:641px){
   #profile.sections-center[open]{position:fixed;inset:0;margin:auto;width:min(92vw,760px);height:fit-content;max-height:88dvh;border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
 }
