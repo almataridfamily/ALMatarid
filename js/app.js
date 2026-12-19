@@ -4510,6 +4510,9 @@ const FEATURES = [
   { key: 'wa-announcements', btn: '#m-wa-announcements', cat: 'share', name: '💬 إشعارات واتساب', desc: 'إعلانات العائلة عبر واتساب' },
   { key: 'suggest', btn: '#m-suggest', cat: 'share', def: true, name: '📝 اقتراح وتصحيح', desc: 'قسم أساسي: إرسال اقتراح أو تصحيح بيانات للمالك — كان بلا ميزة في السجل فلا يخفيه الجدول (توحيد 18 ديسمبر 2026)' },
   { key: 'women-portal', btn: '#m-women-portal', cat: 'share', def: true, name: '🚺 بوابة النساء', desc: 'بوابة النساء بأكواد فردية — ظاهرة للعائلة بقرار المالك 18 ديسمبر 2026' },
+  /* زر الدخول المباشر بشاشة الدخول ميزة مستقلة بأمر المالك 19 ديسمبر 2026:
+     ظاهرة افتراضياً كما هي، وإخفاؤها يخفي الزر فقط ولا يمس البوابة ولا أكوادها */
+  { key: 'women-gate-btn', btn: null, cat: 'share', kind: 'setting', def: true, name: '🌸 زر بوابة النساء في شاشة الدخول', desc: 'زر «بوابة النساء — دخول مباشر بكودك الفردي» في شاشة الدخول — إخفاؤه يخفي الزر فقط ولا يمس البوابة ولا أكوادها' },
   { key: 'digital-card', btn: '#m-lcard', cat: 'share', name: '📇 بطاقة النسب الرقمية', desc: 'بطاقتك الرقمية في العائلة' },
   /* المجلس والتقارير */
   { key: 'council-decrees', btn: '#m-council-decrees', cat: 'council', name: '🏛️ صفحة مجلس العائلة', desc: 'الأعضاء والأمناء والقرارات والتعاميم' },
@@ -4569,7 +4572,7 @@ const FEAT_SURFACES = {
   '#bb-events': 'events-reminders', /* زر المناسبات بالشريط السفلي */
   '#q-voice': 'voice-search', /* ميكروفون البحث */
   '#q-filter': 'adv-search', /* زر تصفية البحث المتقدم */
-  '#gate-women': 'women-portal' /* زر بوابة النساء بشاشة الدخول */
+  '#gate-women': 'women-gate-btn' /* زر بوابة النساء بشاشة الدخول — ميزته المستقلة */
 };
 function applyFeatureVisibility() {
   /* زر واحد قد يخدم ميزتين (m-data-quality للميزتين 5 و6) — يظهر إن أُظهرت أيٌّ منهما لمن دوره */
@@ -10026,6 +10029,7 @@ FEATURES_EN = {
   'meeting-invites': ['📩 Meeting Invites with RSVP', 'Meeting invitations and attendance confirmation'],
   'wa-announcements': ['💬 WhatsApp Notifications', 'Family announcements via WhatsApp'],
   'women-portal': ['🚺 Women’s Portal', 'Women’s portal with individual codes'],
+  'women-gate-btn': ['🌸 Women’s Portal Button on Login Screen', 'The direct-entry button on the login screen — hiding it hides only the button, not the portal or its codes'],
   'suggest': ['📝 Suggest & Correct', 'Send a suggestion or data correction to the owner'],
   'digital-card': ['📇 Digital Kinship Card', 'Your digital card in the family'],
   'council-decrees': ['🏛️ Family Council Page', 'Council members, secretaries, decisions and circulars'],
