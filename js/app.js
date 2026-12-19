@@ -338,7 +338,7 @@ function evDetails(e) {
   const row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
   const url = /^https?:\/\//.test(e.location_url || '') ? e.location_url : '';
   const locGreg = isEn() ? 'en-GB' : 'ar-SA-u-ca-gregory', locHijri = isEn() ? 'en-u-ca-islamic-umalqura' : 'ar-SA-u-ca-islamic-umalqura';
-  $('#profile-body').innerHTML = `<h2>${esc(e.title)}</h2><p class="sub">${esc((e.description || '').split('\n')[0].split(' — ')[0])}</p>
+  $('#profile-body').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><h2>${esc(e.title)}</h2>${(canEdit() || hasPerm('events.manage')) ? `<button type="button" data-ee="${esc(e.id)}" style="flex:none">✏️ تعديل</button>` : ''}</div><p class="sub">${esc((e.description || '').split('\n')[0].split(' — ')[0])}</p>
     <dl>${row(T('evGregDate'), esc(f(locGreg, { dateStyle: 'full', timeStyle: 'short' })))}${row(T('evHijriDate'), esc(f(locHijri, { dateStyle: 'full' })))}
     ${row(T('evPlace'), esc(e.location_name || '') + (url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener">${T('evMapLink')}</a>` : ''))}</dl>
     ${e.description ? `<div class="story">${esc(e.description)}</div>` : ''}
@@ -1788,8 +1788,10 @@ function eventsList() {
             <a href="${makeGoogleCalUrl(e)}" target="_blank" rel="noopener" class="ev-btn cal">📅 حفظ بالتقويم</a>
             <button type="button" class="ev-btn wa" data-ev-wa="${esc(e.id)}">💬 واتساب</button>
           ` : ''}
-          ${canEdit() ? `
+          ${(canEdit() || hasPerm('events.manage')) ? `
             <button type="button" class="ev-btn" data-ee="${esc(e.id)}" style="background:transparent;border:1px solid var(--line);color:var(--txt)">✏️ تعديل</button>
+          ` : ''}
+          ${canEdit() ? `
             <button type="button" class="ev-btn" data-ed="${esc(e.id)}" style="background:transparent;border:1px solid var(--line);color:#fca5a5">✕ حذف</button>
           ` : ''}
         </div>
@@ -4175,6 +4177,29 @@ async function postAnnouncement(kind, member) {
   if (!canEdit() && S.role !== 'branch') { toast('البطاقة ظهرت لك فقط — نشرها للزوار يحتاج دخول المالك أو المحرر أو مسؤول الفرع'); return; } /* ann61: الخادم يسمح للفرع داخل فرعه أصلًا */
   try { const r = await rpc('secure_post_announcement', { p_passcode: S.code, p_kind: kind, p_member_id: member.id ?? null, p_member_name: member.full_name || '', p_gender: member.gender || 'male', p_body: member.body || null }); if (r && r.ok) { markSeenAnn(r.id); checkAnnouncements(false); } else toast('تعذر نشر البطاقة للزوار'); } catch (e) { console.warn('[almatarid]', e); toast('تعذر نشر البطاقة للزوار'); }
 }
+function editAnnouncement(a) {
+  const isGen = a.kind === 'general';
+  const fields = isGen
+    ? [{ k: 'title', label: 'عنوان الإعلان', val: a.member_name, req: 1 }, { k: 'text', label: 'نص الإعلان', type: 'area', val: a.body || '', req: 1 }]
+    : [{ k: 'name', label: 'الاسم الظاهر في الإعلان', val: a.member_name, req: 1 }].concat((a.kind === 'thanks' || a.body) ? [{ k: 'text', label: 'نص الشكر', type: 'area', val: a.body || '' }] : []);
+  openForm('تعديل الإعلان', fields, async d => {
+    const name = (isGen ? d.title : d.name).trim();
+    const body = isGen ? d.text.trim() : (d.text !== undefined ? d.text.trim() : undefined);
+    try {
+      if (!CFG.DEMO) {
+        const r = await rpc('secure_update_announcement', { p_passcode: S.code, p_id: a.id, p_member_name: name, p_body: body === undefined ? null : body });
+        if (!r || !r.ok) throw new Error('update failed');
+      }
+      a.member_name = name; if (body !== undefined) a.body = body || null;
+      if (S.thumbCache) S.thumbCache.delete(a.id);
+      renderNewsbar(); toast('تم تعديل الإعلان');
+    } catch (e) { console.warn('[almatarid]', e); toast('تعذر تعديل الإعلان'); }
+  });
+}
+function showAnnouncementDetail(a) {
+  showInfo(`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><h2>📢 ${esc(a.member_name)}</h2>${canEdit() ? '<button type="button" id="btn-edit-ann-detail" style="flex:none">✏️ تعديل</button>' : ''}</div><div class="story">${esc(a.body || '').replace(/\n/g, '<br>')}</div>`);
+  const b = $('#btn-edit-ann-detail'); if (b) b.onclick = () => editAnnouncement(a);
+}
 async function checkAnnouncements(popups = true) {
   if (CFG.DEMO || !S.code) return;
   let items = [];
@@ -4182,7 +4207,7 @@ async function checkAnnouncements(popups = true) {
   S.ann = items; renderNewsbar();
   if (!popups) return;
   const seen = seenAnn();
-  for (const a of items.filter(z => !seen.includes(z.id))) { markSeenAnn(a.id); if (a.kind === 'general') { showInfo(`<h2>📢 ${esc(a.member_name)}</h2><div class="story">${esc(a.body || '').replace(/\n/g, '<br>')}</div>`); await new Promise(r => { const p = $('#profile'); if (!p.open) return r(); p.addEventListener('close', r, { once: true }); setTimeout(r, 20000); }); } else await openCard({ full_name: a.member_name, gender: a.gender, phone: a.phone }, a.kind, true); }
+  for (const a of items.filter(z => !seen.includes(z.id))) { markSeenAnn(a.id); if (a.kind === 'general') { showAnnouncementDetail(a); await new Promise(r => { const p = $('#profile'); if (!p.open) return r(); p.addEventListener('close', r, { once: true }); setTimeout(r, 20000); }); } else await openCard({ full_name: a.member_name, gender: a.gender, phone: a.phone }, a.kind, true); }
 }
 let nbTimer = null;
 function stopNbCycle() { if (nbTimer) { clearInterval(nbTimer); nbTimer = null; } }
@@ -4204,7 +4229,7 @@ async function renderNewsbar() {
       img.src = S.thumbCache.get(a.id);
     } catch (e) { console.warn('[almatarid]', e);}
   }
-  bar.querySelectorAll('[data-ann]').forEach(b => b.onclick = () => { const a = items.find(z => z.id === b.dataset.ann); if (!a) return; markSeenAnn(a.id); if (a.kind === 'general') showInfo(`<h2>📢 ${esc(a.member_name)}</h2><div class="story">${esc(a.body || '').replace(/\n/g, '<br>')}</div>`); else openCard({ full_name: a.member_name, gender: a.gender, phone: a.phone, body: a.body || undefined }, a.kind); });
+  bar.querySelectorAll('[data-ann]').forEach(b => b.onclick = () => { const a = items.find(z => z.id === b.dataset.ann); if (!a) return; markSeenAnn(a.id); if (a.kind === 'general') showAnnouncementDetail(a); else openCard({ full_name: a.member_name, gender: a.gender, phone: a.phone, body: a.body || undefined }, a.kind); });
   bar.querySelectorAll('[data-andel]').forEach(x => x.onclick = async e => {
     e.stopPropagation();
     if (!await confirmDlg('حذف هذا الإعلان نهائيًا؟')) return;
@@ -4217,24 +4242,7 @@ async function renderNewsbar() {
   /* ann84: تعديل الإعلان — العام: العنوان + النص؛ البطاقات: الاسم الظاهر (+ نص الشكر إن وُجد) */
   bar.querySelectorAll('[data-anedit]').forEach(x => x.onclick = e => {
     e.stopPropagation();
-    const a = items.find(z => z.id === x.dataset.anedit); if (!a) return;
-    const isGen = a.kind === 'general';
-    const fields = isGen
-      ? [{ k: 'title', label: 'عنوان الإعلان', val: a.member_name, req: 1 }, { k: 'text', label: 'نص الإعلان', type: 'area', val: a.body || '', req: 1 }]
-      : [{ k: 'name', label: 'الاسم الظاهر في الإعلان', val: a.member_name, req: 1 }].concat((a.kind === 'thanks' || a.body) ? [{ k: 'text', label: 'نص الشكر', type: 'area', val: a.body || '' }] : []);
-    openForm('تعديل الإعلان', fields, async d => {
-      const name = (isGen ? d.title : d.name).trim();
-      const body = isGen ? d.text.trim() : (d.text !== undefined ? d.text.trim() : undefined);
-      try {
-        if (!CFG.DEMO) {
-          const r = await rpc('secure_update_announcement', { p_passcode: S.code, p_id: a.id, p_member_name: name, p_body: body === undefined ? null : body });
-          if (!r || !r.ok) throw new Error('update failed');
-        }
-        a.member_name = name; if (body !== undefined) a.body = body || null;
-        if (S.thumbCache) S.thumbCache.delete(a.id); /* ann84: إعادة توليد صورة البطاقة بعد تعديل الاسم */
-        renderNewsbar(); toast('تم تعديل الإعلان');
-      } catch (e) { console.warn('[almatarid]', e); toast('تعذر تعديل الإعلان'); }
-    });
+    const a = items.find(z => z.id === x.dataset.anedit); if (a) editAnnouncement(a);
   });
   startNbCycle(items.length);
 }
@@ -5180,6 +5188,7 @@ function openInvites(selectedEventId = null) {
             <h3 style="font-size:1.15rem;color:#fff;margin:4px 0">${esc(curEv.title)}</h3>
           </div>
           <span style="font-size:1.8rem">💌</span>
+          ${(canEdit() || hasPerm('events.manage')) ? `<button type="button" data-ee="${esc(curEv.id)}" style="flex:none">✏️ تعديل</button>` : ''}
         </div>
 
         <div style="background:rgba(0,0,0,.3);border-radius:8px;padding:10px;font-size:.84rem;line-height:1.7;color:#cbd5e1;margin-bottom:8px">
@@ -5219,6 +5228,31 @@ function getArchiveItems() {
   return [];
 }
 
+function editArchiveItem(item, after) {
+  openForm('✏️ تعديل وثيقة الأرشيف', [
+    { k: 'title', label: 'عنوان الوثيقة أو الصورة', req: true, val: item.title },
+    { k: 'type', label: 'النوع', type: 'select', opts: [['doc', '📜 صك ومخطوط'], ['photo', '📷 صورة تاريخية'], ['letter', '✉️ رسالة ومراسلة']], val: item.type },
+    { k: 'year_hijri', label: 'السنة الهجرية', type: 'number', val: item.year_hijri || '' },
+    { k: 'description', label: 'وصف موجز للوثيقة', type: 'area', val: item.description || '' },
+    { k: 'transcription', label: 'نص الوثيقة المفرّغ', type: 'area', val: item.transcription || '' },
+    { k: 'source', label: 'المصدر أو الحافظ', val: item.source || '' }
+  ], async d => {
+    const yearH = parseInt(d.year_hijri, 10);
+    Object.assign(item, { title: (d.title || '').trim(), type: d.type,
+      typeName: d.type === 'photo' ? 'صورة تاريخية' : d.type === 'letter' ? 'رسالة ومراسلة' : 'صك ومخطوط شرعي',
+      typeIcon: d.type === 'photo' ? '📷' : d.type === 'letter' ? '✉️' : '📜',
+      year_hijri: !isNaN(yearH) ? yearH : null,
+      era: !isNaN(yearH) ? (yearH < 1350 ? 'pre1350' : yearH < 1380 ? '1350_1380' : yearH < 1410 ? '1380_1410' : 'post1410') : item.era,
+      description: (d.description || '').trim(), transcription: (d.transcription || '').trim(), source: (d.source || '').trim() });
+    try {
+      const stored = JSON.parse(localStorage.getItem('almatarid_archive_items') || '[]');
+      const idx = stored.findIndex(x => x.id === item.id);
+      if (idx >= 0) stored[idx] = item; else stored.unshift(item);
+      localStorage.setItem('almatarid_archive_items', JSON.stringify(stored));
+    } catch (e) { console.warn('[almatarid]', e); }
+    toast('✅ تم تعديل الوثيقة'); if (after) after();
+  });
+}
 function openArchiveItemDetail(item) {
   const html = `
     <div class="arch-modal-view">
@@ -5232,6 +5266,7 @@ function openArchiveItemDetail(item) {
             📅 ${item.year_hijri ? item.year_hijri + ' هـ' : 'بلا تاريخ'}${item.year_greg ? ' (' + item.year_greg + ' م)' : ''} · ${esc(item.eraLabel)}
           </div>
         </div>
+        ${canEdit() ? '<button type="button" id="btn-edit-archive-detail" style="flex:none">✏️ تعديل</button>' : ''}
       </div>
 
       <img src="${esc(item.image_url)}" alt="${esc(item.title)}" class="arch-modal-img">
@@ -5263,6 +5298,8 @@ function openArchiveItemDetail(item) {
 
   showInfo(html);
 
+  const editBtn = $('#btn-edit-archive-detail');
+  if (editBtn) editBtn.onclick = () => editArchiveItem(item, () => openArchiveItemDetail(item));
   const shareBtn = $('#btn-share-arch-wa');
   if (shareBtn) {
     shareBtn.onclick = () => {
@@ -5385,29 +5422,7 @@ function openFamilyArchive() {
         ev.stopPropagation();
         const item = allItems.find(x => x.id === btn.dataset.editArch);
         if (!item) return;
-        openForm('✏️ تعديل وثيقة الأرشيف', [
-          { k: 'title', label: 'عنوان الوثيقة أو الصورة', req: true, val: item.title },
-          { k: 'type', label: 'النوع', type: 'select', opts: [['doc', '📜 صك ومخطوط'], ['photo', '📷 صورة تاريخية'], ['letter', '✉️ رسالة ومراسلة']], val: item.type },
-          { k: 'year_hijri', label: 'السنة الهجرية', type: 'number', val: item.year_hijri || '' },
-          { k: 'description', label: 'وصف موجز للوثيقة', type: 'area', val: item.description || '' },
-          { k: 'transcription', label: 'نص الوثيقة المفرّغ', type: 'area', val: item.transcription || '' },
-          { k: 'source', label: 'المصدر أو الحافظ', val: item.source || '' }
-        ], async d => {
-          const yearH = parseInt(d.year_hijri, 10);
-          Object.assign(item, { title: (d.title || '').trim(), type: d.type,
-            typeName: d.type === 'photo' ? 'صورة تاريخية' : d.type === 'letter' ? 'رسالة ومراسلة' : 'صك ومخطوط شرعي',
-            typeIcon: d.type === 'photo' ? '📷' : d.type === 'letter' ? '✉️' : '📜',
-            year_hijri: !isNaN(yearH) ? yearH : null,
-            era: !isNaN(yearH) ? (yearH < 1350 ? 'pre1350' : yearH < 1380 ? '1350_1380' : yearH < 1410 ? '1380_1410' : 'post1410') : item.era,
-            description: (d.description || '').trim(), transcription: (d.transcription || '').trim(), source: (d.source || '').trim() });
-          try {
-            const stored = JSON.parse(localStorage.getItem('almatarid_archive_items') || '[]');
-            const idx = stored.findIndex(x => x.id === item.id);
-            if (idx >= 0) stored[idx] = item; else stored.unshift(item);
-            localStorage.setItem('almatarid_archive_items', JSON.stringify(stored));
-          } catch (e) { console.warn('[almatarid]', e); }
-          toast('✅ تم تعديل الوثيقة'); openFamilyArchive();
-        });
+        editArchiveItem(item, () => openFamilyArchive());
       };
     });
     gridBox.querySelectorAll('[data-arch-id]').forEach(card => {
@@ -12705,6 +12720,7 @@ function openCemeteriesModal() {
                     <a href="https://www.google.com/maps/dir/?api=1&destination=${cem.lat},${cem.lng}" target="_blank" rel="noopener" class="fstats-btn" style="text-decoration:none;background:rgba(245,158,11,.15);color:var(--gold);border-color:var(--gold);font-weight:700;font-size:.76rem;padding:4px 10px;display:flex;align-items:center;gap:4px">
                       <span>🗺️ الاتجاهات والموقع (خرائط Google) ↗</span>
                     </a>` : '<span style="font-size:.74rem;color:var(--mut)">الإحداثيات غير مسجلة</span>'}
+                    ${canEdit() ? `<button type="button" class="x" data-edit-cem="${esc(cem.id)}" style="font-size:.74rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
                   </div>
                 </div>
 
@@ -12770,6 +12786,22 @@ function openCemeteriesModal() {
       };
     }
 
+    document.querySelectorAll('[data-edit-cem]').forEach(btn => btn.onclick = () => {
+      const cem = allCemeteries.find(x => x.id === btn.dataset.editCem); if (!cem) return;
+      openForm('✏️ تعديل موقع المقبرة', [
+        { k: 'name', label: 'اسم المقبرة', req: true, val: cem.name },
+        { k: 'city', label: 'المدينة', req: true, val: cem.city },
+        { k: 'description', label: 'وصف المقبرة أو معلم قريب', type: 'area', val: cem.description || '' },
+        { k: 'lat', label: 'خط العرض (اختياري)', val: cem.lat ?? '' },
+        { k: 'lng', label: 'خط الطول (اختياري)', val: cem.lng ?? '' }], async d => {
+        const lat = parseFloat(d.lat), lng = parseFloat(d.lng);
+        Object.assign(cem, { name: d.name.trim(), city: d.city.trim(), description: d.description.trim(), lat: isNaN(lat) ? null : lat, lng: isNaN(lng) ? null : lng });
+        const stored = readCemeteries(); const idx = stored.findIndex(x => x.id === cem.id);
+        if (idx >= 0) stored[idx] = cem; else stored.push(cem);
+        localStorage.setItem('almatarid_cemeteries', JSON.stringify(stored));
+        toast('✅ تم تعديل المقبرة'); renderModal();
+      });
+    });
     // Add cemetery binding
     const addBtn = $('#btn-add-cemetery');
     if (addBtn) {
@@ -13395,6 +13427,7 @@ function openFamilyNewsModal(filterCat = 'all') {
                 <span class="fnews-tag" style="background:rgba(245,158,11,.15);color:var(--gold);border:1px solid var(--gold)">
                   ${esc(post.categoryLabel)}
                 </span>
+                ${canEdit() ? `<button type="button" class="x" data-edit-post="${esc(post.id)}" style="font-size:.74rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
               </div>
 
               <div>
@@ -13516,6 +13549,22 @@ function openFamilyNewsModal(filterCat = 'all') {
       };
     });
 
+    document.querySelectorAll('[data-edit-post]').forEach(btn => btn.onclick = () => {
+      const post = allPosts.find(x => x.id === btn.dataset.editPost); if (!post) return;
+      const catLabels = { grad: '🎓 إنجازات وتخرج', baby: '👶 مواليد', wedding: '💍 أفراح وزواجات', meet: '🤝 اجتماعات' };
+      openForm('✏️ تعديل الخبر', [
+        { k: 'title', label: 'عنوان الخبر أو المناسبة', req: true, val: post.title },
+        { k: 'author', label: 'اسم الكاتب أو صاحب المنشور', val: post.author },
+        { k: 'body', label: 'تفاصيل الخبر أو التهنئة', type: 'area', val: post.body || '' },
+        { k: 'category', label: 'التصنيف', type: 'select', opts: Object.entries(catLabels), val: post.category },
+        { k: 'imageUrl', label: 'رابط صورة للخبر (اختياري)', val: post.imageUrl || '' }], async d => {
+        Object.assign(post, { title: d.title.trim(), author: d.author.trim(), body: d.body.trim(), category: d.category, categoryLabel: catLabels[d.category] || post.categoryLabel, imageUrl: d.imageUrl.trim() });
+        const stored = readPosts(); const idx = stored.findIndex(x => x.id === post.id);
+        if (idx >= 0) stored[idx] = post; else stored.unshift(post);
+        localStorage.setItem('almatarid_family_posts', JSON.stringify(stored));
+        toast('✅ تم تعديل الخبر'); renderNewsModal();
+      });
+    });
     // Add new post
     const addBtn = $('#btn-add-fnews');
     if (addBtn) {
@@ -13618,6 +13667,7 @@ function openFamilyVoteModal() {
                   <span class="fnews-tag" style="background:rgba(34,197,94,.15);color:#22c55e;border:1px solid #22c55e">
                     🟢 تصويت متاح
                   </span>
+                  ${canEdit() ? `<button type="button" class="x" data-edit-poll="${esc(poll.id)}" style="font-size:.74rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
                 </div>
 
                 <p style="margin:0;font-size:.82rem;color:var(--txt);line-height:1.6">${esc(poll.description)}</p>
@@ -13767,6 +13817,20 @@ function openFamilyVoteModal() {
       };
     });
 
+    document.querySelectorAll('[data-edit-poll]').forEach(btn => btn.onclick = () => {
+      const poll = allPolls.find(x => x.id === btn.dataset.editPoll); if (!poll) return;
+      openForm('✏️ تعديل الاستطلاع', [
+        { k: 'title', label: 'عنوان التصويت أو القرار المطروح', req: true, val: poll.title },
+        { k: 'description', label: 'شرح موجز لموضوع الاستطلاع', type: 'area', val: poll.description || '' },
+        ...poll.options.map((o, i) => ({ k: 'opt' + i, label: 'الخيار ' + (i + 1), val: o.text }))], async d => {
+        poll.title = d.title.trim(); poll.description = d.description.trim();
+        poll.options.forEach((o, i) => { if (d['opt' + i]?.trim()) o.text = d['opt' + i].trim(); });
+        const stored = readPolls(); const idx = stored.findIndex(x => x.id === poll.id);
+        if (idx >= 0) stored[idx] = poll; else stored.unshift(poll);
+        localStorage.setItem('almatarid_family_polls', JSON.stringify(stored));
+        toast('✅ تم تعديل الاستطلاع'); renderVoteModal();
+      });
+    });
     // Create poll
     const createBtn = $('#btn-create-poll');
     if (createBtn) {
@@ -13931,6 +13995,7 @@ function openCareersDirectoryModal() {
                     </button>
                   ` : `<span></span>`}
 
+                  ${canEdit() ? `<button type="button" class="x" data-edit-career="${esc(item.id)}" style="font-size:.74rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
                   ${item.phone ? `
                     <a href="https://api.whatsapp.com/send?phone=${item.phone.replace(/^0/, '966')}&text=${encodeURIComponent('السلام عليكم ورحمة الله، تواصل مهني عبر دليل أسرة آل مطارد.')}" target="_blank" rel="noopener" class="fstats-btn" style="text-decoration:none;font-size:.72rem;padding:3px 8px;background:rgba(37,211,102,.15);color:#25d366;border-color:#25d366">
                       📲 واتساب
@@ -13973,6 +14038,23 @@ function openCareersDirectoryModal() {
     }
 
     // Add career
+    document.querySelectorAll('[data-edit-career]').forEach(btn => btn.onclick = () => {
+      const item = allCareers.find(x => x.id === btn.dataset.editCareer); if (!item) return;
+      openForm('✏️ تعديل بيانات الدليل المهني', [
+        { k: 'name', label: 'الاسم مع اللقب', req: true, val: item.name },
+        { k: 'title', label: 'المسمى المهني والوظيفة', val: item.title },
+        { k: 'workplace', label: 'جهة العمل', val: item.workplace },
+        { k: 'specialty', label: 'التخصص الدقيق', val: item.specialty },
+        { k: 'city', label: 'المدينة', val: item.city },
+        { k: 'phone', label: 'رقم الجوال للتواصل المهني (اختياري)', val: item.phone || '' }], async d => {
+        Object.assign(item, { name: d.name.trim(), title: d.title.trim(), workplace: d.workplace.trim(), specialty: d.specialty.trim(), city: d.city.trim(), phone: d.phone.trim() });
+        const stored = JSON.parse(localStorage.getItem('almatarid_careers') || '[]');
+        const idx = stored.findIndex(x => x.id === item.id);
+        if (idx >= 0) stored[idx] = item; else stored.unshift(item);
+        localStorage.setItem('almatarid_careers', JSON.stringify(stored));
+        toast('✅ تم تعديل بيانات الدليل'); renderModal();
+      });
+    });
     const addBtn = $('#btn-add-career');
     if (addBtn) {
       addBtn.onclick = async () => {
@@ -14093,6 +14175,7 @@ function openTimeCapsuleModal(activeFilter = 'all') {
                     </div>
                   </div>
 
+                  ${canEdit() ? `<button type="button" class="x" data-edit-cap="${esc(item.id)}" style="font-size:.74rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
                   <span class="capsule-seal" style="background:${isUnlocked ? 'rgba(34,197,94,.15)' : 'rgba(239,68,68,.15)'};color:${isUnlocked ? '#22c55e' : '#f87171'};border:1px solid ${isUnlocked ? '#22c55e' : '#f87171'}">
                     ${isUnlocked ? '🔓 مفتوحة للقراءة' : '🔒 موقوتة ومحفوظة'}
                   </span>
@@ -14187,6 +14270,20 @@ function openTimeCapsuleModal(activeFilter = 'all') {
       };
     });
 
+    document.querySelectorAll('[data-edit-cap]').forEach(btn => btn.onclick = () => {
+      const cap = allCapsules.find(x => x.id === btn.dataset.editCap); if (!cap) return;
+      openForm('✏️ تعديل الرسالة الموقوتة', [
+        { k: 'author', label: 'اسم كاتب الرسالة', req: true, val: cap.author },
+        { k: 'occasion', label: 'المناسبة المستهدفة', val: cap.occasion },
+        { k: 'unlockConditionText', label: 'شرط وموعد فتح الرسالة', val: cap.unlockConditionText },
+        { k: 'body', label: 'نص الرسالة أو الوصية', type: 'area', val: cap.body || '' }], async d => {
+        Object.assign(cap, { author: d.author.trim(), occasion: d.occasion.trim(), unlockConditionText: d.unlockConditionText.trim(), body: d.body.trim() });
+        const stored = readCapsules(); const idx = stored.findIndex(x => x.id === cap.id);
+        if (idx >= 0) stored[idx] = cap; else stored.unshift(cap);
+        localStorage.setItem('almatarid_time_capsules', JSON.stringify(stored));
+        toast('✅ تم تعديل الرسالة'); renderModal();
+      });
+    });
     // Add new timed capsule
     const addBtn = $('#btn-add-capsule');
     if (addBtn) {
@@ -14319,7 +14416,7 @@ function openLifeStoryModal(targetMemberId = null) {
     const { list: defaultMilestones, bLabel: birthLabel, dLabel: deathLabel } = lifeStoryMilestones(m, { father, mother, wives, kids, husband, lh, isVisitor });
 
     // Custom user added milestones for this member
-    const userMilestones = lsReadMilestones(m.id);
+    const userMilestones = lsReadMilestones(m.id).map((x, i) => ({ ...x, _local: true, _localIdx: i }));
     const allMilestones = [...defaultMilestones, ...userMilestones];
 
     const html = `
@@ -14387,6 +14484,7 @@ function openLifeStoryModal(targetMemberId = null) {
                 <span class="career-badge" style="background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3)">
                   ${esc(ms.periodText)}
                 </span>
+                ${canEdit() && ms._local ? `<button type="button" class="x" data-edit-ms="${ms._localIdx}" style="font-size:.74rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
               </div>
 
               <div style="font-size:.74rem;color:var(--mut)">📍 ${esc(ms.location)}</div>
@@ -14428,6 +14526,19 @@ function openLifeStoryModal(targetMemberId = null) {
     }
 
     // Add milestone
+    document.querySelectorAll('[data-edit-ms]').forEach(btn => btn.onclick = () => {
+      const stored = lsReadMilestones(m.id); const ms = stored[+btn.dataset.editMs]; if (!ms) return;
+      openForm('✏️ تعديل محطة الحياة', [
+        { k: 'title', label: 'عنوان المحطة', req: true, val: ms.title },
+        { k: 'periodText', label: 'الفترة أو السنة', val: ms.periodText },
+        { k: 'location', label: 'المكان', val: ms.location },
+        { k: 'desc', label: 'تفاصيل المحطة أو الحدث', type: 'area', val: ms.desc || '' },
+        { k: 'icon', label: 'رمز تعبيري (أيقونة)', val: ms.icon || '🌟' }], async d => {
+        Object.assign(ms, { title: d.title.trim(), periodText: d.periodText.trim(), location: d.location.trim(), desc: d.desc.trim(), icon: d.icon.trim() || '🌟' });
+        localStorage.setItem('almatarid_milestones_' + m.id, JSON.stringify(stored));
+        toast('✅ تم تعديل المحطة'); renderModal();
+      });
+    });
     const addBtn = $('#btn-add-milestone');
     if (addBtn) {
       addBtn.onclick = async () => {
