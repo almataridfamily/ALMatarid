@@ -5273,6 +5273,7 @@ function openFamilyArchive() {
           <div class="arch-desc">${esc(it.description)}</div>
           <div class="arch-meta">
             <span>📅 ${it.year_hijri ? it.year_hijri + ' هـ' : 'بلا تاريخ'}${it.year_greg ? ' (' + it.year_greg + ' م)' : ''}</span>
+            ${canEdit() ? `<button type="button" class="x" data-edit-arch="${esc(it.id)}" style="font-size:.74rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
             <span style="color:var(--gold)">عرض التفاصيل ←</span>
           </div>
         </div>
@@ -5350,6 +5351,36 @@ function openFamilyArchive() {
   };
 
   const bindCardClicks = () => {
+    gridBox.querySelectorAll('[data-edit-arch]').forEach(btn => {
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        const item = allItems.find(x => x.id === btn.dataset.editArch);
+        if (!item) return;
+        openForm('✏️ تعديل وثيقة الأرشيف', [
+          { k: 'title', label: 'عنوان الوثيقة أو الصورة', req: true, val: item.title },
+          { k: 'type', label: 'النوع', type: 'select', opts: [['doc', '📜 صك ومخطوط'], ['photo', '📷 صورة تاريخية'], ['letter', '✉️ رسالة ومراسلة']], val: item.type },
+          { k: 'year_hijri', label: 'السنة الهجرية', type: 'number', val: item.year_hijri || '' },
+          { k: 'description', label: 'وصف موجز للوثيقة', type: 'area', val: item.description || '' },
+          { k: 'transcription', label: 'نص الوثيقة المفرّغ', type: 'area', val: item.transcription || '' },
+          { k: 'source', label: 'المصدر أو الحافظ', val: item.source || '' }
+        ], async d => {
+          const yearH = parseInt(d.year_hijri, 10);
+          Object.assign(item, { title: (d.title || '').trim(), type: d.type,
+            typeName: d.type === 'photo' ? 'صورة تاريخية' : d.type === 'letter' ? 'رسالة ومراسلة' : 'صك ومخطوط شرعي',
+            typeIcon: d.type === 'photo' ? '📷' : d.type === 'letter' ? '✉️' : '📜',
+            year_hijri: !isNaN(yearH) ? yearH : null,
+            era: !isNaN(yearH) ? (yearH < 1350 ? 'pre1350' : yearH < 1380 ? '1350_1380' : yearH < 1410 ? '1380_1410' : 'post1410') : item.era,
+            description: (d.description || '').trim(), transcription: (d.transcription || '').trim(), source: (d.source || '').trim() });
+          try {
+            const stored = JSON.parse(localStorage.getItem('almatarid_archive_items') || '[]');
+            const idx = stored.findIndex(x => x.id === item.id);
+            if (idx >= 0) stored[idx] = item; else stored.unshift(item);
+            localStorage.setItem('almatarid_archive_items', JSON.stringify(stored));
+          } catch (e) { console.warn('[almatarid]', e); }
+          toast('✅ تم تعديل الوثيقة'); openFamilyArchive();
+        });
+      };
+    });
     gridBox.querySelectorAll('[data-arch-id]').forEach(card => {
       card.onclick = () => {
         const item = allItems.find(x => x.id === card.dataset.archId);
@@ -14515,7 +14546,8 @@ function openMemberStoriesModal(filterMemberId = null) {
                   </button>
                 ` : `<span></span>`}
 
-                <div style="display:flex;gap:6px">
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  ${canEdit() ? `<button type="button" class="fstats-btn" data-edit-story="${story.id}" style="padding:4px 10px;font-size:.74rem">✏️ تعديل</button>` : ''}
                   <button type="button" class="fstats-btn" data-share-story="${story.id}" style="padding:4px 10px;font-size:.74rem;background:#25d366;color:#0f172a;font-weight:700">
                     📲 مشاركة بالواتساب
                   </button>
@@ -14583,6 +14615,32 @@ function openMemberStoriesModal(filterMemberId = null) {
             toast('✅ تم نسخ نص القصة بنجاح!');
           });
         }
+      };
+    });
+
+    // Edit story — نفس نموذج التدوين معبّأً (المالك/المحرر/صاحب صلاحية الأعضاء)
+    document.querySelectorAll('[data-edit-story]').forEach(btn => {
+      btn.onclick = () => {
+        const story = allStories.find(x => x.id === btn.dataset.editStory);
+        if (!story) return;
+        const memOpts = [['', '— بدون ربط بعضو —'], ...[...S.members].sort(byName).map(m => [m.id, cardLongName(m)])];
+        openForm('✏️ تعديل القصة', [
+          { k: 'title', label: 'عنوان القصة أو المأثرة', req: true, val: story.title },
+          { k: 'memberId', label: 'صاحب القصة (من أفراد الشجرة)', type: 'select', opts: memOpts, val: story.memberId || '' },
+          { k: 'category', label: 'التصنيف', type: 'select', opts: [['bravery', '⚔️ شجاعة ومروءة'], ['travel', '🐪 رحلات وذكريات'], ['waqf', '🏛️ أوقاف وبناء'], ['generosity', '☕ كرم وضيافة']], val: story.category || 'bravery' },
+          { k: 'era', label: 'الحقبة أو السنة التقريبية', val: story.era || '' },
+          { k: 'body', label: 'نص وتفاصيل القصة', type: 'area', req: true, val: story.body },
+          { k: 'narrator', label: 'مصدر الرواية أو الراوي (اختياري)', val: story.narrator || '' }
+        ], async d => {
+          const m = S.byId.get(d.memberId);
+          const catLabels = { bravery: '⚔️ شجاعة ومروءة', travel: '🐪 رحلات وذكريات', waqf: '🏛️ أوقاف وبناء', generosity: '☕ كرم وضيافة' };
+          Object.assign(story, { title: (d.title || '').trim(), memberId: m ? m.id : '', memberName: m ? cardLongName(m) : story.memberName, category: d.category, categoryLabel: catLabels[d.category] || story.categoryLabel, era: (d.era || '').trim(), narrator: (d.narrator || '').trim(), body: (d.body || '').trim() });
+          const stored = readStories();
+          const idx = stored.findIndex(x => x.id === story.id);
+          if (idx >= 0) stored[idx] = story; else stored.unshift(story);
+          localStorage.setItem('almatarid_written_stories', JSON.stringify(stored));
+          toast('✅ تم تعديل القصة'); renderModal();
+        });
       };
     });
 
@@ -14769,6 +14827,7 @@ function openNotablesBiographies() {
                   <span style="display:flex;gap:6px;align-items:center">
                     <span class="mstory-badge">🕒 ${esc(b.era)}</span>
                     ${b.memberId ? `<button type="button" class="x" style="font-size:.74rem;color:var(--gold);font-weight:700" data-m04="profile" data-m04-id="${b.memberId}">${T('biosProfile')}</button>` : ''}
+                    ${canEdit() ? `<button type="button" class="x" style="font-size:.74rem;color:var(--gold);font-weight:700" data-edit-bio="${b.id}">✏️ تعديل</button>` : ''}
                   </span>
                 </div>
 
@@ -14822,6 +14881,35 @@ function openNotablesBiographies() {
         navigator.clipboard.writeText(text).then(() => { toast(T('toastCopied')); });
       };
     }
+
+    // Edit bio — نفس نموذج الإضافة معبّأً (المالك/المحرر/صاحب صلاحية الأعضاء)
+    document.querySelectorAll('[data-edit-bio]').forEach(btn => {
+      btn.onclick = () => {
+        const bio = allBios.find(x => x.id === btn.dataset.editBio);
+        if (!bio) return;
+        const memOpts = [['', T('bioFMemberPick')], ...[...S.members].sort(byName).map(m => [m.id, cardLongName(m)])];
+        openForm('✏️ تعديل الترجمة — ' + bio.name, [
+          { k: 'memberId', label: T('bioFMember'), type: 'select', opts: memOpts, val: bio.memberId || '' },
+          { k: 'name', label: T('bioFName'), val: bio.name },
+          { k: 'title', label: T('bioFTitle'), val: bio.title },
+          { k: 'era', label: T('bioFEra'), val: bio.era },
+          { k: 'location', label: T('bioFLocation'), val: bio.location || '' },
+          { k: 'achievements', label: T('bioFAch'), type: 'area', val: bio.achievements || '' },
+          { k: 'descendants', label: T('bioFDesc'), val: bio.descendants || '' },
+          { k: 'legacy', label: T('bioFLegacy'), val: bio.legacy || '' }
+        ], async d => {
+          const m = S.byId.get(d.memberId);
+          const name = (m ? cardLongName(m) : (d.name || '').trim());
+          if (!name) throw new Error(T('bioErrNoName'));
+          Object.assign(bio, { memberId: m ? m.id : '', name, title: (d.title || '').trim(), era: (d.era || '').trim(), location: (d.location || '').trim(), achievements: (d.achievements || '').trim(), descendants: (d.descendants || '').trim(), legacy: (d.legacy || '').trim() });
+          const stored = readBios();
+          const idx = stored.findIndex(x => x.id === bio.id);
+          if (idx >= 0) stored[idx] = bio; else stored.push(bio);
+          localStorage.setItem('almatarid_luminary_bios', JSON.stringify(stored));
+          toast('✅ تم تعديل الترجمة'); renderBios();
+        });
+      };
+    });
 
     // Add bio action — نموذج بمنتقي عضو من الشجرة (أو اسم نصي إن لم يكن في الشجرة) بدل سلسلة النوافذ المنبثقة
     const addBioBtn = $('#btn-add-bio');
@@ -14965,6 +15053,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
           ${former ? `<span class="fnews-tag" style="background:rgba(148,163,184,.15);color:#94a3b8;border:1px solid #94a3b8">${T('councilFormer')}</span>` : curBadge ? `<span class="fnews-tag" style="background:rgba(34,197,94,.15);color:#22c55e;border:1px solid #22c55e">${T('councilCur')}</span>` : ''}
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
             ${m.memberId ? `<button type="button" class="x" style="font-size:.72rem;color:var(--gold);font-weight:700" data-m04="profile" data-m04-id="${m.memberId}">👤 ملفه بالشجرة</button>` : ''}
+            ${((opts && opts.manage) || canEdit() || hasPerm('council.members')) && ((opts && opts.editAttr) || !noManage) ? `<button type="button" class="x" style="font-size:.72rem;color:var(--gold);font-weight:700" ${(opts && opts.editAttr) || `data-edit-mem="${m.memberId}|${former ? 'former' : 'current'}"`}>✏️ تعديل</button>` : ''}
             ${((opts && opts.manage) || canEdit() || hasPerm('council.members')) && !former && !noManage ? `<button type="button" class="x" style="font-size:.72rem;color:#f87171;font-weight:700" ${(opts && opts.endAttr) || `data-end-mem="${m.memberId}"`}>${T('councilEndMem')}</button>` : ''}
             ${((opts && opts.manage) || canEdit() || hasPerm('council.members')) && former && !noManage ? `<button type="button" class="x" style="font-size:.72rem;color:#34d399;font-weight:700" ${(opts && opts.rejoinAttr) || `data-rejoin-mem="${m.memberId}"`}>${T('councilRejoin')}</button>` : ''}
           </div>
@@ -15048,7 +15137,8 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                     ✍️ الموقعون والمعتمدون: <b>${esc(d.signatories)}</b>
                   </div>
 
-                  <div style="display:flex;justify-content:flex-end;gap:8px;border-top:1px dashed var(--line);padding-top:8px">
+                  <div style="display:flex;justify-content:flex-end;gap:8px;border-top:1px dashed var(--line);padding-top:8px;flex-wrap:wrap">
+                    ${(canEdit() || hasPerm('council.decisions')) ? `<button type="button" class="fstats-btn" data-edit-dec="${d.id}" style="padding:4px 10px;font-size:.74rem">✏️ تعديل</button>` : ''}
                     <button type="button" class="fstats-btn" data-share-dec="${d.id}" style="padding:4px 10px;font-size:.74rem;background:#25d366;color:#0f172a;font-weight:700">
                       📲 مشاركة القرار بالواتساب
                     </button>
@@ -15086,12 +15176,12 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
               ${memberSubTab === 'current' && officeHolder('عميد الأسرة') ? (() => { const dean = officeHolder('عميد الأسرة'); return `
               <div style="border:1.5px solid var(--gold);border-radius:10px;padding:12px 14px">
                 <b style="color:var(--gold);font-size:.95rem">🏛️ عميد الأسرة — على رأس المجلس</b>
-                <div class="council-grid" style="margin-top:10px">${memberCard({ ...dean, name: dean.holderName, memberId: dean.holderMemberId, role: dean.office, branch: '' }, { noManage: true, currentBadge: true })}</div>
+                <div class="council-grid" style="margin-top:10px">${memberCard({ ...dean, name: dean.holderName, memberId: dean.holderMemberId, role: dean.office, branch: '' }, { noManage: true, currentBadge: true, manage: canEdit() || hasPerm('council.offices'), editAttr: `data-edit-office="${dean.id}"` })}</div>
               </div>`; })() : ''}
               ${memberSubTab === 'former' && officeFormers('عميد الأسرة').length ? `
               <div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px">
                 <b style="color:var(--gold);font-size:.95rem">🏛️ عمداء الأسرة السابقون</b>
-                <div class="council-grid" style="margin-top:10px">${officeFormers('عميد الأسرة').map(f => memberCard({ ...f, name: f.holderName, memberId: f.holderMemberId, role: f.office, branch: '' }, { noManage: true })).join('')}</div>
+                <div class="council-grid" style="margin-top:10px">${officeFormers('عميد الأسرة').map(f => memberCard({ ...f, name: f.holderName, memberId: f.holderMemberId, role: f.office, branch: '' }, { noManage: true, manage: canEdit() || hasPerm('council.offices'), editAttr: `data-edit-office="${f.id}"` })).join('')}</div>
               </div>` : ''}
               <div class="council-grid">
                 ${shownMembers.length ? shownMembers.map(m => memberCard(m)).join('') : `
@@ -15125,11 +15215,11 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                   <button type="button" class="fstats-btn" data-comm-hide="${c.key}" style="font-size:.74rem;padding:5px 10px">${meta.hidden ? '👁️ إظهار للعائلة' : '🙈 إخفاء عن العائلة'}</button>
                 </div>` : ''}
                 <div style="font-size:.8rem;color:var(--mut);font-weight:700;margin:10px 0 6px">رئيس اللجنة</div>
-                ${pres ? `<div class="council-grid">${memberCard({ ...pres, branch: c.name, icon: c.icon }, { manage: canManageComm(), currentBadge: true, endAttr: `data-comm-end="${pres.id}"`, rejoinAttr: `data-comm-rejoin="${pres.id}"` })}</div>` : '<div style="text-align:center;padding:12px;color:var(--mut)">شاغر — لم يُعيَّن رئيس بعد.</div>'}
+                ${pres ? `<div class="council-grid">${memberCard({ ...pres, branch: c.name, icon: c.icon }, { manage: canManageComm(), currentBadge: true, endAttr: `data-comm-end="${pres.id}"`, rejoinAttr: `data-comm-rejoin="${pres.id}"`, editAttr: `data-comm-editmem="${pres.id}"` })}</div>` : '<div style="text-align:center;padding:12px;color:var(--mut)">شاغر — لم يُعيَّن رئيس بعد.</div>'}
                 <div style="font-size:.8rem;color:var(--mut);font-weight:700;margin:10px 0 6px">الأعضاء (${mems.length})</div>
-                ${mems.length ? `<div class="council-grid">${mems.map(m => memberCard({ ...m, branch: c.name, icon: '👤' }, { manage: canManageComm(), endAttr: `data-comm-end="${m.id}"`, rejoinAttr: `data-comm-rejoin="${m.id}"` })).join('')}</div>` : '<div style="text-align:center;padding:12px;color:var(--mut)">لا أعضاء بعد.</div>'}
+                ${mems.length ? `<div class="council-grid">${mems.map(m => memberCard({ ...m, branch: c.name, icon: '👤' }, { manage: canManageComm(), endAttr: `data-comm-end="${m.id}"`, rejoinAttr: `data-comm-rejoin="${m.id}"`, editAttr: `data-comm-editmem="${m.id}"` })).join('')}</div>` : '<div style="text-align:center;padding:12px;color:var(--mut)">لا أعضاء بعد.</div>'}
                 ${formers.length ? `<div style="font-size:.8rem;color:var(--mut);font-weight:700;margin:10px 0 6px">${T('councilFormer')} (${formers.length})</div>
-                <div class="council-grid">${formers.map(m => memberCard({ ...m, branch: c.name, icon: '👤' }, { manage: canManageComm(), endAttr: `data-comm-end="${m.id}"`, rejoinAttr: `data-comm-rejoin="${m.id}"` })).join('')}</div>` : ''}
+                <div class="council-grid">${formers.map(m => memberCard({ ...m, branch: c.name, icon: '👤' }, { manage: canManageComm(), endAttr: `data-comm-end="${m.id}"`, rejoinAttr: `data-comm-rejoin="${m.id}"`, editAttr: `data-comm-editmem="${m.id}"` })).join('')}</div>` : ''}
               </div>`; }).join('')}
             </div>
           ` : `
@@ -15149,14 +15239,14 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                     ${(canEdit() || hasPerm('council.offices')) ? `<button type="button" class="fstats-btn" data-appoint-sec="${esc(office)}" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.76rem;padding:5px 12px">${holder ? T('councilChangeOffice') : T('councilAppointOffice')}</button>` : ''}
                   </div>
                   ${holder ? `
-                    <div class="council-grid" style="margin-top:10px">${memberCard({ ...holder, name: holder.holderName, memberId: holder.holderMemberId, role: holder.office, branch: '' }, { noManage: true, currentBadge: true })}</div>
+                    <div class="council-grid" style="margin-top:10px">${memberCard({ ...holder, name: holder.holderName, memberId: holder.holderMemberId, role: holder.office, branch: '' }, { noManage: true, currentBadge: true, manage: canEdit() || hasPerm('council.offices'), editAttr: `data-edit-office="${holder.id}"` })}</div>
                   ` : `
                     <div style="text-align:center;padding:18px 10px;color:var(--mut)">${T('councilVacant')}</div>
                   `}
                   ${formers.length ? `
                     <div style="margin-top:10px">
                       <div style="font-size:.8rem;color:var(--mut);font-weight:700;margin-bottom:6px">${T('councilFormer')} (${formers.length})</div>
-                      <div class="council-grid">${formers.map(f => memberCard({ ...f, name: f.holderName, memberId: f.holderMemberId, role: f.office, branch: '' }, { noManage: true })).join('')}</div>
+                      <div class="council-grid">${formers.map(f => memberCard({ ...f, name: f.holderName, memberId: f.holderMemberId, role: f.office, branch: '' }, { noManage: true, manage: canEdit() || hasPerm('council.offices'), editAttr: `data-edit-office="${f.id}"` })).join('')}</div>
                     </div>
                   ` : ''}
                 </div>`;
@@ -15247,6 +15337,65 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
         });
       };
     }
+
+    // Edit decree — نفس نموذج الإصدار معبّأً (المالك/المحرر/صاحب صلاحية القرارات)
+    document.querySelectorAll('[data-edit-dec]').forEach(btn => {
+      btn.onclick = () => {
+        const dec = allDecrees.find(x => x.id === btn.dataset.editDec);
+        if (!dec) return;
+        openForm('✏️ تعديل قرار المجلس', [
+          { k: 'number', label: 'رقم القرار (مثال: 1446/01)', req: true, val: dec.number },
+          { k: 'title', label: 'موضوع القرار أو التعميم', req: true, val: dec.title },
+          { k: 'category', label: 'التصنيف', type: 'select', opts: [['عام', 'عام'], ['تنظيمي', 'تنظيمي'], ['مالي', 'مالي'], ['اجتماعي', 'اجتماعي'], ['أنساب', 'أنساب']], val: dec.category },
+          { k: 'dateText', label: 'التاريخ', val: dec.dateText },
+          { k: 'summary', label: 'نص القرار وموجزه التنفيذي', type: 'area', req: true, val: dec.summary },
+          { k: 'signatories', label: 'المعتمدون والموقعون', val: dec.signatories }
+        ], async d => {
+          Object.assign(dec, { number: (d.number || '').trim(), title: (d.title || '').trim(), category: d.category, dateText: (d.dateText || '').trim(), summary: (d.summary || '').trim(), signatories: (d.signatories || '').trim() || 'مجلس الأسرة' });
+          const stored = readDecrees();
+          const idx = stored.findIndex(x => x.id === dec.id);
+          if (idx >= 0) stored[idx] = dec; else stored.unshift(dec);
+          localStorage.setItem('almatarid_council_decrees', JSON.stringify(stored));
+          toast('✅ تم تعديل قرار المجلس'); renderModal();
+        });
+      };
+    });
+
+    // Edit council member — المنصب والفرع والفترة (المالك/المحرر/صاحب صلاحية الأعضاء)
+    document.querySelectorAll('[data-edit-mem]').forEach(btn => {
+      btn.onclick = () => {
+        const [mid, st] = btn.dataset.editMem.split('|');
+        const m = allMembers.find(x => x.memberId === mid && (x.status || 'current') === st);
+        if (!m) return;
+        openForm('✏️ تعديل عضو المجلس — ' + m.name, [
+          { k: 'role', label: 'المنصب في المجلس', req: true, val: m.role },
+          { k: 'branch', label: 'الفرع أو اللجنة', val: m.branch || '' },
+          { k: 'term', label: T('councilTerm'), val: m.term || '' },
+          { k: 'startDate', label: T('councilStartDate'), val: m.startDate || '' },
+          { k: 'endDate', label: 'تاريخ انتهاء العضوية (للسابقين)', val: m.endDate || '' }
+        ], async d => {
+          Object.assign(m, { role: (d.role || '').trim(), branch: (d.branch || '').trim(), term: (d.term || '').trim(), startDate: (d.startDate || '').trim(), endDate: (d.endDate || '').trim() });
+          saveMembers(); toast('✅ تم تعديل عضو المجلس'); renderModal();
+        });
+      };
+    });
+
+    // Edit office holder — الفترة والتواريخ (المالك/المحرر/صاحب صلاحية المناصب)
+    document.querySelectorAll('[data-edit-office]').forEach(btn => {
+      btn.onclick = () => {
+        const o = allOffices.find(x => x.id === btn.dataset.editOffice);
+        if (!o) return;
+        openForm('✏️ تعديل — ' + o.office + ': ' + o.holderName, [
+          { k: 'holderName', label: 'اسم الحامل', req: true, val: o.holderName },
+          { k: 'term', label: T('councilTerm'), val: o.term || '' },
+          { k: 'startDate', label: T('councilStartDate'), val: o.startDate || '' },
+          { k: 'endDate', label: 'تاريخ الانتهاء (للسابقين)', val: o.endDate || '' }
+        ], async d => {
+          Object.assign(o, { holderName: (d.holderName || '').trim(), term: (d.term || '').trim(), startDate: (d.startDate || '').trim(), endDate: (d.endDate || '').trim() });
+          saveOffices(); toast('✅ تم تعديل بيانات المنصب'); renderModal();
+        });
+      };
+    });
 
     // Add council member action — عضو مربوط بملفه في الشجرة (المالك/المحرر فقط)
     const addMemBtn = $('#btn-add-council-member');
@@ -15364,6 +15513,21 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
         ], async d => {
           commData.meta[c.key] = { ...(commData.meta[c.key] || {}), tasks: (d.tasks || '').trim(), formedDate: (d.formedDate || '').trim(), status: d.status };
           saveCommittees(); toast('✅ حُفظت بيانات ' + c.name); renderModal();
+        });
+      };
+    });
+    document.querySelectorAll('[data-comm-editmem]').forEach(btn => {
+      btn.onclick = () => {
+        const m = commData.members.find(x => x.id === btn.dataset.commEditmem);
+        if (!m) return;
+        openForm('✏️ تعديل عضو اللجنة — ' + m.name, [
+          { k: 'role', label: 'الدور في اللجنة', type: 'select', opts: [['رئيس اللجنة', 'رئيس اللجنة'], ['عضو', 'عضو']], val: m.role },
+          { k: 'term', label: T('councilTerm'), val: m.term || '' },
+          { k: 'startDate', label: T('councilStartDate'), val: m.startDate || '' },
+          { k: 'endDate', label: 'تاريخ الانتهاء (للسابقين)', val: m.endDate || '' }
+        ], async d => {
+          Object.assign(m, { role: d.role, term: (d.term || '').trim(), startDate: (d.startDate || '').trim(), endDate: (d.endDate || '').trim() });
+          saveCommittees(); toast('✅ تم تعديل عضو اللجنة'); renderModal();
         });
       };
     });
@@ -15547,6 +15711,7 @@ function openFamilyFundModal() {
                   </div>
 
                   <div style="display:flex;justify-content:flex-end;gap:6px;border-top:1px dashed var(--line);padding-top:8px;margin-top:2px">
+                    ${canEdit() ? `<button type="button" class="fstats-btn" data-edit-camp="${camp.id}" style="padding:4px 10px;font-size:.74rem">✏️ تعديل</button>` : ''}
                     <button type="button" class="fstats-btn" data-record-don="${camp.id}" style="padding:4px 10px;font-size:.74rem;background:var(--gold);color:#0f172a;font-weight:700">
                       🤝 تسجيل مساهمة
                     </button>
@@ -15645,6 +15810,28 @@ function openFamilyFundModal() {
         });
       };
     }
+
+    // Edit campaign — نفس نموذج الإضافة معبّأً (المالك/المحرر/صاحب صلاحية الأعضاء)
+    document.querySelectorAll('[data-edit-camp]').forEach(btn => {
+      btn.onclick = () => {
+        const camp = allCampaigns.find(c => c.id === btn.dataset.editCamp);
+        if (!camp) return;
+        openForm('✏️ تعديل المبادرة التكافلية', [
+          { k: 'title', label: 'عنوان المبادرة', req: true, val: camp.title },
+          { k: 'desc', label: 'وصف المبادرة', type: 'area', req: true, val: camp.desc },
+          { k: 'targetAmount', label: 'الهدف (ريال سعودي)', type: 'number', req: true, val: camp.targetAmount }
+        ], async d => {
+          const target = parseFloat(d.targetAmount);
+          if (isNaN(target) || target <= 0) throw new Error('أدخل هدفاً صحيحاً أكبر من صفر');
+          Object.assign(camp, { title: (d.title || '').trim(), desc: (d.desc || '').trim(), targetAmount: target });
+          const stored = readCampaigns();
+          const idx = stored.findIndex(x => x.id === camp.id);
+          if (idx >= 0) stored[idx] = camp; else stored.unshift(camp);
+          localStorage.setItem('almatarid_fund_campaigns', JSON.stringify(stored));
+          toast('✅ تم تعديل المبادرة'); renderModal();
+        });
+      };
+    });
 
     // Record Donation
     document.querySelectorAll('[data-record-don]').forEach(btn => {
