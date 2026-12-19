@@ -15209,6 +15209,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
           localStorage.setItem('almatarid_council_migrated', '1');
           toast('✅ رُحّل المجلس واللجان إلى الخادم');
         }
+        if (document.querySelector('#profile[open]')) renderModal();
         return;
       }
       if (Array.isArray(r.state.decrees)) allDecrees.splice(0, allDecrees.length, ...r.state.decrees);
@@ -15405,7 +15406,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                 <b style="color:var(--gold);font-size:.95rem">🧩 لجان الأسرة</b>
                 <div style="font-size:.78rem;color:var(--txt);margin-top:3px">لجان تندرج تحت مجلس العائلة، لكل لجنة رئيس وأعضاء من أفراد الشجرة. المخفية لا تظهر للعائلة.</div>
                 ${canManageComm() ? '<button type="button" class="fstats-btn" id="btn-comm-new" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.76rem;padding:5px 12px;margin-top:8px">➕ إضافة لجنة جديدة</button>' : ''}
-                <div style="font-size:.72rem;color:var(--mut);margin-top:2px">تنبيه صادق: تشكيل اللجان محفوظ على هذا الجهاز كالمجلس حالياً، لا على الخادم بعد.</div>
+                <div style="font-size:.72rem;color:var(--mut);margin-top:2px">${councilServer ? 'تشكيل اللجان محفوظ على الخادم كالمجلس، ويصل العائلة.' : 'تنبيه صادق: تشكيل اللجان محفوظ على هذا الجهاز حالياً، لا على الخادم بعد.'}</div>
               </div>
               ${commVisible().map(c => { const meta = commMeta(c); const pres = commPresident(c.key); const mems = commCur(c.key).filter(m => m.role !== 'رئيس اللجنة'); const formers = commFormer(c.key); const stColor = meta.status === 'قائمة' ? '#22c55e' : meta.status === 'موقوفة' ? '#f87171' : '#f59e0b'; return `
               <div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px">
