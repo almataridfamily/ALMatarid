@@ -1312,3 +1312,14 @@ button{min-height:36px}
 /* المستخدمون والصلاحيات: مجموعات اختيار بلا فيض أفقي على الجوال والآيباد */
 .perm-group{min-width:0;box-sizing:border-box}
 .perm-group label{overflow-wrap:anywhere}
+
+/* fix01: شريط تمرير بألوان الثيم + شريط بحث لا يُقص */
+*{scrollbar-width:thin;scrollbar-color:rgba(245,158,11,.55) transparent}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{background:rgba(245,158,11,.45);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background:rgba(245,158,11,.7);background-clip:padding-box}
+.bar{box-sizing:border-box;width:100%}
+.bar .qwrap{flex:1 1 180px;min-width:0}
+.bar #q-filter,.bar .seg,#qn{flex:none}
+@media (max-width:640px){.bar{flex-wrap:wrap}.bar .qwrap{flex:1 1 160px}}

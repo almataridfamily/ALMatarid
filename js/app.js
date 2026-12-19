@@ -61,6 +61,7 @@ function idbOpen() {
 }
 async function cacheBundle(b) {
   if (!b || !Array.isArray(b.members)) return;
+  if (b.women_unlocked) { await clearCachedBundle().catch(() => {}); return; } /* حزمة النساء المفتوحة لا تُخزّن أبداً */
   try {
     const db = await idbOpen();
     await new Promise((resolve, reject) => {
@@ -102,7 +103,7 @@ const ROLES = { visitor: 'زائر', family: 'فرد عائلة', reader: 'قا�
 const roleLabel = r => r === 'owner' ? T('roleOwner') : r === 'editor' ? T('roleEditor') : r === 'branch' ? T('roleBranch') : r === 'family' ? T('roleFamily') : r === 'reader' ? T('roleReader') : r === 'visitor' ? T('roleVisitor') : (ROLES[r] || r);
 const W = 170, H = 120, GX = 18, GY = 62;
 const COL = ['#f59e0b', '#38bdf8', '#34d399', '#c084fc', '#f472b6', '#fb923c'];
-const S = { members: [], wives: [], byId: new Map(), kids: new Map(), roots: [], open: new Set(), hit: null, saved: null, curId: null, order: [], code: '', onForm: null, branch: null, branches: [], role: 'visitor', view: 'graph' /* الافتراضي شجرة على كل الأجهزة بأمر المالك 18 ديسمبر 2026 */, photos: new Map(), womenVisible: true, accessStats: null, ann: [], tagCounts: null, tagEvents: null, _tagCountsP: null, visibleFeatures: ['living-privacy'], pinnedFeatures: [] };
+const S = { members: [], wives: [], byId: new Map(), kids: new Map(), roots: [], open: new Set(), hit: null, saved: null, curId: null, order: [], code: '', onForm: null, branch: null, branches: [], role: 'visitor', view: 'graph' /* الافتراضي شجرة على كل الأجهزة بأمر المالك 18 ديسمبر 2026 */, photos: new Map(), womenVisible: false, accessStats: null, ann: [], tagCounts: null, tagEvents: null, _tagCountsP: null, visibleFeatures: ['living-privacy'], pinnedFeatures: [] };
 /* قواميس الترجمة تُملأ في آخر الملف — تُصرَّح هنا مبكراً (null) حتى لا يرمي أي استدعاء أثناء التقييم TDZ. */
 let I18N = null, MENU_EN = null, FEATURES_EN = null, FEAT_CATS_EN = null, FEAT_EN = null, GENORD_EN = null, GENORD_AR = null;
 /* الجولة 10 — إصلاح حرج: T/isEn يُستدعيان أثناء تقييم السكربت (syncBbView وغيره) قبل وصول التقييم إلى قاموس I18N في آخر الملف؛ التعريف المبكر هنا يقرأ القاموس وقت الاستدعاء لا وقت التعريف، فيعمل قبل اكتمال التقييم وبعده. لا تُعاد كتابتهما أدناه. */
@@ -140,7 +141,7 @@ async function load(code) {
       const cached = await loadCachedBundle();
       if (cached && cached.bundle && Array.isArray(cached.bundle.members) && cached.bundle.members.length
           && (!cached.savedAt || Date.now() - cached.savedAt <= 864e5)
-          && cached.codeHash === _codeHash(code)) { /* الجولة 14 (مقترح 6): مطابقة بصمة الرمز إلزامية — نسخة بلا بصمة تُرفض */
+          && !cached.bundle.women_unlocked && cached.codeHash === _codeHash(code)) { /* الجولة 14 (مقترح 6): مطابقة بصمة الرمز إلزامية — نسخة بلا بصمة تُرفض */
         b = cached.bundle; offline = true; cachedAt = cached.savedAt;
       } else throw e; /* بلا نسخة محفوظة صالحة — يتصرف الإقلاع كما قبل */
     }
@@ -148,7 +149,7 @@ async function load(code) {
   if (!b.ok) { S.locked = b.error === 'locked'; queueMicrotask(() => { applyRole(); renderFeat(); }); return false; }
   S.offline = offline;
   S.members = b.members; S.wives = b.wives; S.role = b.role; S.code = code || ''; S.branch = b.branch || null; S.branches = b.branches || [];
-  S.womenVisible = b.women_names_visible !== false || !!b.women_unlocked; S.accessStats = b.access_stats || null;
+  S.womenVisible = b.women_names_visible === true || !!b.women_unlocked; S.accessStats = b.access_stats || null;
   S.featured = Array.isArray(b.featured_sections) ? b.featured_sections : ['events', 'honor'];
   const offEl = $('#offline'); if (offEl) offEl.hidden = !offline;
   if (!CFG.DEMO && !offline) cacheBundle(b);
@@ -297,6 +298,7 @@ function officeBadgeHtml(m) {
   return html;
 }
 function stats() {
+  if (!S.members.length) { $('#chips').innerHTML = ''; $('#chips').hidden = true; return; } $('#chips').hidden = false;
   const n = f => S.members.filter(f).length, gens = S.members.reduce((x, m) => Math.max(x, gen(m)), 0);
   const c = [['👥', T('statTotal'), S.members.length, 'total'], ['👨', T('statMale'), n(m => m.gender === 'male'), 'male'], ['👩', T('statFemale'), n(m => isFemale(m)), 'female'],
     ['🟢', T('statAlive'), n(m => m.is_alive), 'alive'], ['⚪', T('statDead'), n(m => m.is_alive === false), 'dead'], ['📜', T('statGens'), gens, 'gens']];
@@ -933,7 +935,7 @@ async function getBundle(code) {
 }
 /* م-1 (الجولة 11): بوابة 2FA تشمل أيضاً حذف عضو، وتعيين/إلغاء مسؤول فرع،
    ورمز قراءة فرع، وأعلام الميزات، وأمين الأسرة. */
-const _TWOFA_GATED = new Set(['secure_set_access_mode', 'secure_set_women_names_visible', 'secure_set_family_code', 'secure_set_editor_code', 'secure_restore_snapshot', 'secure_set_owner_2fa_pin', 'secure_delete_member', 'secure_set_branch_editor', 'secure_clear_branch_editor', 'secure_set_branch_read_code', 'secure_set_feature_flags', 'secure_set_family_secretary']);
+const _TWOFA_GATED = new Set(['secure_set_access_mode', 'secure_set_women_names_visible', 'secure_set_family_code', 'secure_set_editor_code', 'secure_restore_snapshot', 'secure_set_owner_2fa_pin', 'secure_delete_member', 'secure_set_branch_editor', 'secure_clear_branch_editor', 'secure_set_branch_read_code', 'secure_set_feature_flags', 'secure_set_family_secretary', 'secure_list_app_users', 'secure_save_app_user', 'secure_delete_app_user', 'secure_list_women_codes', 'secure_issue_women_code', 'secure_revoke_women_code']);
 async function op(name, args, demo) {
   if (CFG.DEMO) { demo(); index(); render(); return { success: true }; }
   const withToken = _TWOFA_GATED.has(name) && _owner2faServerReady;
@@ -1401,7 +1403,7 @@ function show2faPrompt(onSuccess) {
   if (cancelBtn) cancelBtn.onclick = () => $('#profile').close();
 }
 
-const _mUsersBtn = $('#m-users'); if (_mUsersBtn) _mUsersBtn.onclick = () => { $('.more').open = false; openUsersPanel(); };
+const _mUsersBtn = $('#m-users'); if (_mUsersBtn) _mUsersBtn.onclick = () => { $('.more').open = false; verifyOwner2FA(() => openUsersPanel()); };
 const _mWlinkBtn = $('#m-wlink'); if (_mWlinkBtn) _mWlinkBtn.onclick = () => { $('.more').open = false; openWifeLinkPanel(); };
 $('#m-settings').onclick = () => {
   $('.more').open = false;
@@ -1576,7 +1578,7 @@ const _demoUsersSave = u => localStorage.setItem('almatarid_users_demo', JSON.st
 
 async function usersList() {
   if (CFG.DEMO) return _demoUsers().map(u => ({ ...u, code_hash: undefined }));
-  const r = await rpc('secure_list_app_users', { p_passcode: S.code });
+  const r = await op('secure_list_app_users', { p_passcode: S.code }, () => ({ success: true, items: [] }));
   if (!r.success) throw new Error(r.message || 'تعذر جلب المستخدمين');
   return r.items || [];
 }
@@ -1587,13 +1589,13 @@ async function userSave(u) {
     else { code = _genUserCode(); u.id = 'u' + Date.now(); u.code_hash = _codeHash(code); all.push(u); }
     _demoUsersSave(all); return { success: true, id: u.id, code };
   }
-  const r = await rpc('secure_save_app_user', { p_passcode: S.code, p_id: u.id || null, p_member_id: u.member_id || null, p_name: u.name, p_title: u.title || '', p_perms: u.perms, p_active: u.active !== false, p_regen: !!u.regen });
+  const r = await op('secure_save_app_user', { p_passcode: S.code, p_id: u.id || null, p_member_id: u.member_id || null, p_name: u.name, p_title: u.title || '', p_perms: u.perms, p_active: u.active !== false, p_regen: !!u.regen }, () => ({ success: true }));
   if (!r.success) throw new Error(r.message || 'تعذر الحفظ');
   return r;
 }
 async function userDelete(id) {
   if (CFG.DEMO) { _demoUsersSave(_demoUsers().filter(x => x.id !== id)); return; }
-  const r = await rpc('secure_delete_app_user', { p_passcode: S.code, p_id: id });
+  const r = await op('secure_delete_app_user', { p_passcode: S.code, p_id: id }, () => ({ success: true }));
   if (!r.success) throw new Error(r.message || 'تعذر الحذف');
 }
 /* دخول بكود فردي: يعيد {name,title,perms,member_id,token} أو null */
@@ -4318,7 +4320,7 @@ async function silentRefresh() {
       (b.wives || []).map(w => [w.id, w.full_name, w.family_name, w.marriage_status, w.member_id]),
       (b.events || []).map(e => [e.id, e.title, e.event_date])]);
     S.members = b.members; S.wives = b.wives; S.events = b.events || []; S.role = b.role; S.branches = b.branches || []; S.branch = b.branch || null;
-    S.womenVisible = b.women_names_visible !== false || !!b.women_unlocked; S.accessStats = b.access_stats || null;
+    S.womenVisible = b.women_names_visible === true || !!b.women_unlocked; S.accessStats = b.access_stats || null;
     if (Array.isArray(b.featured_sections)) S.featured = b.featured_sections;
     if (sig !== S._sig) { S._sig = sig; index(); render(); showEvent(); applyRole(); renderFeat(); inboxBadge(); }
     checkAnnouncements(true);
@@ -4529,7 +4531,7 @@ const FEATURES = [
   { key: 'women-portal', btn: '#m-women-portal', cat: 'share', def: true, name: '🚺 بوابة النساء', desc: 'بوابة النساء بأكواد فردية — ظاهرة للعائلة بقرار المالك 18 ديسمبر 2026' },
   /* زر الدخول المباشر بشاشة الدخول ميزة مستقلة بأمر المالك 19 ديسمبر 2026:
      ظاهرة افتراضياً كما هي، وإخفاؤها يخفي الزر فقط ولا يمس البوابة ولا أكوادها */
-  { key: 'women-gate-btn', btn: null, cat: 'share', kind: 'setting', def: true, name: '🌸 زر بوابة النساء في شاشة الدخول', desc: 'زر «بوابة النساء — دخول مباشر بكودك الفردي» في شاشة الدخول — إخفاؤه يخفي الزر فقط ولا يمس البوابة ولا أكوادها' },
+  { key: 'women-gate-btn', btn: null, cat: 'share', kind: 'setting', def: true, name: '🌸 زر بوابة النساء في شاشة الدخول', desc: 'زر «بوابة النساء — بكودك الفردي» في شاشة الدخول — إخفاؤه يخفي الزر فقط ولا يمس البوابة ولا أكوادها' },
   { key: 'digital-card', btn: '#m-lcard', cat: 'share', name: '📇 بطاقة النسب الرقمية', desc: 'بطاقتك الرقمية في العائلة' },
   /* المجلس والتقارير */
   { key: 'council-decrees', btn: '#m-council-decrees', cat: 'council', name: '🏛️ صفحة مجلس العائلة', desc: 'الأعضاء والأمناء والقرارات والتعاميم' },
@@ -4545,38 +4547,48 @@ const featByKey = k => FEATURES.find(f => f.key === k);
    أو صلاحية مستخدم (perm)؛ بلا قيد = كل الأدوار. المالك يملك كل الصلاحيات. */
 const featRoleOk = f => !!f && ((!f.role && !f.roles) || f.role === S.role || (f.roles || []).includes(S.role) || (!!f.perm && hasPerm(f.perm)));
 const pinTotal = () => (S.featured || []).length + (S.pinnedFeatures || []).length;
-const LS_VIS = 'almatarid_visible_features', LS_PIN = 'almatarid_pinned_features', LS_PIN_DIRTY = 'almatarid_pinned_dirty';
+const LS_VIS = 'almatarid_visible_features', LS_PIN = 'almatarid_pinned_features', LS_PIN_DIRTY = 'almatarid_pinned_dirty', LS_FLAGS_MIGRATED = 'almatarid_flags_migrated';
 async function loadFeatureFlags() {
   /* في DEMO يعمل load() متزامناً أثناء تقييم السكربت وقبل الوصول لتعريف FEATURES — انتظار microtask
      واحد يؤجل تطبيق الأعلام إلى ما بعد اكتمال التقييم (في الإنتاج load() ينتظر RPC أصلاً فلا أثر) */
   await Promise.resolve();
-  let v = null, p = null, pLocal = null;
-  try { pLocal = JSON.parse(localStorage.getItem(LS_PIN) || 'null'); } catch (e) { console.warn('[almatarid]', e); }
-  if (!CFG.DEMO) { try { const r = await rpc('get_feature_flags', {}); if (r && r.success !== false) { v = r.visible; p = r.pinned; } } catch (e) { console.warn('[almatarid]', e); /* SQL التجريبي لم يُشغَّل بعد — احتياط localStorage */ } }
-  if (v == null) { try { v = JSON.parse(localStorage.getItem(LS_VIS) || 'null'); p = pLocal; } catch (e) { console.warn('[almatarid]', e); } }
-  /* إصلاح 19 ديسمبر 2026 (لقطتا المالك: التثبيت يختفي بعد التحديث): الحفظ الخادمي قد يفشل
-     (بوابة 2FA) فيبقى التثبيت في localStorage وحده، ثم تنجح قراءة الخادم القديمة عند التحديث
-     فتتجاهله. إن كان الحفظ المحلي غير مُرحَّل (علامة dirty) أو تثبيت محلي لا يعرفه الخادم
-     (حالة ما قبل الإصلاح) فالمحلي هو المعتمد حتى ينجح حفظ خادمي — تثبيتاً كان أو إلغاءً. */
-  else if (Array.isArray(pLocal) && (localStorage.getItem(LS_PIN_DIRTY) || (pLocal.length && JSON.stringify(pLocal) !== JSON.stringify(p || [])))) {
-    p = pLocal;
-    try { localStorage.setItem(LS_PIN_DIRTY, '1'); } catch (e) { console.warn('[almatarid]', e); }
+  let v = null, p = null, pLocal = null, vLocal = null;
+  try { pLocal = JSON.parse(localStorage.getItem(LS_PIN) || 'null'); vLocal = JSON.parse(localStorage.getItem(LS_VIS) || 'null'); } catch (e) { console.warn('[almatarid]', e); }
+  if (!CFG.DEMO) { try { const r = await rpc('get_feature_flags', {}); if (r && r.success !== false) { v = r.visible; p = r.pinned; } } catch (e) { console.warn('[almatarid]', e); } }
+  if (v == null) { v = vLocal; p = pLocal; }
+  /* الخادم مرجع بعد نجاح حفظه؛ المحلي غير المُرحَّل (dirty) وحده يتقدم حتى ينجح الحفظ.
+     حالة المالك قبل الإصلاح (محلي مختلف بلا علامة) تُستعاد مرة واحدة فقط بعلامة ترحيل،
+     وبعدها لا ترقيعة محلية قديمة تكسر الخادم. */
+  else {
+    const dirty = !!localStorage.getItem(LS_PIN_DIRTY);
+    const differs = (Array.isArray(pLocal) && JSON.stringify(pLocal) !== JSON.stringify(p || [])) || (Array.isArray(vLocal) && JSON.stringify(vLocal) !== JSON.stringify(v || []));
+    if (dirty || (differs && !localStorage.getItem(LS_FLAGS_MIGRATED))) {
+      if (Array.isArray(vLocal)) v = vLocal;
+      if (Array.isArray(pLocal)) p = pLocal;
+      try { localStorage.setItem(LS_PIN_DIRTY, '1'); localStorage.setItem(LS_FLAGS_MIGRATED, '1'); } catch (e) { console.warn('[almatarid]', e); }
+    }
   }
   if (Array.isArray(v)) S.visibleFeatures = v.filter(k => featByKey(k) || (typeof k === 'string' && k[0] === '-' && featByKey(k.slice(1))?.def)); /* الجولة 14: إبقاء إخفاء الأقسام الأساسية الصريح '-key' */
   if (Array.isArray(p)) S.pinnedFeatures = p.filter(k => { const f = featByKey(k); return f && f.btn && !NO_STRIP_PIN.includes(k); });
   applyFeatureVisibility(); renderFeat();
 }
-async function saveFeatureFlags() {
+async function saveFeatureFlags(_verified) {
   try { localStorage.setItem(LS_VIS, JSON.stringify(S.visibleFeatures)); localStorage.setItem(LS_PIN, JSON.stringify(S.pinnedFeatures)); } catch (e) { console.warn('[almatarid]', e); }
-  if (CFG.DEMO) return;
+  if (CFG.DEMO) return true;
+  /* الحفظ يمر بتحقق المالك الثنائي أولاً — بلا رمز سارٍ لا محاولة حفظ خادمي أصلاً */
+  if (S.role === 'owner' && !_verified && !_owner2faTokenFresh()) {
+    return await new Promise(resolve => verifyOwner2FA(async () => resolve(await saveFeatureFlags(true))));
+  }
   try {
     await op('secure_set_feature_flags', { p_passcode: S.code, p_visible: S.visibleFeatures, p_pinned: S.pinnedFeatures }, () => { });
-    try { localStorage.removeItem(LS_PIN_DIRTY); } catch (e) { console.warn('[almatarid]', e); } /* رُحّل للخادم — الخادم معتمد من جديد */
+    try { localStorage.removeItem(LS_PIN_DIRTY); localStorage.setItem(LS_FLAGS_MIGRATED, '1'); } catch (e) { console.warn('[almatarid]', e); }
+    return true;
   }
   catch (e) {
     console.warn('[almatarid]', e);
-    try { localStorage.setItem(LS_PIN_DIRTY, '1'); } catch (e2) { console.warn('[almatarid]', e2); } /* لم يصل الخادم — المحلي معتمد عند التحديث */
-    toast(/تحقق بخطوتين|2FA/.test(e.message || '') ? e.message : 'حُفظ محلياً فقط — شغّل database/02_trial_additions.sql في Supabase');
+    try { localStorage.setItem(LS_PIN_DIRTY, '1'); } catch (e2) { console.warn('[almatarid]', e2); }
+    toast(/تحقق بخطوتين|2FA/.test(e.message || '') ? e.message : 'حُفظ محلياً فقط — لم يصل الخادم');
+    return false;
   }
 }
 /* تطبيق الإخفاء على أزرار القائمة + زرّي الترويسة المرتبطين بميزتين (التنبيهات 21، اللغة 17).
@@ -4644,8 +4656,7 @@ async function toggleFeatureVisibility(key) {
   if (wasOn) S.pinnedFeatures = (S.pinnedFeatures || []).filter(k => k !== key); /* إخفاء ميزة مثبّتة يلغي تثبيتها */
   S.visibleFeatures = vis;
   applyFeatureVisibility(); renderFeat(); openFeaturesTable();
-  await saveFeatureFlags();
-  toast(!wasOn ? T('toastShown') + fname(f) : T('toastHidden') + fname(f));
+  if (await saveFeatureFlags()) toast(!wasOn ? T('toastShown') + fname(f) : T('toastHidden') + fname(f));
 }
 async function toggleFeaturePin(key) {
   if (S.role !== 'owner' && !hasPerm('settings.features')) { toast(T('toastPinOwnerOnly')); return; }
@@ -4657,20 +4668,25 @@ async function toggleFeaturePin(key) {
   pins.has(key) ? pins.delete(key) : pins.add(key);
   S.pinnedFeatures = FEATURES.map(x => x.key).filter(k => pins.has(k));
   renderFeat(); openFeaturesTable();
-  await saveFeatureFlags();
-  toast(pins.has(key) ? T('pinAdded') + fname(f) : T('pinRemoved'));
+  if (await saveFeatureFlags()) toast(pins.has(key) ? T('pinAdded') + fname(f) : T('pinRemoved'));
 }
 /* جدول الميزات المنبثق: مجمّع حسب الفئة + بحث أعلى الصفحة؛ الصف قابل للنقر لفتح الميزة؛
    للمالك مفتاح إظهار/إخفاء + زر تثبيت في كل صف — الجدول نفسه لوحة تحكم الإظهار. */
 function openFeaturesTable() {
   const isOwner = S.role === 'owner' || hasPerm('settings.features'); /* توحيد: من له صلاحية الميزات يرى مفاتيحها كما يعمل حارس التبديل */
   const prevQ = document.getElementById('feat-search')?.value || ''; /* حفظ نص البحث عند إعادة رسم الجدول بعد مفتاح */
+  const LOCAL_KEYS = new Set(['council-decrees','family-fund','member-stories','notables-biographies','doc-archive','cemeteries','family-news','family-vote','careers-dir','time-capsule','help-requests','life-story','transcribe','daily-backup','personal-invites']);
   const rows = f => {
     const vis = featOn(f.key), pinned = (S.pinnedFeatures || []).includes(f.key);
-    const kindBadge = f.kind === 'setting' ? `<span class="ftag">${T('ftKindSetting')}</span>` : f.kind === 'profile' ? `<span class="ftag">${T('ftKindProfile')}</span>` : '';
-    const visBtn = isOwner ? `<button type="button" class="ftg ${vis ? 'on' : ''}" data-vis="${f.key}" title="${vis ? T('ftVisOn') : T('ftVisOff')}">${vis ? T('ftVisible') : T('ftHidden')}</button>` : (vis ? `<span class="ftag on">${T('ftVisible')}</span>` : '');
-    const pinBtn = isOwner && f.btn ? (NO_STRIP_PIN.includes(f.key) ? `<span class="ftag" title="${T('ftInHeaderTitle')}">${T('ftInHeader')}</span>` : `<button type="button" class="ftg ${pinned ? 'on' : ''}" data-pin="${f.key}" title="${pinned ? T('ftPinOn') : T('ftPinOff')}">${pinned ? T('ftPinned') : T('ftPin')}</button>`) : '';
-    return `<tr data-fkey="${f.key}" data-ftext="${esc(stripKin(normAr(fname(f) + ' ' + fdesc(f))))}"><td class="fname" data-open="${f.key}"><b>${esc(fname(f))}</b><small>${esc(fdesc(f))}</small>${kindBadge}</td><td class="fctl">${visBtn}${pinBtn}</td></tr>`;
+    const ownerOnly = S.role === 'owner';
+    const kindBadge = ownerOnly ? ((f.kind === 'setting' ? `<span class="ftag">${T('ftKindSetting')}</span>` : f.kind === 'profile' ? `<span class="ftag">${T('ftKindProfile')}</span>` : '') + (LOCAL_KEYS.has(f.key) ? '<span class="ftag">محلي</span>' : '')) : '';
+    const devNote = /قسم أساسي|للمالك فقط|توحيد|ديسمبر|السجل|SQL|خادماً خارجياً|مفتاح إرسال/.test(fdesc(f));
+    const descHtml = ownerOnly || !devNote ? `<small>${esc(fdesc(f))}</small>` : '';
+    const canSecEdit = ownerOnly || S.role === 'editor' || canEdit() || (f.perm && hasPerm(f.perm));
+    const editBtn = canSecEdit && f.btn ? `<button type="button" class="ftg" data-sec-edit="${f.key}">✏️ تعديل</button>` : '';
+    const visBtn = isOwner ? `<button type="button" class="ftg ${vis ? 'on' : ''}" data-vis="${f.key}" title="${vis ? T('ftVisOn') : T('ftVisOff')}">${vis ? T('ftVisible') : T('ftHidden')}</button>` : '';
+    const pinBtn = isOwner && f.btn ? (NO_STRIP_PIN.includes(f.key) ? (ownerOnly ? `<span class="ftag" title="${T('ftInHeaderTitle')}">${T('ftInHeader')}</span>` : '') : `<button type="button" class="ftg ${pinned ? 'on' : ''}" data-pin="${f.key}" title="${pinned ? T('ftPinOn') : T('ftPinOff')}">${pinned ? T('ftPinned') : T('ftPin')}</button>`) : '';
+    return `<tr data-fkey="${f.key}" data-ftext="${esc(stripKin(normAr(fname(f) + ' ' + fdesc(f))))}"><td class="fname" data-open="${f.key}"><b>${esc(fname(f))}</b>${descHtml}${kindBadge}</td><td class="fctl">${editBtn}${visBtn}${pinBtn}</td></tr>`;
   };
   /* دمج كامل 19 ديسمبر 2026 (أمر المالك): لوحة واحدة — كل قسم من أقسام القائمة
      تحته ميزاته بمفاتيح الإظهار/الإخفاء، وبنود الإدارة قسم أول، والميزات بلا زر
@@ -4679,7 +4695,8 @@ function openFeaturesTable() {
     const b = document.getElementById(id); if (!b) return '';
     const ok = MENU_ONLY['#' + id]; if (ok && !ok()) return '';
     const label = b.textContent.replace(/\s+/g, ' ').trim();
-    return `<tr data-fkey="menu:${id}" data-ftext="${esc(stripKin(normAr(label)))}"><td class="fname" data-menu-open="${id}"><b>${esc(label)}</b></td><td class="fctl"><span class="ftag">${T('ftMenuOnly')}</span></td></tr>`;
+    const editBtn = (S.role === 'owner' || S.role === 'editor' || canEdit()) ? `<button type="button" class="ftg" data-menu-edit="${id}">✏️ تعديل</button>` : '';
+    return `<tr data-fkey="menu:${id}" data-ftext="${esc(stripKin(normAr(label)))}"><td class="fname" data-menu-open="${id}"><b>${esc(label)}</b></td><td class="fctl">${editBtn}${S.role === 'owner' ? `<span class="ftag">${T('ftMenuOnly')}</span>` : ''}</td></tr>`;
   };
   const btnRows = id => {
     const fs = FEATURES.filter(f => f.btn === '#' + id);
@@ -4690,7 +4707,7 @@ function openFeaturesTable() {
     if (!body) return '';
     const n = (body.match(/<tr /g) || []).length;
     const collapsed = (S.featCollapsed || new Set()).has(ck);
-    return `<div class="fcat${collapsed ? ' collapsed' : ''}" data-cat="${ck}"><h4 class="fcat-h" data-cat-toggle="${ck}">${esc(title)} <span class="fcnt">${n}</span></h4><table class="ftbl"><tbody>${body}</tbody></table></div>`;
+    return `<div class="fcat${collapsed ? ' collapsed' : ''}" data-cat="${ck}"><h4 class="fcat-h" data-cat-toggle="${ck}">${esc(title)}${S.role === 'owner' ? ` <span class="fcnt">${n}</span>` : ''}</h4><table class="ftbl"><tbody>${body}</tbody></table></div>`;
   };
   const admIds = ['m-export', 'm-annpost', 'm-inbox', 'm-branches', 'm-log', 'm-brep', 'm-snap', 'm-backups', 'm-settings', 'm-users', 'm-wlink', 'm-branch-perms', 'm-genstep', 'm-stats', 'm-ctl'];
   const cats = secHtml('adm', T('ftSecAdmin'), admIds.map(btnRows).join(''))
@@ -4725,7 +4742,7 @@ function openFeaturesTable() {
     #feat-search{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--txt);font-size:1rem;margin:6px 0 12px}
     @media (max-width:640px){.ftbl,.ftbl tbody{display:block;width:100%}.ftbl tr{display:flex;flex-wrap:wrap;align-items:center}.ftbl td{display:block}.ftbl .fname{flex:1 1 200px;min-width:0}.ftbl .fctl{width:auto;padding-top:2px}.fcat-h{padding:12px;font-size:1rem}.ftbl td{padding:10px 12px}}
   </style>
-  <h2>${T('ftTitle')}</h2><p class="sub">${isOwner ? T('ftHintOwner') : T('ftHintVisitor')} · ${T('ftCount').replace('{v}', total).replace('{t}', FEATURES.length)}</p>
+  <h2>${T('ftTitle')}</h2><p class="sub">${isOwner ? T('ftHintOwner') : T('ftHintVisitor')}${S.role === 'owner' ? ' · ' + T('ftCount').replace('{v}', total).replace('{t}', FEATURES.length) : ''}</p>
   <input id="feat-search" type="search" placeholder="${T('ftSearchPh')}" autocomplete="off">
   <p class="sub" id="feat-noresults" hidden>${T('noResults')}</p>
   <div id="feat-list">${cats || `<p class="sub">${T('ftNoVisible')}</p>`}</div>`);
@@ -4746,6 +4763,8 @@ function openFeaturesTable() {
   if (inp && prevQ) { inp.value = prevQ; inp.oninput(); }
   body.querySelectorAll('[data-open]').forEach(td => td.onclick = () => openFeature(td.dataset.open));
   body.querySelectorAll('[data-menu-open]').forEach(td => td.onclick = () => { const p = $('#profile'); if (p && p.open) p.close(); const b = document.getElementById(td.dataset.menuOpen); if (b) b.click(); });
+  body.querySelectorAll('[data-sec-edit]').forEach(b => b.onclick = e => { e.stopPropagation(); openFeature(b.dataset.secEdit); });
+  body.querySelectorAll('[data-menu-edit]').forEach(b => b.onclick = e => { e.stopPropagation(); const p = $('#profile'); if (p && p.open) p.close(); const t = document.getElementById(b.dataset.menuEdit); if (t) t.click(); });
   body.querySelectorAll('[data-vis]').forEach(b => b.onclick = e => { e.stopPropagation(); toggleFeatureVisibility(b.dataset.vis); });
   body.querySelectorAll('[data-pin]').forEach(b => b.onclick = e => { e.stopPropagation(); toggleFeaturePin(b.dataset.pin); });
   /* الجولة 10 — البند 16: طيّ/فتح مجموعة — الحالة في ذاكرة الصفحة فقط */
@@ -6693,7 +6712,7 @@ function showWomenDirectory() {
   if (codesBox) {
     (async () => {
       let r;
-      try { r = await rpc('secure_list_women_codes', { p_passcode: S.code }); }
+      try { r = await op('secure_list_women_codes', { p_passcode: S.code }, () => ({ success: true, items: [] })); }
       catch (e) { codesBox.textContent = /Could not find the function|PGRST202|404/.test(e.message || '') ? 'قائمة الأكواد تحتاج تشغيل ملف 07_security_review_fixes.sql في سوبابيس.' : 'تعذر تحميل الأكواد.'; return; }
       const items = (r && r.items) || [];
       if (!items.length) { codesBox.innerHTML = '<p class="sub">لا توجد أكواد صادرة بعد — أصدر كوداً من ملف العضوة (زر «🔑 كود بوابة النساء»).</p>'; return; }
@@ -6703,7 +6722,7 @@ function showWomenDirectory() {
       </div>`).join('');
       codesBox.querySelectorAll('[data-revoke-code]').forEach(btn => btn.onclick = async () => {
         if (!await confirmDlg('إلغاء هذا الكود؟ لن تتمكن صاحبته من الدخول به بعد الإلغاء.')) return;
-        try { const rr = await rpc('secure_revoke_women_code', { p_code_id: btn.dataset.revokeCode, p_passcode: S.code }); if (!rr || !rr.success) return toast((rr && rr.message) || 'تعذر الإلغاء'); toast('تم إلغاء الكود'); showWomenDirectory(); }
+        try { const rr = await op('secure_revoke_women_code', { p_code_id: btn.dataset.revokeCode, p_passcode: S.code }, () => ({ success: true })); if (!rr || !rr.success) return toast((rr && rr.message) || 'تعذر الإلغاء'); toast('تم إلغاء الكود'); showWomenDirectory(); }
         catch (e) { toast(e.message || 'تعذر الإلغاء'); }
       });
     })();
@@ -6784,11 +6803,12 @@ function showWomenDirectory() {
 /* الجولة 11 (ع-1): إصدار كود بوابة نساء لعضوة — الكود يظهر مرة واحدة فقط
    عند إصداره، ويصدره المالك/المحرر/مسؤول الفرع (داخل فرعه)؛ إصدار كود
    جديد للعضوة نفسها يلغي السابق. */
-async function issueWomenCode(m) {
+async function issueWomenCode(m, _verified) {
   if (!m || !isFemale(m)) return;
+  if (S.role === 'owner' && !_verified && !CFG.DEMO) return verifyOwner2FA(() => issueWomenCode(m, true));
   if (CFG.DEMO) return toast('إصدار أكواد البوابة متاح في النسخة الحية فقط');
   let r;
-  try { r = await rpc('secure_issue_women_code', { p_member_id: m.id, p_passcode: S.code }); }
+  try { r = await op('secure_issue_women_code', { p_member_id: m.id, p_passcode: S.code }, () => ({ success: false })); }
   catch (e) {
     if (/Could not find the function|PGRST202|404/.test(e.message || '')) return toast('إصدار أكواد البوابة يحتاج تشغيل ملف 07_security_review_fixes.sql في سوبابيس أولاً.');
     return toast(e.message || 'تعذر إصدار الكود');
@@ -6920,7 +6940,7 @@ function openWomenPortal() {
     if (!ok || !S.members.length) {
       /* بلا رمز عائلة لم تُجلب الشجرة أصلاً — الرمز الخادمي محفوظ 15 دقيقة،
          فلتدخل رمز العائلة (زر «دخول») ثم تعيد فتح البوابة. */
-      toast('تم التحقق — أدخلي رمز العائلة في الشجرة أولاً (زر «دخول») ثم أعيدي فتح البوابة.');
+      toast('تم التحقق من كودك — يلزم أيضاً رمز العائلة لعرض الشجرة: أدخليه من زر «دخول» ثم أعيدي فتح البوابة.');
       $('#profile').close();
       return;
     }
@@ -7008,6 +7028,7 @@ async function checkDailyAutoBackup() {
 
 function confirmRestoreBackup(bk) {
   if (!bk || !bk.data) return;
+  if (S.role !== 'owner') { toast('الاستعادة المحلية للمالك فقط وبعد التحقق الثنائي'); return; }
   const count = bk.stats?.members || (bk.data.members || []).length;
   const dateStr = new Date(bk.date).toLocaleString('ar-SA');
 
@@ -7045,7 +7066,7 @@ function confirmRestoreBackup(bk) {
 
   const doBtn = $('#btn-do-restore');
   if (doBtn) {
-    doBtn.onclick = () => {
+    doBtn.onclick = () => verifyOwner2FA(() => {
       saveAutoBackup(true);
       S.members = JSON.parse(JSON.stringify(bk.data.members || []));
       S.wives = JSON.parse(JSON.stringify(bk.data.wives || []));
@@ -7056,7 +7077,7 @@ function confirmRestoreBackup(bk) {
       showEvent();
       toast('✓ تمت الاستعادة محلياً في هذه الجلسة — تُفقد عند إعادة التحميل؛ للاستعادة الدائمة استخدم لقطات القاعدة');
       $('#profile').close();
-    };
+    });
   }
 
   const cancelBtn = $('#btn-cancel-restore');
