@@ -904,7 +904,7 @@ $('#profile-x').onclick = () => {
   if (S.zoomBack) { const z = S.zoomBack; S.zoomBack = null; evZoom(z.e, z.photos, z.idx); }
   else $('#profile').close();
 };
-$('#profile').addEventListener('close', () => { S.zoomBack = null; $('#profile-x').textContent = 'إغلاق'; $('#profile').classList.remove('wide'); });
+$('#profile').addEventListener('close', () => { S.zoomBack = null; $('#profile-x').textContent = 'إغلاق'; if (!$('#profile').open) $('#profile').classList.remove('wide', 'sections-center'); /* أُعيد فتحها فوراً: حدث الإغلاق المتأخر لا يزيل فئة الفتحة الجديدة */ });
 
 /* ---------- الإدارة: تعمل عبر دوال الخادم المؤمّنة، وفي التجربة على الذاكرة ---------- */
 /* حالة 2FA الخادمية (A-01): _owner2faToken حامل لرمز صادر من الخادم (15 دقيقة) —
@@ -1508,7 +1508,7 @@ const hijriShort = d => { try { return new Intl.DateTimeFormat('ar-SA-u-ca-islam
    ودليل النساء خارجها → ReferenceError عند عرض تاريخ تفصيلي. نُقلت للنطاق العام بنفس السلوك حرفياً. */
 const datePair = iso => { if (!iso) return ''; const h = hijriShort(new Date(iso + 'T00:00:00Z')); return `${h} (${iso.replaceAll('-', '/')}م)`; };
 const localDT = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-function showInfo(html) { $('#profile-body').dataset.id = ''; $('#profile-body').innerHTML = html; const p = $('#profile'); if (!p.open) p.showModal(); }
+function showInfo(html) { $('#profile-body').dataset.id = ''; $('#profile-body').innerHTML = html; const p = $('#profile'); p.classList.remove('sections-center'); if (!p.open) p.showModal(); }
 
 /* =====================================================================
    المستخدمون والصلاحيات (طلب المالك 18 ديسمبر 2026): يوزر فردي للأمين
@@ -4693,6 +4693,7 @@ function openFeaturesTable() {
   <input id="feat-search" type="search" placeholder="${T('ftSearchPh')}" autocomplete="off">
   <p class="sub" id="feat-noresults" hidden>${T('noResults')}</p>
   <div id="feat-list">${cats || `<p class="sub">${T('ftNoVisible')}</p>`}</div>`);
+  $('#profile').classList.add('sections-center'); /* في المنتصف على الكبير، سفلية بالجوال كما هي */
   const body = $('#profile-body'), inp = $('#feat-search');
   if (inp) inp.oninput = () => {
     const q = stripKin(normAr(inp.value || ''));
