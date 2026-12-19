@@ -4654,7 +4654,7 @@ function openFeaturesTable() {
     if (!body) return '';
     const n = (body.match(/<tr /g) || []).length;
     const collapsed = (S.featCollapsed || new Set()).has(ck);
-    return `<div class="fcat${collapsed ? ' collapsed' : ''}" data-cat="${ck}"><h4 class="fcat-h" data-cat-toggle="${ck}">${esc(title)} <span class="fcnt">(${n})</span></h4><table class="ftbl"><tbody>${body}</tbody></table></div>`;
+    return `<div class="fcat${collapsed ? ' collapsed' : ''}" data-cat="${ck}"><h4 class="fcat-h" data-cat-toggle="${ck}">${esc(title)} <span class="fcnt">${n}</span></h4><table class="ftbl"><tbody>${body}</tbody></table></div>`;
   };
   const admIds = ['m-export', 'm-annpost', 'm-inbox', 'm-branches', 'm-log', 'm-brep', 'm-snap', 'm-backups', 'm-settings', 'm-users', 'm-wlink', 'm-branch-perms', 'm-genstep', 'm-stats', 'm-ctl'];
   const cats = secHtml('adm', T('ftSecAdmin'), admIds.map(btnRows).join(''))
@@ -4665,25 +4665,29 @@ function openFeaturesTable() {
       }).join('')
     + secHtml('settings-profile', T('ftSecSettings'), FEATURES.filter(f => !f.btn && (isOwner || (featOn(f.key) && featRoleOk(f)))).map(rows).join(''));
   const total = FEATURES.filter(f => isOwner || (featOn(f.key) && featRoleOk(f))).length;
+  /* جمالية الأقسام سابقاً (حكم المالك 19 ديسمبر 2026): بطاقة قسم كقائمة الأقسام
+     القديمة — خلفية لوحية وحافة مستديرة وعنوان ذهبي بعدّاد، وصفوف كأزرار القائمة
+     بلا حدود جدول ولا ازدحام. تنسيق فقط: لا قرار إظهار ولا منطق إخفاء تغيّر. */
   showInfo(`<style>
-    .ftbl{width:100%;border-collapse:collapse;margin:0 0 10px}
-    .ftbl td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
-    .ftbl tr:hover td{background:rgba(245,158,11,.05)}
-    .ftbl .fname{cursor:pointer}
-    .ftbl .fname b{display:block;font-size:.95rem}
-    .ftbl .fname small{display:block;color:var(--mut);font-size:.82rem;margin-top:2px}
-    .ftbl .fctl{white-space:nowrap;text-align:left;width:150px}
-    .ftg{border:1px solid var(--line);background:var(--bg2);border-radius:8px;padding:4px 8px;margin-inline-start:4px;cursor:pointer;font-size:.8rem}
-    .ftg.on{border-color:var(--gold);color:var(--gold)}
-    .ftag{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:.72rem;color:var(--mut);margin-top:4px}
-    .ftag.on{color:var(--gold);border-color:var(--gold)}
-    .fcat h4{margin:14px 0 4px;color:var(--gold);cursor:pointer}
-    .fcat-h::before{content:'▾';color:var(--mut);font-size:.8rem;margin-inline-end:4px}
-    .fcat.collapsed .fcat-h::before{content:'▸'}
+    .fcat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;margin:0 0 10px}
+    .fcat-h{display:flex;align-items:center;gap:8px;margin:0;padding:10px 12px 6px;color:var(--gold);font-size:.98rem;font-weight:700;cursor:pointer;list-style:none}
+    .fcat-h::after{content:'▾';margin-inline-start:auto;color:var(--mut);font-size:.75rem}
+    .fcat.collapsed .fcat-h::after{content:'▸'}
     .fcat.collapsed table{display:none}
-    .fcnt{color:var(--mut);font-size:.8rem}
-    #feat-search{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);color:var(--tx);font-size:1rem;margin:6px 0 4px}
-    @media (max-width:640px){.ftbl,.ftbl tbody,.ftbl tr,.ftbl td{display:block;width:100%}.ftbl tr{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;padding:4px 8px}.ftbl td{border-bottom:none}.ftbl .fctl{width:auto;text-align:right;padding-top:0}}
+    .fcnt{font-size:.72rem;padding:2px 8px;border-radius:99px;background:rgba(245,158,11,.15);color:var(--gold);white-space:nowrap;font-weight:600}
+    .ftbl{width:100%;border-collapse:separate;border-spacing:0;margin:0}
+    .ftbl td{padding:8px 10px;vertical-align:middle;border-radius:8px}
+    .ftbl tr:hover td{background:rgba(245,158,11,.06)}
+    .ftbl .fname{cursor:pointer}
+    .ftbl .fname b{display:block;font-size:.95rem;font-weight:600}
+    .ftbl .fname small{display:block;color:var(--mut);font-size:.8rem;margin-top:1px}
+    .ftbl .fctl{white-space:nowrap;text-align:left;width:1%}
+    .ftg{border:1px solid var(--line);background:transparent;color:var(--mut);border-radius:99px;padding:3px 10px;margin-inline-start:4px;cursor:pointer;font-size:.78rem;font-weight:600}
+    .ftg.on{border-color:rgba(245,158,11,.55);background:rgba(245,158,11,.10);color:var(--gold)}
+    .ftag{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:0 8px;font-size:.72rem;color:var(--mut);margin-top:4px}
+    .ftag.on{color:var(--gold);border-color:rgba(245,158,11,.55)}
+    #feat-search{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--txt);font-size:1rem;margin:6px 0 12px}
+    @media (max-width:640px){.ftbl,.ftbl tbody{display:block;width:100%}.ftbl tr{display:flex;flex-wrap:wrap;align-items:center}.ftbl td{display:block}.ftbl .fname{flex:1 1 200px;min-width:0}.ftbl .fctl{width:auto;padding-top:2px}.fcat-h{padding:12px;font-size:1rem}.ftbl td{padding:10px 12px}}
   </style>
   <h2>${T('ftTitle')}</h2><p class="sub">${isOwner ? T('ftHintOwner') : T('ftHintVisitor')} · ${T('ftCount').replace('{v}', total).replace('{t}', FEATURES.length)}</p>
   <input id="feat-search" type="search" placeholder="${T('ftSearchPh')}" autocomplete="off">
@@ -4718,7 +4722,7 @@ function openFeaturesTable() {
 /* ربط زرّي جدول الميزات بتفويض نقر على مستوى المستند (بدل onclick مباشر على الزر):
    يبقى يعمل حتى لو أُعيد بناء الترويسة أو القائمة لاحقاً، ويستدعي openFeaturesTable مرة واحدة لكل نقرة.
    (الجولة السادسة: الزران كانا ميتين عند عمر رغم سلامة الربط المباشر في الجهاز — تفويض + رفع ?v= ينهيان أي نسخة قديمة محفوظة أو ربط ضائع.) */
-/* دمج كامل: مدخل واحد «الأقسام والميزات» — ملخص القائمة يفتح اللوحة الموحدة،
+/* دمج كامل: مدخل واحد «الأقسام» — ملخص القائمة يفتح اللوحة الموحدة،
    وقائمة الأزرار القديمة تبقى مخفية أهداف نقر فقط لا لوحة ثانية */
 document.addEventListener('click', e => {
   if (e.target.closest('#m-features')) { openFeaturesTable(); return; }
@@ -9324,8 +9328,8 @@ I18N = {
     evTypeDefault: 'مناسبة',
     evPrev: 'السابقة',
     evNext: 'التالية',
-    menuSummary: 'الأقسام والميزات',
-    btnFeatures: '✨ الأقسام والميزات',
+    menuSummary: 'الأقسام',
+    btnFeatures: 'الأقسام',
     tglSec: 'إظهار / إخفاء العناصر',
     dirMember: 'عضو',
     dirMembers: 'عضو',
@@ -9360,12 +9364,12 @@ I18N = {
     advDead: 'المتوفون رحمهم الله',
     advActive: '⚙️ تصفية نشطة:',
     advClear: '✕ مسح التصفية',
-    ftTitle: '✨ الأقسام والميزات',
+    ftTitle: 'الأقسام',
     ftSecAdmin: '🛠️ الإدارة',
     ftSecSettings: '⚙️ إعدادات وملف العضو',
     ftMenuOnly: 'إدارة',
     ftHintOwner: 'كل قسم تحته ميزاته: اضغط اسم الميزة لفتحها، و«ظاهرة/مخفية» لإظهارها للأفراد أو إخفائها عنهم، و«تثبيت» للشريط أعلى الصفحة (حتى 6 بطاقات).',
-    ftHintVisitor: 'الأقسام والميزات التي أظهرها المالك — اضغط على الاسم لفتحها.',
+    ftHintVisitor: 'الأقسام التي أظهرها المالك — اضغط على الاسم لفتحها.',
     ftCount: '{v} من {t} ميزة',
     ftSearchPh: '🔍 ابحث عن ميزة…',
     ftNoVisible: 'لا ميزات ظاهرة بعد.',
@@ -9592,8 +9596,8 @@ I18N = {
     evTypeDefault: 'Event',
     evPrev: 'Previous',
     evNext: 'Next',
-    menuSummary: 'Sections & Features',
-    btnFeatures: '✨ Sections & Features',
+    menuSummary: 'Sections',
+    btnFeatures: 'Sections',
     tglSec: 'Show / Hide Items',
     dirMember: 'member',
     dirMembers: 'members',
@@ -9628,12 +9632,12 @@ I18N = {
     advDead: 'Deceased only',
     advActive: '⚙️ Active filter:',
     advClear: '✕ Clear filters',
-    ftTitle: '✨ Sections & Features',
+    ftTitle: 'Sections',
     ftSecAdmin: '🛠️ Admin',
     ftSecSettings: '⚙️ Settings & Member Profile',
     ftMenuOnly: 'Admin',
     ftHintOwner: 'Each section lists its features: click a name to open it, “Visible/Hidden” to show or hide it for members, and “Pin” for the top strip (up to 6 cards).',
-    ftHintVisitor: 'Sections and features shown by the owner — click a name to open it.',
+    ftHintVisitor: 'Sections shown by the owner — click a name to open it.',
     ftCount: '{v} of {t} features',
     ftSearchPh: '🔍 Search for a feature…',
     ftNoVisible: 'No features shown yet.',
