@@ -1415,13 +1415,17 @@ $('#m-settings').onclick = () => {
       try { const r = await rpc('get_family_secretary', {}); return r || {}; }
       catch (e) { console.warn('[almatarid]', e); try { return JSON.parse(localStorage.getItem('almatarid_family_secretary') || 'null') || {}; } catch (e2) { return {}; } }
     })();
+    /* 19 ديسمبر 2026 بأمر المالك: اسم أمين الأسرة لا يُكتب أبداً — يُختار من أعضاء الشجرة فقط */
+    const secMembers = S.members.filter(m => m.is_alive !== false && !m.name_masked).sort(byName);
+    const secParts = _officeNameParts(sec.name || '');
+    const secCur = secParts.length ? secMembers.find(m => { const p = _officeNameParts(cardLongName(m)); return secParts.every((w, i) => p[i] === w); }) : null;
     openForm('إعدادات الوصول وحساب المالك (2FA)', [
       { k: 'mode', label: 'وضع الوصول', val: mode, type: 'select', opts: [['family_code', 'رمز العائلة (الشجرة محمية)'], ['open_link', 'رابط مفتوح (الهواتف للمحررين فقط)']] },
       { k: 'women', label: 'أسماء النساء لبقية الزوار (المالك والمحرر ومسؤول الفرع داخل فرعه يرونها دائمًا)', val: S.womenVisible ? '1' : '0', type: 'select', opts: [['1', 'ظاهرة'], ['0', 'مخفية — تظهر «ابنة/زوجة فلان»']] },
       { k: 'pin2fa', label: hasPin ? 'رمز المصادقة الثنائية 2FA الجديد (6-8 أرقام، فارغ = بلا تغيير)' : 'رمز المصادقة الثنائية 2FA الجديد (6-8 أرقام — لم يُعيَّن بعد، أدخله لتفعيله؛ مطلوب لحفظ الإعدادات الحساسة)', val: '', type: 'password' },
       { k: 'fam', label: 'رمز عائلة جديد (فارغ = بلا تغيير، 8 خانات فأكثر غير متسلسلة)', type: 'password' },
       { k: 'ed', label: 'رمز محرر جديد (فارغ = بلا تغيير، 8 خانات فأكثر غير متسلسلة)', type: 'password' },
-      { k: 'secName', label: 'أمين الأسرة — الاسم (يستقبل آراء «أخرى» في التصويت على واتساب)', val: sec.name || '' },
+      { k: 'secMember', label: 'أمين الأسرة — اختره من أعضاء الشجرة (يستقبل آراء «أخرى» في التصويت على واتساب)', val: secCur ? secCur.id : (sec.name ? '__keep' : ''), type: 'select', opts: [['', '— بلا تعيين —'], ...(sec.name && !secCur ? [['__keep', sec.name + ' (المعيّن حالياً)']] : []), ...secMembers.map(m => [m.id, cardLongName(m)])] },
       { k: 'secPhone', label: 'أمين الأسرة — الجوال (05xxxxxxxx أو 9665xxxxxxxx، فارغ = بلا تعيين)', val: sec.phone || '' }], async d => {
       if (d.fam) {
         const nf = d.fam.trim();
@@ -1464,9 +1468,11 @@ $('#m-settings').onclick = () => {
           const norm = ph.startsWith('0') ? '966' + ph.slice(1) : ph;
           if (!/^9665\d{8}$/.test(norm)) return toast('جوال أمين الأسرة: 05xxxxxxxx أو 9665xxxxxxxx.');
         }
+        const secM = d.secMember && d.secMember !== '__keep' ? S.byId.get(d.secMember) : null;
+        const secName = secM ? cardLongName(secM) : (d.secMember === '__keep' ? (sec.name || '') : '');
         try {
-          await op('secure_set_family_secretary', { p_passcode: S.code, p_name: (d.secName || '').trim(), p_phone: ph }, () => {
-            localStorage.setItem('almatarid_family_secretary', JSON.stringify({ name: (d.secName || '').trim(), phone: ph }));
+          await op('secure_set_family_secretary', { p_passcode: S.code, p_name: secName, p_phone: ph }, () => {
+            localStorage.setItem('almatarid_family_secretary', JSON.stringify({ name: secName, phone: ph }));
           });
         } catch (e) {
           if (/Could not find the function|PGRST202|404/.test(e.message || '')) { toast('تم حفظ باقي الإعدادات، لكن أمين الأسرة لم يُحفظ خادمياً: ملف (06_family_secretary.sql) لم يُشغَّل بعد — شغّله في سوبابيس أولاً ثم أعد تعيينه.'); return; }
@@ -1487,6 +1493,9 @@ $('#m-settings').onclick = () => {
       }
       toast('تم الحفظ وتحديث إعدادات المصادقة الثنائية بنجاح');
     });
+    /* اختيار الأمين من القائمة يعبئ جواله من بياناته إن وجد، ويبقى قابلاً للتعديل */
+    const secSel = document.querySelector('#form-fields [name=secMember]'), secPh = document.querySelector('#form-fields [name=secPhone]');
+    if (secSel && secPh) secSel.addEventListener('change', () => { const m = S.byId.get(secSel.value); if (m && m.phone) secPh.value = m.phone; });
   });
 };
 
@@ -4528,14 +4537,23 @@ const featByKey = k => FEATURES.find(f => f.key === k);
    أو صلاحية مستخدم (perm)؛ بلا قيد = كل الأدوار. المالك يملك كل الصلاحيات. */
 const featRoleOk = f => !!f && ((!f.role && !f.roles) || f.role === S.role || (f.roles || []).includes(S.role) || (!!f.perm && hasPerm(f.perm)));
 const pinTotal = () => (S.featured || []).length + (S.pinnedFeatures || []).length;
-const LS_VIS = 'almatarid_visible_features', LS_PIN = 'almatarid_pinned_features';
+const LS_VIS = 'almatarid_visible_features', LS_PIN = 'almatarid_pinned_features', LS_PIN_DIRTY = 'almatarid_pinned_dirty';
 async function loadFeatureFlags() {
   /* في DEMO يعمل load() متزامناً أثناء تقييم السكربت وقبل الوصول لتعريف FEATURES — انتظار microtask
      واحد يؤجل تطبيق الأعلام إلى ما بعد اكتمال التقييم (في الإنتاج load() ينتظر RPC أصلاً فلا أثر) */
   await Promise.resolve();
-  let v = null, p = null;
+  let v = null, p = null, pLocal = null;
+  try { pLocal = JSON.parse(localStorage.getItem(LS_PIN) || 'null'); } catch (e) { console.warn('[almatarid]', e); }
   if (!CFG.DEMO) { try { const r = await rpc('get_feature_flags', {}); if (r && r.success !== false) { v = r.visible; p = r.pinned; } } catch (e) { console.warn('[almatarid]', e); /* SQL التجريبي لم يُشغَّل بعد — احتياط localStorage */ } }
-  if (v == null) { try { v = JSON.parse(localStorage.getItem(LS_VIS) || 'null'); p = JSON.parse(localStorage.getItem(LS_PIN) || 'null'); } catch (e) { console.warn('[almatarid]', e); } }
+  if (v == null) { try { v = JSON.parse(localStorage.getItem(LS_VIS) || 'null'); p = pLocal; } catch (e) { console.warn('[almatarid]', e); } }
+  /* إصلاح 19 ديسمبر 2026 (لقطتا المالك: التثبيت يختفي بعد التحديث): الحفظ الخادمي قد يفشل
+     (بوابة 2FA) فيبقى التثبيت في localStorage وحده، ثم تنجح قراءة الخادم القديمة عند التحديث
+     فتتجاهله. إن كان الحفظ المحلي غير مُرحَّل (علامة dirty) أو تثبيت محلي لا يعرفه الخادم
+     (حالة ما قبل الإصلاح) فالمحلي هو المعتمد حتى ينجح حفظ خادمي — تثبيتاً كان أو إلغاءً. */
+  else if (Array.isArray(pLocal) && (localStorage.getItem(LS_PIN_DIRTY) || (pLocal.length && JSON.stringify(pLocal) !== JSON.stringify(p || [])))) {
+    p = pLocal;
+    try { localStorage.setItem(LS_PIN_DIRTY, '1'); } catch (e) { console.warn('[almatarid]', e); }
+  }
   if (Array.isArray(v)) S.visibleFeatures = v.filter(k => featByKey(k) || (typeof k === 'string' && k[0] === '-' && featByKey(k.slice(1))?.def)); /* الجولة 14: إبقاء إخفاء الأقسام الأساسية الصريح '-key' */
   if (Array.isArray(p)) S.pinnedFeatures = p.filter(k => { const f = featByKey(k); return f && f.btn && !NO_STRIP_PIN.includes(k); });
   applyFeatureVisibility(); renderFeat();
@@ -4543,8 +4561,15 @@ async function loadFeatureFlags() {
 async function saveFeatureFlags() {
   try { localStorage.setItem(LS_VIS, JSON.stringify(S.visibleFeatures)); localStorage.setItem(LS_PIN, JSON.stringify(S.pinnedFeatures)); } catch (e) { console.warn('[almatarid]', e); }
   if (CFG.DEMO) return;
-  try { await op('secure_set_feature_flags', { p_passcode: S.code, p_visible: S.visibleFeatures, p_pinned: S.pinnedFeatures }, () => { }); }
-  catch (e) { console.warn('[almatarid]', e); toast(/تحقق بخطوتين|2FA/.test(e.message || '') ? e.message : 'حُفظ محلياً فقط — شغّل database/02_trial_additions.sql في Supabase'); }
+  try {
+    await op('secure_set_feature_flags', { p_passcode: S.code, p_visible: S.visibleFeatures, p_pinned: S.pinnedFeatures }, () => { });
+    try { localStorage.removeItem(LS_PIN_DIRTY); } catch (e) { console.warn('[almatarid]', e); } /* رُحّل للخادم — الخادم معتمد من جديد */
+  }
+  catch (e) {
+    console.warn('[almatarid]', e);
+    try { localStorage.setItem(LS_PIN_DIRTY, '1'); } catch (e2) { console.warn('[almatarid]', e2); } /* لم يصل الخادم — المحلي معتمد عند التحديث */
+    toast(/تحقق بخطوتين|2FA/.test(e.message || '') ? e.message : 'حُفظ محلياً فقط — شغّل database/02_trial_additions.sql في Supabase');
+  }
 }
 /* تطبيق الإخفاء على أزرار القائمة + زرّي الترويسة المرتبطين بميزتين (التنبيهات 21، اللغة 17).
    لا يُظهر زراً أخفاه applyRole حسب الدور أبداً — الإخفاء هنا إضافي فقط. */
