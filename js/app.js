@@ -130,48 +130,144 @@ const familyKindOf = k => FAMILY_LS[k] || (FAMILY_LS_PREFIX.find(([pre]) => k.st
 const familyKeyOf = kind => Object.keys(FAMILY_LS).find(k => FAMILY_LS[k] === kind) || (FAMILY_LS_PREFIX.find(([, pre]) => kind.startsWith(pre)) ? FAMILY_LS_PREFIX.find(([, pre]) => kind.startsWith(pre))[0] + kind.slice(FAMILY_LS_PREFIX.find(([, pre]) => kind.startsWith(pre))[1].length) : null);
 const familyEmpty = v => v == null || v === '' || (Array.isArray(v) ? !v.length : typeof v === 'object' ? !Object.keys(v).length : false);
 let familyServer = false, familySuppress = false;
-function pushFamily(kind, items) {
-  if (CFG.DEMO || !familyServer || !S.code || familySuppress) return;
-  rpc('secure_save_family_state', { p_passcode: S.code, p_kind: kind, p_items: items })
-    .then(r => { if (!r || r.success === false) toast('حُفظ محلياً فقط — لم يصل الخادم'); })
-    .catch(() => toast('حُفظ محلياً فقط — لم يصل الخادم'));
+/* إصلاح مراجعة 19 ديسمبر (1، 2، 3، 5، 6):
+   1) الحفظ دمج على مستوى العنصر (أساس ← محلي ← أحدث نسخة خادمية) بدل استبدال القسم كاملاً،
+      فلا يمحو حفظُ جهازٍ ما أضافه جهاز آخر؛ والحفظات متسلسلة في طابور واحد.
+   2) الخادم مرجع لكل قسم يحمله ولو فارغاً، فيصل الحذف كل الأجهزة ولا يعود المحذوف.
+   3) تعديل قبل اكتمال التحميل يُحفظ في طابور ويُدمج بعده بدل أن يضيع.
+   5) حساب الصندوق يُرشَّح خادمياً (SQL 14: get_family_state_v2) ولا يُرحَّل ولا يبقى على جهاز غير المخوَّل.
+   6) الخروج يمسح نسخ الأقسام المؤكدة خادمياً من الجهاز بعد إفراغ الطابور. */
+const FAMILY_PRIVATE = new Set(['fund_account', 'fund_viewers']);
+const familyPrivateOk = () => S.role === 'owner' || hasPerm('fund.details');
+const familyBase = {};
+const familyPending = {};
+let familyV2 = null, familyChain = Promise.resolve();
+const famItemKey = x => x && typeof x === 'object' ? (x.id != null ? 'i:' + x.id : x.name != null ? 'n:' + String(x.name).trim() : 'j:' + JSON.stringify(x)) : 'v:' + JSON.stringify(x);
+function familyMerge(base, local, server) {
+  if (!Array.isArray(local)) return local; /* كائن مفرد (حساب، أمين، مشاهدون): آخر كاتب */
+  const b = new Map((Array.isArray(base) ? base : []).map(x => [famItemKey(x), JSON.stringify(x)]));
+  const l = new Map(local.map(x => [famItemKey(x), x]));
+  /* ما حذفه هذا الجهاز من الأساس يُحذف، وما أضافه غيره يبقى */
+  const out = (Array.isArray(server) ? server : []).filter(x => { const k = famItemKey(x); return l.has(k) || !b.has(k); });
+  const idx = new Map(out.map((x, i) => [famItemKey(x), i]));
+  const front = [], back = [];
+  const firstOld = local.findIndex(x => b.has(famItemKey(x))); /* الجديد قبل أول عنصر قديم يُضاف في الأعلى */
+  local.forEach((x, i) => {
+    const k = famItemKey(x);
+    if (b.has(k) && b.get(k) === JSON.stringify(x)) return; /* لم يتغير هنا */
+    if (idx.has(k)) out[idx.get(k)] = x; else (firstOld < 0 || i < firstOld ? front : back).push(x);
+  });
+  return [...front, ...out, ...back];
+}
+async function familyFetch(kind) {
+  if (familyV2 !== false) {
+    try { const r = await rpc('get_family_state_v2', { p_passcode: S.code, p_kind: kind || null }); familyV2 = true; return r; }
+    catch (e) { if (!_sql09Missing(e)) throw e; familyV2 = false; /* SQL 14 لم يُشغَّل بعد */ }
+  }
+  return rpc('get_family_state', { p_passcode: S.code });
+}
+function familyWriteLocal(kind, items) {
+  const k = familyKeyOf(kind); if (!k) return;
+  familySuppress = true;
+  try { if (items == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(items)); } catch (e) { console.warn('[almatarid]', e); } finally { familySuppress = false; }
+}
+/* الفرق بين الأساس والمحلي: ما أُضيف أو عُدّل (أمامي/خلفي) وما حُذف — يُطبَّق ذرّياً على الخادم */
+function familyDiff(base, local) {
+  const b = new Map((Array.isArray(base) ? base : []).map(x => [famItemKey(x), JSON.stringify(x)]));
+  const l = new Set(local.map(famItemKey));
+  const put = [], putFront = [];
+  const firstOld = local.findIndex(x => b.has(famItemKey(x)));
+  local.forEach((x, i) => { const k = famItemKey(x); if (b.has(k) && b.get(k) === JSON.stringify(x)) return; (!b.has(k) && (firstOld < 0 || i < firstOld) ? putFront : put).push(x); });
+  /* المحذوف يُرسل عنصراً كاملاً لا مفتاحاً: الخادم يطابقه بالمساواة، فيصح حذف ما لا id له ولا name */
+  return { put, putFront, del: (Array.isArray(base) ? base : []).filter(x => !l.has(famItemKey(x))) };
+}
+let familyMergeRpc = null; /* null غير معروف، false: SQL 14 لم يُشغَّل */
+async function familySaveMerged(kind, base, items) {
+  try {
+    let merged;
+    if (Array.isArray(items) && familyMergeRpc !== false) {
+      /* SQL 14: دمج ذرّي بقفل على الخادم — لا سباق بين جهازين يحفظان معاً */
+      const d = familyDiff(base, items);
+      try {
+        const w = await rpc('secure_merge_family_state', { p_passcode: S.code, p_kind: kind, p_put: d.put, p_put_front: d.putFront, p_delete: d.del });
+        familyMergeRpc = true;
+        if (!w || w.success === false) { toast((w && w.message) || 'حُفظ محلياً فقط — لم يصل الخادم'); return false; }
+        merged = Array.isArray(w.items) ? w.items : familyMerge(base, items, undefined);
+      } catch (e) { if (!_sql09Missing(e)) throw e; familyMergeRpc = false; }
+    }
+    if (merged === undefined) { /* قبل SQL 14: دمج بالعميل فوق أحدث نسخة خادمية */
+      const r = await familyFetch(kind);
+      merged = familyMerge(base, items, r && r.state ? r.state[kind] : undefined);
+      const w = await rpc('secure_save_family_state', { p_passcode: S.code, p_kind: kind, p_items: merged });
+      if (!w || w.success === false) { toast('حُفظ محلياً فقط — لم يصل الخادم'); return false; }
+    }
+    familyBase[kind] = merged;
+    familyWriteLocal(kind, merged);
+    return true;
+  } catch (e) { console.warn('[almatarid]', e); toast('حُفظ محلياً فقط — لم يصل الخادم'); return false; }
+}
+function pushFamily(kind, items, prev) {
+  if (CFG.DEMO || !S.code || familySuppress) return;
+  if (!familyServer) { /* قبل اكتمال التحميل: احفظ الأساس الأول وآخر قيمة، وتُدمج بعد التحميل */
+    if (!familyPending[kind]) familyPending[kind] = { base: prev };
+    familyPending[kind].items = items;
+    return;
+  }
+  const base = kind in familyBase ? familyBase[kind] : prev;
+  familyChain = familyChain.then(() => familySaveMerged(kind, base, items)).catch(e => console.warn('[almatarid]', e));
 }
 (function patchFamilyLs() {
   const orig = localStorage.setItem.bind(localStorage);
   localStorage.setItem = (k, v) => {
+    const kind = !familySuppress && familyKindOf(k);
+    let prev; if (kind) { try { prev = JSON.parse(localStorage.getItem(k)); } catch (e) { prev = undefined; } }
     orig(k, v);
-    const kind = familyKindOf(k);
-    if (kind && !familySuppress) { try { pushFamily(kind, JSON.parse(v)); } catch (e) { /* قيمة غير JSON تبقى محلية */ } }
+    if (kind) { try { pushFamily(kind, JSON.parse(v), prev); } catch (e) { /* قيمة غير JSON تبقى محلية */ } }
   };
 })();
+async function familyClearLocal() {
+  if (!familyServer) return; /* بلا خادم مؤكد: النسخة المحلية هي الوحيدة — لا تُمسح */
+  try { await familyChain; } catch (e) { console.warn('[almatarid]', e); }
+  Object.keys(familyBase).concat([...FAMILY_PRIVATE]).forEach(kind => {
+    if (familyPending[kind]) return;
+    const k = familyKeyOf(kind); if (k) try { localStorage.removeItem(k); } catch (e) { console.warn('[almatarid]', e); }
+  });
+}
 async function loadFamilyState() {
   if (CFG.DEMO || !S.code) return;
   try {
-    const r = await rpc('get_family_state', { p_passcode: S.code });
+    const r = await familyFetch(null);
     if (!r || r.success === false || !r.state) return;
-    familyServer = true; window.__familyServer = true;
+    const state = r.state;
     const local = {};
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i), kind = k && familyKindOf(k);
       if (!kind) continue;
       try { const v = JSON.parse(localStorage.getItem(k)); if (!familyEmpty(v)) local[kind] = v; } catch (e) { /* تجاهل */ }
     }
-    familySuppress = true;
-    try {
-      Object.entries(r.state).forEach(([kind, items]) => {
-        const k = familyKeyOf(kind);
-        if (k && !familyEmpty(items)) localStorage.setItem(k, JSON.stringify(items));
-      });
-    } finally { familySuppress = false; }
-    const toMigrate = Object.keys(local).filter(kind => familyEmpty(r.state[kind]));
+    /* 2) كل قسم يحمله الخادم — ولو فارغاً — هو المرجع؛ إلا ما عليه تعديل معلّق فيُدمج أدناه */
+    /* حماية: قبل أول ترحيل على جهاز المالك/المحرر لا يُمحى محليٌّ ممتلئ بقسم خادمي فارغ — يُرحَّل بدلاً من ذلك */
+    const unmigrated = !localStorage.getItem('almatarid_family_migrated') && canEdit();
+    const keepLocal = kind => unmigrated && familyEmpty(state[kind]) && local[kind] !== undefined;
+    Object.entries(state).forEach(([kind, items]) => { if (keepLocal(kind)) return; familyBase[kind] = items; if (!familyPending[kind]) familyWriteLocal(kind, items); });
+    /* 5) SQL 14 يحجب حساب الصندوق عن غير المخوَّل — امسح أي نسخة قديمة منه على هذا الجهاز */
+    if (familyV2 && !familyPrivateOk()) FAMILY_PRIVATE.forEach(kind => { if (!(kind in state)) { const k = familyKeyOf(kind); if (k) try { localStorage.removeItem(k); } catch (e) { console.warn('[almatarid]', e); } } });
+    familyServer = true; window.__familyServer = true;
+    /* الترحيل لقسم لا يعرفه الخادم إطلاقاً فقط؛ وحساب الصندوق لا يرحّله إلا المخوَّل */
+    const toMigrate = Object.keys(local).filter(kind => (!(kind in state) || keepLocal(kind)) && !familyPending[kind] && (!FAMILY_PRIVATE.has(kind) || familyPrivateOk()));
     if (toMigrate.length && !localStorage.getItem('almatarid_family_migrated') && (canEdit() || S.role === 'family' || S.role === 'branch')) {
       let ok = true;
       for (const kind of toMigrate) {
         const w = await rpc('secure_save_family_state', { p_passcode: S.code, p_kind: kind, p_items: local[kind] }).catch(() => null);
-        if (!w || w.success === false) ok = false;
+        if (!w || w.success === false) ok = false; else familyBase[kind] = local[kind];
       }
       if (ok) { localStorage.setItem('almatarid_family_migrated', '1'); toast('✅ رُحّلت أقسام الأسرة إلى الخادم'); }
     }
+    /* 3) دمج التعديلات المعلّقة فوق نسخة الخادم */
+    Object.keys(familyPending).forEach(kind => {
+      const pd = familyPending[kind]; delete familyPending[kind];
+      familyChain = familyChain.then(() => familySaveMerged(kind, pd.base, pd.items)).catch(e => console.warn('[almatarid]', e));
+    });
   } catch (e) { /* SQL 13 لم يُشغَّل بعد — احتياط محلي كما كان */ }
 }
 
@@ -290,13 +386,13 @@ function applyRole() {
   syncToggles();
 }
 $('#btn-login').onclick = async () => {
-  if (S.role === 'user') { if (await confirmDlg(T('confirmLogout'))) { sessionStorage.removeItem('code'); sessionStorage.removeItem('almatarid_user_token'); location.reload(); } return; }
+  if (S.role === 'user') { if (await confirmDlg(T('confirmLogout'))) { await familyClearLocal(); sessionStorage.removeItem('code'); sessionStorage.removeItem('almatarid_user_token'); location.reload(); } return; }
   if (CFG.DEMO) {  // تجربة الأدوار: زائر ثم مالك ثم مسؤول فرع
     S.role = S.role === 'visitor' ? 'owner' : S.role === 'owner' ? 'branch' : 'visitor'; S.code = 'demo';
     S.branch = S.role === 'branch' ? { root_id: S.branches[0]?.root_id || (S.kids.get(S.roots[0]?.id) || [])[0]?.id } : null;
     applyRole(); return render();
   }
-  if (S.role && S.role !== 'visitor') { if (await confirmDlg(T('confirmLogout'))) { sessionStorage.removeItem('code'); sessionStorage.removeItem('almatarid_user_token'); sessionStorage.removeItem('almatarid_women_auth'); _womenToken = null; _womenTokenExp = 0; await clearCachedBundle().catch(() => {}); location.reload(); } } else showGate();
+  if (S.role && S.role !== 'visitor') { if (await confirmDlg(T('confirmLogout'))) { await familyClearLocal(); sessionStorage.removeItem('code'); sessionStorage.removeItem('almatarid_user_token'); sessionStorage.removeItem('almatarid_women_auth'); _womenToken = null; _womenTokenExp = 0; await clearCachedBundle().catch(() => {}); location.reload(); } } else showGate();
 };
 
 /* ---------- الفهارس ---------- */
@@ -4712,8 +4808,10 @@ function openFeature(key) {
   if (f.kind === 'profile') { const r = S.roots && S.roots[0]; if (r) profile(r.id); return; }
   toast(f.desc);
 }
-async function toggleFeatureVisibility(key) {
+async function toggleFeatureVisibility(key, _verified) {
   if (S.role !== 'owner' && !hasPerm('settings.features')) { toast(T('toastVisOwnerOnly')); return; }
+  /* إصلاح 10: التحقق الثنائي قبل أي تغيير — الإلغاء لا يترك تغييراً معروضاً غير محفوظ */
+  if (S.role === 'owner' && !_verified && !CFG.DEMO && !_owner2faTokenFresh()) return verifyOwner2FA(() => toggleFeatureVisibility(key, true));
   const f = featByKey(key); if (!f) return;
   /* الجولة 14: الأقسام الأساسية (def) ظاهرة افتراضياً — إخفاؤها يُحفظ '-key' وإظهارها يحذف العلامة،
      وبقية الميزات كما كانت: وجود المفتاح = ظاهرة. */
@@ -4723,10 +4821,11 @@ async function toggleFeatureVisibility(key) {
   if (wasOn) S.pinnedFeatures = (S.pinnedFeatures || []).filter(k => k !== key); /* إخفاء ميزة مثبّتة يلغي تثبيتها */
   S.visibleFeatures = vis;
   applyFeatureVisibility(); renderFeat(); openFeaturesTable();
-  if (await saveFeatureFlags()) toast(!wasOn ? T('toastShown') + fname(f) : T('toastHidden') + fname(f));
+  if (await saveFeatureFlags(_verified)) toast(!wasOn ? T('toastShown') + fname(f) : T('toastHidden') + fname(f));
 }
-async function toggleFeaturePin(key) {
+async function toggleFeaturePin(key, _verified) {
   if (S.role !== 'owner' && !hasPerm('settings.features')) { toast(T('toastPinOwnerOnly')); return; }
+  if (S.role === 'owner' && !_verified && !CFG.DEMO && !_owner2faTokenFresh()) return verifyOwner2FA(() => toggleFeaturePin(key, true));
   const f = featByKey(key); if (!f || !f.btn) return;
   if (NO_STRIP_PIN.includes(key)) { toast(T('toastPinHeader')); return; }
   if (!featOn(key)) { toast(T('toastPinFirst')); return; }
@@ -4735,7 +4834,7 @@ async function toggleFeaturePin(key) {
   pins.has(key) ? pins.delete(key) : pins.add(key);
   S.pinnedFeatures = FEATURES.map(x => x.key).filter(k => pins.has(k));
   renderFeat(); openFeaturesTable();
-  if (await saveFeatureFlags()) toast(pins.has(key) ? T('pinAdded') + fname(f) : T('pinRemoved'));
+  if (await saveFeatureFlags(_verified)) toast(pins.has(key) ? T('pinAdded') + fname(f) : T('pinRemoved'));
 }
 /* جدول الميزات المنبثق: مجمّع حسب الفئة + بحث أعلى الصفحة؛ الصف قابل للنقر لفتح الميزة؛
    للمالك مفتاح إظهار/إخفاء + زر تثبيت في كل صف — الجدول نفسه لوحة تحكم الإظهار. */
@@ -4777,7 +4876,9 @@ function openFeaturesTable() {
     return `<div class="fcat${collapsed ? ' collapsed' : ''}" data-cat="${ck}"><h4 class="fcat-h" data-cat-toggle="${ck}">${esc(title)}${S.role === 'owner' ? ` <span class="fcnt">${n}</span>` : ''}</h4><table class="ftbl"><tbody>${body}</tbody></table></div>`;
   };
   const admIds = ['m-export', 'm-annpost', 'm-inbox', 'm-branches', 'm-log', 'm-brep', 'm-snap', 'm-backups', 'm-settings', 'm-users', 'm-wlink', 'm-branch-perms', 'm-genstep', 'm-stats', 'm-ctl'];
-  const cats = secHtml('adm', T('ftSecAdmin'), admIds.map(btnRows).join(''))
+  /* إصلاح 14: قسم الإدارة للمالك والمحرر وأصحاب صلاحيات الإدارة فقط — لا لمسؤول الفرع ولا العائلة */
+  const admOk = S.role === 'owner' || canEdit() || (S.role === 'user' && (S.perms || []).length > 0); /* صفوفه نفسها مفلترة بحراس أدوارها */
+  const cats = (admOk ? secHtml('adm', T('ftSecAdmin'), admIds.map(btnRows).join('')) : '')
     + [...document.querySelectorAll('.menu-sec')].map(sec => {
         const sum = sec.querySelector('summary');
         const ids = [...sec.querySelectorAll('button[id]')].map(b => b.id);
