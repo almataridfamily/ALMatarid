@@ -4675,7 +4675,7 @@ async function toggleFeaturePin(key) {
 function openFeaturesTable() {
   const isOwner = S.role === 'owner' || hasPerm('settings.features'); /* توحيد: من له صلاحية الميزات يرى مفاتيحها كما يعمل حارس التبديل */
   const prevQ = document.getElementById('feat-search')?.value || ''; /* حفظ نص البحث عند إعادة رسم الجدول بعد مفتاح */
-  const LOCAL_KEYS = new Set(['council-decrees','family-fund','member-stories','notables-biographies','doc-archive','cemeteries','family-news','family-vote','careers-dir','time-capsule','help-requests','life-story','transcribe','daily-backup','personal-invites']);
+  const LOCAL_KEYS = new Set(['family-fund','member-stories','notables-biographies','doc-archive','cemeteries','family-news','family-vote','careers-dir','time-capsule','help-requests','life-story','transcribe','daily-backup','personal-invites']);
   const rows = f => {
     const vis = featOn(f.key), pinned = (S.pinnedFeatures || []).includes(f.key);
     const ownerOnly = S.role === 'owner';
@@ -15175,12 +15175,57 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
     if (seed.status === 'current' && allOffices.some(o => o.office === seed.office && o.status === 'current')) return;
     allOffices.push({ ...seed });
   });
-  const saveMembers = () => { try { localStorage.setItem('almatarid_council_members', JSON.stringify(allMembers)); } catch (e) { console.warn('[almatarid]', e); } };
-  const saveOffices = () => { try { localStorage.setItem('almatarid_council_offices', JSON.stringify(allOffices)); } catch (e) { console.warn('[almatarid]', e); } };
+  const saveMembers = () => { try { localStorage.setItem('almatarid_council_members', JSON.stringify(allMembers)); } catch (e) { console.warn('[almatarid]', e); } pushCouncil('members'); };
+  const saveOffices = () => { try { localStorage.setItem('almatarid_council_offices', JSON.stringify(allOffices)); } catch (e) { console.warn('[almatarid]', e); } pushCouncil('offices'); };
+  const saveDecrees = () => { try { localStorage.setItem('almatarid_council_decrees', JSON.stringify(allDecrees)); } catch (e) { console.warn('[almatarid]', e); } pushCouncil('decrees'); };
   /* لجان الأسرة: { meta: {key:{tasks,formedDate,status}}, members: [{id,committee,memberId,name,role,status,term,startDate,endDate}] } */
   const readCommittees = () => { try { const d = JSON.parse(localStorage.getItem('almatarid_council_committees') || '{}'); return { meta: d.meta || {}, members: Array.isArray(d.members) ? d.members : [], custom: Array.isArray(d.custom) ? d.custom : [] }; } catch (e) { console.warn('[almatarid]', e); return { meta: {}, members: [], custom: [] }; } };
   const commData = readCommittees();
-  const saveCommittees = () => { try { localStorage.setItem('almatarid_council_committees', JSON.stringify(commData)); } catch (e) { console.warn('[almatarid]', e); } };
+  const saveCommittees = () => { try { localStorage.setItem('almatarid_council_committees', JSON.stringify(commData)); } catch (e) { console.warn('[almatarid]', e); } pushCouncil('committees'); };
+  /* المجلس واللجان خادمياً (SQL 12، محلي لا يُدفع): قراءة من الخادم وكتابة إليه،
+     ترحيل بيانات المالك المحلية مرة واحدة إن كان الخادم فارغاً، واحتياط محلي
+     عند غياب الجدول حتى يشغّل المالك SQL. الخادم مرجع بعد أول نجاح. */
+  let councilServer = false;
+  const councilPayload = kind => kind === 'decrees' ? allDecrees : kind === 'members' ? allMembers : kind === 'offices' ? allOffices : commData;
+  const councilEmpty = v => !v || (Array.isArray(v) ? !v.length : !(v.members || []).length && !Object.keys(v.meta || {}).length && !(v.custom || []).length);
+  function pushCouncil(kind) {
+    if (CFG.DEMO || !councilServer || !S.code) return;
+    rpc('secure_save_council_state', { p_passcode: S.code, p_kind: kind, p_items: councilPayload(kind) })
+      .then(r => { if (!r || r.success === false) toast('حُفظ محلياً فقط — لم يصل الخادم'); })
+      .catch(() => toast('حُفظ محلياً فقط — لم يصل الخادم'));
+  }
+  (async () => {
+    if (CFG.DEMO || !S.code) return;
+    try {
+      const r = await rpc('get_council_state', { p_passcode: S.code });
+      if (!r || r.success === false || !r.state) return;
+      councilServer = true;
+      const kinds = ['decrees', 'members', 'offices', 'committees'];
+      const serverEmpty = kinds.every(k => councilEmpty(r.state[k]));
+      const localHas = kinds.some(k => !councilEmpty(councilPayload(k)));
+      if (serverEmpty && localHas && (canEdit() || kinds.some(() => canManageComm()))) {
+        if (!localStorage.getItem('almatarid_council_migrated')) {
+          for (const k of kinds) await rpc('secure_save_council_state', { p_passcode: S.code, p_kind: k, p_items: councilPayload(k) });
+          localStorage.setItem('almatarid_council_migrated', '1');
+          toast('✅ رُحّل المجلس واللجان إلى الخادم');
+        }
+        return;
+      }
+      if (Array.isArray(r.state.decrees)) allDecrees.splice(0, allDecrees.length, ...r.state.decrees);
+      if (Array.isArray(r.state.members)) allMembers.splice(0, allMembers.length, ...r.state.members.map(normMember));
+      if (Array.isArray(r.state.offices) && r.state.offices.length) allOffices.splice(0, allOffices.length, ...r.state.offices.map(normOffice));
+      if (r.state.committees && typeof r.state.committees === 'object' && !Array.isArray(r.state.committees)) {
+        commData.meta = r.state.committees.meta || {}; commData.members = r.state.committees.members || []; commData.custom = r.state.committees.custom || [];
+      }
+      try {
+        localStorage.setItem('almatarid_council_decrees', JSON.stringify(allDecrees));
+        localStorage.setItem('almatarid_council_members', JSON.stringify(allMembers));
+        localStorage.setItem('almatarid_council_offices', JSON.stringify(allOffices));
+        localStorage.setItem('almatarid_council_committees', JSON.stringify(commData));
+      } catch (e) { console.warn('[almatarid]', e); }
+      if (document.querySelector('#profile[open]')) renderModal();
+    } catch (e) { /* SQL 12 لم يُشغَّل بعد — احتياط محلي كما كان */ }
+  })();
   const canManageComm = () => canEdit() || ['council.decisions', 'council.members', 'council.offices'].some(hasPerm);
   const commMeta = c => ({ tasks: c.tasks, formedDate: '', status: 'قيد التشكيل', ...(commData.meta[c.key] || {}) });
   const commCur = key => commData.members.filter(m => m.committee === key && (m.status || 'current') === 'current');
@@ -15490,10 +15535,8 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
             signatories: (d.signatories || '').trim() || 'مجلس الأسرة',
             summary: (d.summary || '').trim()
           };
-          const stored = readDecrees();
-          stored.unshift(newDec);
-          localStorage.setItem('almatarid_council_decrees', JSON.stringify(stored));
           allDecrees.unshift(newDec);
+          saveDecrees();
           toast('✅ تم إصدار قرار المجلس بنجاح!');
           renderModal();
         });
@@ -15514,10 +15557,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
           { k: 'signatories', label: 'المعتمدون والموقعون', val: dec.signatories }
         ], async d => {
           Object.assign(dec, { number: (d.number || '').trim(), title: (d.title || '').trim(), category: d.category, dateText: (d.dateText || '').trim(), summary: (d.summary || '').trim(), signatories: (d.signatories || '').trim() || 'مجلس الأسرة' });
-          const stored = readDecrees();
-          const idx = stored.findIndex(x => x.id === dec.id);
-          if (idx >= 0) stored[idx] = dec; else stored.unshift(dec);
-          localStorage.setItem('almatarid_council_decrees', JSON.stringify(stored));
+          saveDecrees();
           toast('✅ تم تعديل قرار المجلس'); renderModal();
         });
       };
