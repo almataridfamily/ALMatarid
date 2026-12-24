@@ -5126,7 +5126,7 @@ async function openSnapshots() {
   $('#snap-new').onclick = async () => { try { const r = await rpc('secure_snapshot', { p_passcode: S.code }); toast(r.success ? `تم حفظ لقطة رقم ${r.id}` : r.message); if (r.success) openSnapshots(); } catch (err) { toast(err.message); } };
   document.querySelectorAll('#profile-body [data-restore]').forEach(b => b.onclick = async () => {
     const id = +b.dataset.restore;
-    if (!await confirmDlg(`استعادة اللقطة رقم ${id} (${b.dataset.label})؟\nستُلغى كل التغييرات بعدها، وتُحفظ لقطة «قبل الاستعادة» تلقائيًا.`)) return;
+    if (!await confirmDlg(`استعادة اللقطة رقم ${id} (${b.dataset.label})؟\nستُلغى كل التغييرات بعدها، وتُحفظ لقطة «قبل الاستعادة» تلقائيًا.\nاللقطات الجديدة تشمل المجلس وردود الحضور أيضًا.`)) return;
     if (!await confirmDlg('تأكيد أخير: متابعة الاستعادة؟')) return;
     /* A-01: الاستعادة إجراء حساس — لا تتم إلا بعد تحقق خادمي ناجح */
     verifyOwner2FA(async () => {
@@ -5135,7 +5135,7 @@ async function openSnapshots() {
         if (_owner2faServerReady) args.p_2fa_token = _owner2faToken;
         const r = await rpc('secure_restore_snapshot', args);
         if (!r.success) return toast(r.message || 'تعذرت الاستعادة');
-        toast(r.message || 'تمت الاستعادة'); $('#profile').close(); await refresh();
+        toast(r.message || 'تمت الاستعادة'); $('#profile').close(); await refresh(); await loadFamilyState(); /* fix40: المجلس وردود الحضور ضمن اللقطة — وإلا بقيت نسخة الجهاز القديمة معروضة */
       } catch (err) { toast(err.message); }
     });
   });
@@ -5670,7 +5670,7 @@ const FEAT_CATS = [['backup', '💾 النسخ والأمان'], ['privacy', '�
 const FEATURES = [
   /* النسخ والأمان */
   { key: 'daily-backup', btn: '#m-backups', cat: 'backup', role: 'owner', perm: 'backup.snapshot', name: '💾 النسخ الاحتياطي التلقائي اليومي', desc: 'نسخة يومية من قاعدة البيانات مع إشعار للمالك' },
-  { key: 'snapshot-restore', btn: '#m-snap', cat: 'backup', role: 'owner', perm: 'backup.snapshot', name: '📸 استعادة من لقطة', desc: 'استعادة الشجرة من لقطة سابقة مع تأكيد مزدوج' },
+  { key: 'snapshot-restore', btn: '#m-snap', cat: 'backup', ownerOpen: true, role: 'owner', perm: 'backup.snapshot', name: '📸 استعادة من لقطة', desc: 'استعادة الشجرة من لقطة سابقة مع تأكيد مزدوج' },
   { key: 'owner-2fa', btn: '#m-settings', cat: 'backup', role: 'owner', name: '🔐 المصادقة الثنائية للمالك', desc: 'رمز PIN يحمي الإعدادات الحساسة' },
   /* الخصوصية والأعضاء */
   { key: 'living-privacy', btn: null, cat: 'privacy', kind: 'setting', def: true, /* fix25: مفعّلة ما لم يوقفها المالك صراحة ('-key') — كانت تتوقف إن غاب المفتاح عن قائمة الخادم */ name: '🙈 إخفاء الأحياء عن الزوار', desc: 'بيانات الأحياء (المدينة والكنية والنبذة والصورة) مخفية عن الزوار — مفعّلة افتراضياً' },
