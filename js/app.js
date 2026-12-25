@@ -3729,17 +3729,51 @@ $('#m-biographies').onclick = menuClose(() => openNotablesBiographies());
 $('#m-council-decrees').onclick = menuClose(() => openCouncilDecreesModal());
 $('#m-family-fund').onclick = menuClose(() => openFamilyFundModal());
 
-/* مستكشف القرابة: عبر خط الآباء فقط */
-const KIN = { '0,1': ['أب', 'أب'], '0,2': ['جد', 'جد'], '0,3': ['جد الأب', 'جد الأب'], '1,0': ['ابن', 'بنت'], '2,0': ['حفيد', 'حفيدة'], '3,0': ['ابن حفيد', 'بنت حفيد'],
-  '1,1': ['أخ', 'أخت'], '1,2': ['عم', 'عمة'], '1,3': ['عم الأب', 'عمة الأب'], '2,1': ['ابن أخ', 'بنت أخ'], '3,1': ['ابن ابن أخ', 'بنت ابن أخ'],
-  '2,2': ['ابن عم', 'بنت عم'], '2,3': ['ابن عم الأب', 'بنت عم الأب'], '3,2': ['ابن ابن عم', 'بنت ابن عم'], '3,3': ['ابن عم من الدرجة الثانية', 'بنت عم من الدرجة الثانية'] };
+/* مستكشف القرابة: من النسب المسجّل؛ وما مرّ ببنت من بنات الأسرة يُسمّى من جهتها (أم، خال، ابن أخت)
+   fix56: ألفاظ الأجيال البعيدة صحيحة بدل «جد الأب الأب…» و«ابن حفيد حفيد…» */
+const gensAr = n => n === 1 ? 'جيل واحد' : n === 2 ? 'جيلان' : n <= 10 ? n + ' أجيال' : n + ' جيلاً';
+function kinTerm(ca, da, cb, db) { // ca: a ثم آباؤه، وcb: b ثم آباؤه؛ الجد المشترك ca[da] = cb[db]
+  const a = ca[0], F = isFemale, g = (m, f) => F(a) ? f : m;
+  if (da === 0) {
+    if (db === 1) return g('أب', 'أم');
+    if (db === 2) return g('جد', 'جدة') + (F(cb[1]) ? ' لأم' : '');
+    if (db === 3) return g('جد', 'جدة') + (F(cb[1]) ? ' الأم' : ' الأب');
+    if (db === 4) return g('جد', 'جدة') + (F(cb[2]) ? ' الجدة' : ' الجد');
+    return g('جد أعلى', 'جدة عليا') + ` (بينهما ${gensAr(db)})`;
+  }
+  if (db === 0) {
+    if (da === 1) return g('ابن', 'بنت');
+    if (da === 2) return F(ca[1]) ? g('ابن بنت', 'بنت بنت') : g('حفيد', 'حفيدة');
+    if (da === 3) return g('ابن ', 'بنت ') + (F(ca[1]) ? 'حفيدة' : 'حفيد');
+    return g('حفيد', 'حفيدة') + ` (بينهما ${gensAr(da)})`;
+  }
+  if (da === 1 && db === 1) return g('أخ', 'أخت');
+  const uncle = (x, sib) => F(sib) ? (F(x) ? 'خالة' : 'خال') : (F(x) ? 'عمة' : 'عم'); // صلة x بذرية أخيه sib
+  if (da === 1) {
+    const w = uncle(a, cb[db - 1]);
+    return db === 2 ? w : db === 3 ? w + (F(cb[1]) ? ' الأم' : ' الأب') : db === 4 ? w + (F(cb[2]) ? ' الجدة' : ' الجد') : `${w} أحد الأجداد (بينهما ${gensAr(db - 1)})`;
+  }
+  const child = g('ابن ', 'بنت '), link = F(ca[1]) ? 'بنت ' : 'ابن ';
+  if (db === 1) {
+    const sib = F(ca[da - 1]) ? 'أخت' : 'أخ';
+    return da === 2 ? child + sib : da === 3 ? child + link + sib : `من ذرية ${sib}`;
+  }
+  const w = uncle(ca[da - 1], cb[db - 1]), side = F(cb[1]) ? ' الأم' : ' الأب';
+  const males = !ca.slice(1, da).some(F) && !cb.slice(1, db).some(F);
+  if (da === 2 && db === 2) return child + w;
+  if (da === 2 && db === 3) return child + w + side;
+  if (da === 3 && db === 2) return child + link + w;
+  if (da === 3 && db === 3) return males ? child + 'عم من الدرجة الثانية' : child + link + w + side;
+  const gap = Math.abs(da - db), deg = ` (الدرجة ${Math.min(da, db) - 1}${gap ? '، بفارق ' + gensAr(gap) : ''})`;
+  return (males ? g('من أبناء العمومة', 'من بنات العمومة') : g('قريب من جهة البنات', 'قريبة من جهة البنات')) + deg;
+}
 function relation(a, b) {  // «a هو ___ لـ b»
   if (a.id === b.id) return { term: 'نفس الشخص' };
   const chain = m => { const c = [m]; for (let p = S.byId.get(m.father_id), i = 0; p && i < 40; p = S.byId.get(p.father_id), i++) c.push(p); return c; };
   const ca = chain(a), cb = chain(b), ids = new Set(cb.map(x => x.id)), da = ca.findIndex(x => ids.has(x.id));
   if (da < 0) return null;
-  const L = ca[da], db = cb.findIndex(x => x.id === L.id); let t = KIN[da + ',' + db]; if (!t) { const up = n => n === 1 ? 'أب' : n === 2 ? 'جد' : ('جد ' + 'الأب '.repeat(n - 2)).trim(); const dn = (n, f) => n === 1 ? (f ? 'بنت' : 'ابن') : n === 2 ? (f ? 'حفيدة' : 'حفيد') : ((f ? 'بنت ' : 'ابن ') + 'حفيد '.repeat(n - 2)).trim(); t = da === 0 ? [up(db), up(db)] : db === 0 ? [dn(da, false), dn(da, true)] : ['قريب من الدرجة ' + Math.max(da, db), 'قريبة من الدرجة ' + Math.max(da, db)]; }
-  return { L, da, db, term: t ? t[isFemale(a) ? 1 : 0] : `قريب (يجمعكما الجد ${L.full_name}، وبعد ${a.full_name} ${da} أجيال وبعد ${b.full_name} ${db})` };
+  const L = ca[da], db = cb.findIndex(x => x.id === L.id);
+  return { L, da, db, term: kinTerm(ca, da, cb, db) };
 }
 function kinView() {
   const A = $('#kin-a')?.value, B = $('#kin-b')?.value, a = S.byId.get(A), b = S.byId.get(B), out = $('#kin-out'); if (!out) return;
@@ -3751,7 +3785,7 @@ function kinView() {
 const kinLabel = m => m.name_masked ? 'ابنة الأسرة' + (S.byId.get(m.father_id) ? ' — بنت ' + cardName(S.byId.get(m.father_id)) : '') : m.full_name; /* تقرير 18 ديسمبر — البند 14: تمييز المقنّعات باسم الأب دون كشف الاسم */
 $('#m-kin').onclick = menuClose(() => {
   const opt = S.members.slice().sort(byName).map(m => `<option value="${esc(m.id)}">${esc(kinLabel(m))} (${T('genWord')} ${gen(m)}${S.byId.get(S.byId.get(m.father_id)?.father_id) ? ' · ' + esc(S.byId.get(S.byId.get(m.father_id).father_id).full_name) : ''})</option>`).join('');
-  showInfo(`<h2>🧭 مستكشف القرابة</h2><p class="sub">تُحسب الصلة عبر خط الآباء فقط، وهي تقريبية.</p>
+  showInfo(`<h2>🧭 مستكشف القرابة</h2><p class="sub">تُحسب من النسب المسجّل في الشجرة، وهي تقريبية.</p>
     <label>الشخص الأول<div class="selrow"><input class="selfilter" type="search" placeholder="🔍 ابحث بالاسم…" data-tg="kin-a"><select id="kin-a"><option value="">اختر…</option>${opt}</select></div></label>
     <label>الشخص الثاني<div class="selrow"><input class="selfilter" type="search" placeholder="🔍 ابحث بالاسم…" data-tg="kin-b"><select id="kin-b"><option value="">اختر…</option>${opt}</select></div></label><div id="kin-out"></div>`); kinView();
   bindSelectSearch($('#kin-a'), document.querySelector('[data-tg="kin-a"]')); bindSelectSearch($('#kin-b'), document.querySelector('[data-tg="kin-b"]'));
@@ -5794,7 +5828,7 @@ const FEATURES = [
      وبوابات أدوارها كما هي (إكسل والاقتراحات للمالك، البطاقات للمالك/المحرر/مسؤول الفرع). */
   { key: 'names', btn: '#m-names', cat: 'charts', def: true, always: true, name: '📋 جميع الأسماء', desc: 'قسم أساسي: بحث وقائمة بجميع أسماء أعضاء الأسرة' },
   { key: 'honor', btn: '#m-honor', cat: 'heritage', def: true, name: '🏅 لوحة الشرف', desc: 'قسم أساسي: شارات التميز — المؤسس وحفظة كتاب الله والشاعر' },
-  { key: 'kin', btn: '#m-kin', cat: 'charts', def: true, always: true, name: '🧭 مستكشف القرابة', desc: 'قسم أساسي: صلة القرابة بين عضوين عبر خط الآباء' },
+  { key: 'kin', btn: '#m-kin', cat: 'charts', def: true, always: true, name: '🧭 مستكشف القرابة', desc: 'قسم أساسي: صلة القرابة بين عضوين من النسب المسجّل' },
   { key: 'inbox', btn: '#m-inbox', cat: 'share', def: true, role: 'owner', perm: 'settings.inbox', name: '📥 صندوق الاقتراحات', desc: 'قسم أساسي للمالك فقط: الاقتراحات والتصحيحات الواردة — لا يُحذف أي طلب' },
   { key: 'csv', btn: '#m-csv', cat: 'data', def: true, role: 'owner', perm: 'backup.export', name: '📊 تصدير إكسل', desc: 'قسم أساسي للمالك فقط: تصدير بيانات الأعضاء إلى ملف إكسل' },
   { key: 'cards', btn: '#m-cards', cat: 'share', def: true, roles: ['owner', 'editor', 'branch', 'family'], perm: 'events.cards', name: '💌 بطاقات التهاني', desc: 'مولود وخطبة وعقد قران وزواج وتخرج ووظيفة وترقية ونجاح وسلامة ومنزل، وبطاقة الشكر' },
@@ -18426,7 +18460,7 @@ const EN_PHRASES = [
   ['جميع الأسماء','All Names'],['ابحث في الأسماء','Search names'],['لوحة الشرف','Honor Board'],
   ['مستكشف القرابة','Kinship Explorer'],['الشخص الأول','First person'],['الشخص الثاني','Second person'],
   ['اختر شخصين لمعرفة صلة القرابة بينهما','Choose two people to see their relationship'],
-  ['تُحسب الصلة عبر خط الآباء فقط، وهي تقريبية','Calculated through the paternal line only; approximate'],
+  ['تُحسب من النسب المسجّل في الشجرة، وهي تقريبية','Calculated from the recorded lineage; approximate'],
   ['الجد المشترك','Common ancestor'],['نفس الشخص','Same person'],['لا يوجد جد مشترك في الشجرة','No common ancestor in the tree'],
   ['البحث المتقدم وتصفية شجرة العائلة','Advanced Search & Filtering'],['فرع العائلة','Family branch'],
   ['جميع الفروع','All branches'],['المدينة / الإقامة','City / Residence'],['جميع المدن','All cities'],
