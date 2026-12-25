@@ -10795,7 +10795,6 @@ I18N = {
     title: 'أسرة آل مطارد',
     sub: 'بنو عمرو · النماص',
     tagline: 'AL MUTARID · توثيق الأنساب والتراث وصلة الأرحام',
-    beta: 'موقع تجريبي',
     docTitle: 'أسرة آل مطارد - بنو عمرو',
     searchPlaceholder: 'ابحث بالاسم أو الكنية',
     btnOpen: 'فتح الكل',
@@ -11064,7 +11063,6 @@ I18N = {
     title: 'Al-Mutarid Tree',
     sub: 'Banu Amr · Al-Namas',
     tagline: 'AL MUTARID · Documenting lineages, heritage, and kinship',
-    beta: 'Trial site',
     docTitle: 'Al-Mutarid Family - Banu Amr',
     searchPlaceholder: 'Search by name or nickname...',
     btnOpen: 'Expand All',
@@ -11539,7 +11537,6 @@ function applyLanguage(lang) {
     const tn = [...h1.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
     if (tn) tn.textContent = t.title + ' ';
     const hs = h1.querySelector('.h1sub'); if (hs) hs.textContent = t.sub;
-    const beta = h1.querySelector('.beta'); if (beta) beta.textContent = t.beta;
   }
   const tagline = document.querySelector('header .ttl p');
   if (tagline) tagline.textContent = t.tagline;
@@ -18336,7 +18333,7 @@ const EN_PHRASES = [
   ['توسيط المؤسس','Center founder'],['هذا أنا','This is me'],['دخول','Sign in'],['خروج','Sign out'],
   ['فرد عائلة','Family member'],['المالك','Owner'],['المحرر','Editor'],['زائر','Visitor'],['مسؤول فرع','Branch manager'],
   ['شجرة آل مطارد','Al-Mutarid Family Tree'],['بنو عمرو','Banu Amr'],['النماص','Al-Namas'],
-  ['موقع تجريبي','Trial site'],['توثيق الأنساب والتراث وصلة الأرحام','Documenting lineage, heritage and kinship'],
+  ['توثيق الأنساب والتراث وصلة الأرحام','Documenting lineage, heritage and kinship'],
   ['تصفية','Filter'],['الأجيال','Generations'],['إلى','to'],['فتح الكل','Expand all'],['طي الكل','Collapse all'],
   ['غير مسجلة','Not recorded'],['غير محددة','Unspecified'],['لا توجد رسائل بعد','No messages yet'],
   ['المُرسل','Sender'],['غير معروف','Unknown'],['اعتماد وتطبيق','Approve & apply'],['رفض وأرشفة','Reject & archive'],
