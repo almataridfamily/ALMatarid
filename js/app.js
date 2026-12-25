@@ -2399,17 +2399,31 @@ $('#m-export').onclick = async () => {
   if (S.role !== 'owner' && !hasPerm('backup.export')) { $('.more').open = false; toast('تصدير النسخة الاحتياطية متاح للمالك ومن له صلاحية التصدير فقط'); return; }
   $('.more').open = false;
   /* fix44: كان الملف بلا المجلس ولا ردود الحضور ولا بقية الأقسام. الصندوق موقوف فلا يدخله */
-  let council = null, sections = null;
+  /* fix69: وكان بلا صور، فلا نسخة منها خارج القاعدة — تُضاف صور الأفراد وصور كل مناسبة */
+  let council = null, sections = null, memberPhotos = null, eventMedia = null;
   if (!CFG.DEMO) {
+    toast('⏳ جارٍ تجهيز النسخة مع الصور…');
     try { const r = await rpc('get_council_state', { p_passcode: S.code }); if (r && r.success !== false) council = r.state || null; } catch (e) { console.warn('[almatarid]', e); }
     try { const r = await familyFetch(null); if (r && r.success !== false && r.state) sections = Object.fromEntries(Object.entries(r.state).filter(([k]) => !k.startsWith('fund'))); } catch (e) { console.warn('[almatarid]', e); }
+    try { const r = await rpc('get_photos', { p_code: S.code, p_ids: S.members.map(m => m.id) }, 60000); if (r && r.ok) memberPhotos = r.items || []; } catch (e) { console.warn('[almatarid]', e); }
+    try {
+      const all = [];
+      for (const ev of S.events) {
+        const r = await rpc('get_event_media', { p_code: S.code, p_event_id: ev.id }, 60000);
+        if (!r || !r.ok) throw new Error('event media refused'); /* أول رفض يوقف الحلقة */
+        all.push(...(r.items || []).map(x => ({ event_id: ev.id, ...x })));
+      }
+      eventMedia = all;
+    } catch (e) { console.warn('[almatarid]', e); }
   }
-  const full = CFG.DEMO || (council && sections);
-  const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), members: S.members, wives: S.wives, events: S.events, ...(council ? { council } : {}), ...(sections ? { sections } : {}) }, null, 1)], { type: 'application/json' });
+  const missing = CFG.DEMO ? [] : [[council, 'المجلس'], [sections, 'ردود الحضور والأقسام'], [memberPhotos, 'صور الأفراد'], [eventMedia, 'صور المناسبات']].filter(x => !x[0]).map(x => x[1]);
+  const full = !missing.length;
+  const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), members: S.members, wives: S.wives, events: S.events, ...(council ? { council } : {}), ...(sections ? { sections } : {}), ...(memberPhotos ? { member_photos: memberPhotos } : {}), ...(eventMedia ? { event_media: eventMedia } : {}) }, null, 1)], { type: 'application/json' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `al-matarid-backup-${new Date().toISOString().slice(0, 10)}.json` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   try { if (full) localStorage.setItem('almatarid_export_at', Date.now()); } catch (e) { /* تجاهل */ }
-  toast(full ? `📦 تم تنزيل النسخة الاحتياطية (${S.members.length} ${fardW(S.members.length)}) — تحقق من مجلد التنزيلات` : '⚠️ نُزّل الملف ناقصاً: تعذر جلب المجلس أو ردود الحضور. أعد المحاولة');
+  const nImg = (memberPhotos || []).length + (eventMedia || []).filter(x => x.kind === 'photo').length;
+  toast(full ? `📦 تم تنزيل النسخة الاحتياطية (${S.members.length} ${fardW(S.members.length)}${CFG.DEMO ? '' : `، الصور: ${nImg}`}) — تحقق من مجلد التنزيلات` : `⚠️ نُزّل الملف ناقصاً: تعذر جلب ${missing.join('، ')}. أعد المحاولة`);
 };
 /* ---------- المصادقة الثنائية لحساب المالك (2FA) — خادمية ---------- */
 /* الهجرة الخادمية (A-01): التحقق في الخادم حصراً عبر secure_verify_owner_2fa الذي
