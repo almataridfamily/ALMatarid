@@ -5829,6 +5829,7 @@ const MENU_ONLY = {
   '#m-log': () => S.role === 'owner' || hasPerm('settings.log'),
   '#m-brep': () => S.role === 'owner' || hasPerm('settings.log'), /* تقارير نشاط المستخدمين: مالك أو settings.log (الأمين) */
   '#m-users': () => S.role === 'owner',
+  '#m-push-send': () => S.role === 'owner', '#m-push-rem': () => S.role === 'owner', /* fix42: كانا بلا بند، فلا يجدهما بحث الأقسام */
   '#m-wlink': () => canEdit(), /* ربط الزوجات: مالك/محرر/members.edit */
   '#m-family': () => canEdit() || hasPerm('members.familyEditor'),
   '#m-branch-perms': () => ['owner', 'editor', 'branch'].includes(S.role),
@@ -5946,7 +5947,7 @@ function openFeaturesTable(keepSec) {
     if (fs.length) return fs.filter(f => shown(f) && (core === null || isCore(f) === core)).map(rows).join('');
     return core === false ? '' : menuRow(id);
   };
-  const admIds = ['m-export', 'm-annpost', 'm-inbox', 'm-branches', 'm-log', 'm-brep', 'm-snap', 'm-backups', 'm-settings', 'm-users', 'm-wlink', 'm-branch-perms', 'm-genstep', 'm-stats', 'm-ctl'];
+  const admIds = ['m-export', 'm-annpost', 'm-push-send', 'm-push-rem', 'm-inbox', 'm-branches', 'm-log', 'm-brep', 'm-snap', 'm-backups', 'm-settings', 'm-users', 'm-wlink', 'm-branch-perms', 'm-genstep', 'm-stats', 'm-ctl'];
   /* إصلاح 14: قسم الإدارة للمالك والمحرر وأصحاب صلاحيات الإدارة فقط — لا لمسؤول الفرع ولا العائلة */
   const admOk = S.role === 'owner' || canEdit() || (S.role === 'user' && (S.perms || []).length > 0); /* صفوفه نفسها مفلترة بحراس أدوارها */
   const secs = [];
@@ -6030,7 +6031,10 @@ function openFeaturesTable(keepSec) {
   if (inp) inp.oninput = () => {
     const q = stripKin(normAr(inp.value || ''));
     if (q) { tilesEl.hidden = barEl.hidden = true; listEl.classList.remove('one'); } else showSec(S.featSec); /* البحث يشمل كل الأقسام، ومسحه يعيد العرض السابق */
-    body.querySelectorAll('tr[data-fkey]').forEach(tr => { tr.style.display = !q || (tr.dataset.ftext || '').includes(q) ? '' : 'none'; });
+    /* fix42: كل كلمة وحدها مهما كان ترتيبها. وإن لم يوجد شيء تُجرَّب بلا «الـ»، فـ«التذكير» يجد «تذكير» */
+    const trs = [...body.querySelectorAll('tr[data-fkey]')], ws = q.split(' ').filter(Boolean), hit = (tr, w) => w.every(x => (tr.dataset.ftext || '').includes(x));
+    const bare = ws.map(x => /^ال../.test(x) ? x.slice(2) : x), use = trs.some(tr => hit(tr, ws)) ? ws : bare;
+    trs.forEach(tr => { tr.style.display = hit(tr, use) ? '' : 'none'; });
     const anyMatch = [...body.querySelectorAll('tr[data-fkey]')].some(tr => tr.style.display !== 'none');
     const nr = document.getElementById('feat-noresults'); if (nr) nr.hidden = anyMatch; /* تقرير 18 ديسمبر — البند 5 */
     body.querySelectorAll('.fcat').forEach(c => {
@@ -11242,6 +11246,8 @@ MENU_EN = {
   'm-snap': '📸 Database Snapshot',
   'm-backups': '💾 Automatic Backup & Backup History',
   'm-settings': '⚙️ Access Settings',
+  'm-push-send': '📣 Send a Notification to Subscribers',
+  'm-push-rem': '⏰ Automatic Event Reminder (Day Before)',
   'm-genstep': '👁️ Generations Counter',
   'm-stats': '👁️ Statistics',
   'm-ctl': '👁️ Expand/Collapse Buttons',
@@ -12236,7 +12242,7 @@ async function openWebPushModal() {
   };
 }
 /* fix33: إرسال إشعار من المالك. المتصفح يرسل العنوان والنص فقط، والمفاتيح في خزنة الخادم (ملف 32) */
-async function openPushSend() {
+async function openPushSend(toRem) {
   if (S.role !== 'owner') return;
   let info;
   try { info = CFG.DEMO ? { success: true, total: 3 } : await rpc('secure_push_info', { p_passcode: S.code }); }
@@ -12251,7 +12257,7 @@ async function openPushSend() {
     <p id="ps-msg" role="status" style="font-size:.86rem;line-height:1.7;min-height:1.7em"></p>
     <div class="row adm"><button type="button" id="ps-go"${none ? ' disabled' : ''}>📣 إرسال</button></div>
     <div id="ps-rem" class="ps-rem" hidden></div>`);
-  pushReminderBox();
+  pushReminderBox().then(() => { const b = $('#ps-rem'); if (toRem === true && b) { if (b.hidden) toast('تعذّر فتح بطاقة التذكير. حدّث الصفحة ثم أعد المحاولة'); else b.scrollIntoView({ block: 'end' }); } });
   const go = $('#ps-go'), msg = $('#ps-msg'), say = t => { if (msg.isConnected) msg.textContent = t; else toast(t); };
   go.onclick = async () => {
     const title = $('#ps-title').value.trim(), body = $('#ps-body').value.trim();
@@ -12304,6 +12310,8 @@ async function pushReminderBox() {
   };
   draw();
 }
+$('#m-push-send').onclick = menuClose(() => verifyOwner2FA(openPushSend));
+$('#m-push-rem').onclick = menuClose(() => verifyOwner2FA(() => openPushSend(true)));
 const mWebPush = $('#m-web-push');
 if (mWebPush) mWebPush.onclick = menuClose(() => openWebPushModal());
 
