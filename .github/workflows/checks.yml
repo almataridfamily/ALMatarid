@@ -12,5 +12,7 @@ jobs:
         with:
           node-version: 22
       - run: for f in js/*.js sw.js; do node --check "$f"; done
+      # الاختبار يحتاج متصفحاً — الإصدار نفسه الذي جُرّب محلياً
+      - run: npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install --with-deps chromium
       - run: node tools/test_closed_access.js
       - run: python3 tools/check_selectors.py
