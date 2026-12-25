@@ -1108,15 +1108,16 @@ function linkNames(text) { /* أسماء داخل نص حر: يُشترط «بن
   }
   return out + esc(src.slice(at));
 }
+/* fix53: العدادات تفتح «الإحصائيات» فقط إن كان قسمها ظاهراً لمن يضغط */
+function chipsAccess() { const c = $('#chips'), on = secOk('fullstats'); c.style.cursor = on ? 'pointer' : ''; if (on) { c.tabIndex = 0; c.setAttribute('role', 'button'); c.title = T('chipsTitle'); } else ['tabindex', 'role', 'title'].forEach(a => c.removeAttribute(a)); }
 function stats() {
   if (!S.members.length) { $('#chips').innerHTML = ''; $('#chips').hidden = true; return; } $('#chips').hidden = false;
   const n = f => S.members.filter(f).length, gens = S.members.reduce((x, m) => Math.max(x, gen(m)), 0);
   const c = [['👥', T('statTotal'), S.members.length, 'total'], ['👨', T('statMale'), n(m => m.gender === 'male'), 'male'], ['👩', T('statFemale'), n(m => isFemale(m)), 'female'],
     ['🟢', T('statAlive'), n(m => m.is_alive), 'alive'], ['⚪', T('statDead'), n(m => m.is_alive === false), 'dead'], ['📜', T('statGens'), gens, 'gens']];
   $('#chips').innerHTML = c.map(([i, l, v, k]) => `<span class="chip" data-k="${k}">${i} <span class="chl">${l}</span> <b>${v}</b></span>`).join(''); /* ann48: بالجوال رموز وأرقام فقط · ann54: الأحياء/المتوفون مخفيان بالجوال */
-  $('#chips').style.cursor = 'pointer'; $('#chips').tabIndex = 0; $('#chips').setAttribute('role', 'button');
-  $('#chips').title = T('chipsTitle');
-  $('#chips').onclick = () => openFamilyStats();
+  chipsAccess();
+  $('#chips').onclick = () => secOk('fullstats') && openFamilyStats();
 }
 const evList = () => (S.events || []).map(e => ({ ...e, t: new Date(e.event_date).getTime() })).filter(e => e.t > Date.now()).sort((a, b) => a.t - b.t);
 let evRot = null, evTick = null, evHold = false;
@@ -1821,7 +1822,7 @@ function profile(id) {
       ${row('الهاتف', phoneText)}</dl>
     ${!lh && m.audio_url ? `<audio controls preload="none" src="${esc(m.audio_url)}" style="width:100%"></audio>` : ''}
     ${(m.biography_story || m.bio) && !lh ? `<div class="story">${esc(m.biography_story || m.bio)}</div>` : ''}
-    ${canMember(m) ? `<div class="row adm"><button data-act="edit">✏️ تعديل</button><button data-act="child">➕ ابن</button><button data-act="wife">➕ زوجة</button><button data-act="photo">📷 صورة</button>${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button><button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button><button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button>${isFemale(m) ? '<button type="button" class="ghost" data-act="women-code">🔑 كود بوابة النساء</button>' : ''}<button type="button" class="ghost" data-act="descendants" title="عرض هذا الشخص وذريته فقط على الشجرة">🌿 النسل فقط</button><button type="button" class="ghost" data-act="ancestors" title="عرض خط آباء وأجداد هذا الشخص">📜 الأسلاف فقط</button>${reorderBtn}${meBtn}${S.role === 'owner' ? '<button data-act=\"branch\">👤 مسؤول الفرع</button>' : ''}${(S.role === 'owner' || hasPerm('members.delete')) ? '<button class="danger" data-act="del">🗑 حذف</button>' : ''}</div>` : `<div class="row adm">${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button><button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button><button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button><button type="button" class="ghost" data-act="descendants" title="عرض هذا الشخص وذريته فقط على الشجرة">🌿 النسل فقط</button><button type="button" class="ghost" data-act="ancestors" title="عرض خط آباء وأجداد هذا الشخص">📜 الأسلاف فقط</button>${isFemale(m) && hasPerm('women.issue') ? '<button type="button" class="ghost" data-act="women-code">🔑 كود بوابة النساء</button>' : ''}${hasPerm('members.delete') ? '<button class="danger" data-act="del">🗑 حذف</button>' : ''}${meBtn}<button class="ghost" data-sg="1">📝 اقتراح تصحيح</button></div>`}`;
+    ${canMember(m) ? `<div class="row adm"><button data-act="edit">✏️ تعديل</button><button data-act="child">➕ ابن</button><button data-act="wife">➕ زوجة</button><button data-act="photo">📷 صورة</button>${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}${secOk('life-story') ? '<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button>' : ''}${secOk('digital-card') ? '<button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button>' : ''}${secOk('qr-share') ? '<button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button>' : ''}${isFemale(m) ? '<button type="button" class="ghost" data-act="women-code">🔑 كود بوابة النساء</button>' : ''}${secOk('anc-desc-filter') ? '<button type="button" class="ghost" data-act="descendants" title="عرض هذا الشخص وذريته فقط على الشجرة">🌿 النسل فقط</button><button type="button" class="ghost" data-act="ancestors" title="عرض خط آباء وأجداد هذا الشخص">📜 الأسلاف فقط</button>' : ''}${reorderBtn}${meBtn}${S.role === 'owner' ? '<button data-act=\"branch\">👤 مسؤول الفرع</button>' : ''}${(S.role === 'owner' || hasPerm('members.delete')) ? '<button class="danger" data-act="del">🗑 حذف</button>' : ''}</div>` : `<div class="row adm">${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}${secOk('life-story') ? '<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button>' : ''}${secOk('digital-card') ? '<button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button>' : ''}${secOk('qr-share') ? '<button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button>' : ''}${secOk('anc-desc-filter') ? '<button type="button" class="ghost" data-act="descendants" title="عرض هذا الشخص وذريته فقط على الشجرة">🌿 النسل فقط</button><button type="button" class="ghost" data-act="ancestors" title="عرض خط آباء وأجداد هذا الشخص">📜 الأسلاف فقط</button>' : ''}${isFemale(m) && hasPerm('women.issue') ? '<button type="button" class="ghost" data-act="women-code">🔑 كود بوابة النساء</button>' : ''}${hasPerm('members.delete') ? '<button class="danger" data-act="del">🗑 حذف</button>' : ''}${meBtn}<button class="ghost" data-sg="1">📝 اقتراح تصحيح</button></div>`}`;
   /* ann76: إن لم تكن العدّادات محمّلة بعد، حمّلها وأعد رسم الملف إن بقي مفتوحًا */
   if (!S.tagCounts) ensureTagCounts().then(() => { if ($('#profile').open && $('#profile-body').dataset.id === id) profile(id); });
   /* ann85: تسمية زر الإغلاق حسب السياق — رجوع للصورة إن فُتح الملف من وسم */
@@ -5826,6 +5827,8 @@ const featByKey = k => FEATURES.find(f => f.key === k);
 const featRoleOk = f => !!f && ((!f.role && !f.roles) || f.role === S.role || (f.roles || []).includes(S.role) || (!!f.perm && hasPerm(f.perm)));
 /* fix39: ownerOpen — يفتحها المالك ولو كانت مخفية عن الأفراد (وضع العرض على التلفزيون كان لا يفتحه أحد) */
 const featOpenOk = f => !!f && ((f.ownerOpen && S.role === 'owner') || (featOn(f.key) && featRoleOk(f)));
+/* fix53: ما يخفيه المالك لا يُفتح من مدخل آخر (ملف الشخص، العدادات، بوابة النساء، وضع الأطفال)؛ المالك كما كان */
+function secOk(k) { try { return S.role === 'owner' || featOpenOk(featByKey(k)); } catch (e) { return false; } }
 const pinTotal = () => (S.featured || []).length + (S.pinnedFeatures || []).length;
 const LS_VIS = 'almatarid_visible_features', LS_PIN = 'almatarid_pinned_features', LS_PIN_DIRTY = 'almatarid_pinned_dirty', LS_FLAGS_MIGRATED = 'almatarid_flags_migrated';
 async function loadFeatureFlags() {
@@ -5919,6 +5922,7 @@ function applyFeatureVisibility() {
   Object.entries(MENU_ONLY).forEach(([sel, ok]) => { const b = $(sel); if (b) b.hidden = !ok(); });
   Object.entries(FEAT_SURFACES).forEach(([sel, key]) => { const b = $(sel); if (b) b.hidden = !(featOn(key) && featRoleOk(featByKey(key))); });
   syncBranchBar(); /* fix50 */
+  chipsAccess(); /* fix53 */
   const ml = $('#m-lang-toggle'); if (ml) ml.hidden = true; /* تقرير 18 ديسمبر — البند 2: زر اللغة في الشريط العلوي فقط */
   /* قائمة الإدارة تظهر إن ظهر أي بند فيها؛ ومجموعة أقسام كل أزرارها مخفية لا تظهر */
   const adm = $('#adm-menu');
@@ -7754,15 +7758,15 @@ function openKidsMode(selectedMid = null) {
     </div>
 
     <div class="kids-actions-bar">
-      <button type="button" class="kids-big-btn" id="kids-btn-game">
+      ${secOk('kin-quiz') ? `<button type="button" class="kids-big-btn" id="kids-btn-game">
         <span>🎮 العب لعبة اعرف قريبك واربح النجوم!</span>
-      </button>
-      <button type="button" class="kids-big-btn" id="kids-btn-audio" style="background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff">
+      </button>` : ''}
+      ${secOk('audio-stories') ? `<button type="button" class="kids-big-btn" id="kids-btn-audio" style="background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff">
         <span>🎙️ استمع لقصة صوتية من الأجداد</span>
-      </button>
-      <button type="button" class="kids-big-btn" id="kids-btn-card" style="background:linear-gradient(135deg,#059669,#047857);color:#fff">
+      </button>` : ''}
+      ${secOk('digital-card') ? `<button type="button" class="kids-big-btn" id="kids-btn-card" style="background:linear-gradient(135deg,#059669,#047857);color:#fff">
         <span>📇 احصل على بطاقة نسبك للواتساب</span>
-      </button>
+      </button>` : ''}
     </div>
   `;
 
@@ -8143,9 +8147,9 @@ function showWomenDirectory() {
             ${w.city ? `<div>📍 <b>المدينة:</b> ${esc(w.city)}</div>` : ''}
           </div>
           <div style="margin-top:auto;padding-top:6px;border-top:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;align-items:center">
-            <button type="button" class="btn ghost" style="padding:4px 8px;font-size:.74rem;color:#f472b6" data-m04="lineage-card" data-m04-id="${esc(w.id)}">
+            ${secOk('digital-card') ? `<button type="button" class="btn ghost" style="padding:4px 8px;font-size:.74rem;color:#f472b6" data-m04="lineage-card" data-m04-id="${esc(w.id)}">
               📇 بطاقة النسب
-            </button>
+            </button>` : '<span></span>'}
             <span style="font-size:.72rem;color:var(--mut)">${w.is_alive === false ? 'رحمها الله' : 'حفظها الله'}</span>
           </div>
         </div>
@@ -13120,7 +13124,7 @@ function openMemberPhotoAlbum(memberId, groupBy = 'event') {
           <div style="margin-top:12px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap">
             <button type="button" class="fstats-btn" data-m04="photo-album" data-m04-id="${esc(memberId)}" data-m04-group="${groupBy}">← رجوع للألبوم</button>
             ${own ? '<button type="button" class="fstats-btn" id="album-edit" style="border-color:var(--gold);color:var(--gold)">✏️ تعديل</button>' : ''}
-            <button type="button" class="fstats-btn" data-m04="ai-restore" data-m04-url="${esc(url)}" data-m04-id="${esc(memberId)}" style="background:rgba(245,158,11,.2);color:var(--gold);border-color:var(--gold)">🎨 ترميم وتلوين بالذكاء الاصطناعي</button>
+            ${secOk('ai-photo-restore') ? `<button type="button" class="fstats-btn" data-m04="ai-restore" data-m04-url="${esc(url)}" data-m04-id="${esc(memberId)}" style="background:rgba(245,158,11,.2);color:var(--gold);border-color:var(--gold)">🎨 ترميم وتلوين بالذكاء الاصطناعي</button>` : ''}
             <a href="${esc(url)}" download="almatarid-photo.jpg" class="fstats-btn" style="text-decoration:none;background:var(--gold);color:#0f172a;font-weight:700">💾 تحميل الصورة</a>
           </div>
         </div>
