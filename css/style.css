@@ -1657,10 +1657,10 @@ button.tv-card{cursor:pointer}
 
 /* fix46: على الجوال «فتح الكل» و«طي الكل» أسهم تتباعد وتتقارب بدل ➕➖ المشابهتين لزرّي التكبير */
 @media(max-width:640px),(orientation:landscape) and (max-height:500px) and (pointer:coarse){
-  #btn-open .ic,#btn-close .ic{font-size:0!important;margin:0}
-  #btn-open,#btn-close{font-size:0}
-  #btn-open .ic::before,#btn-close .ic::before{content:"";display:inline-block;width:22px;height:22px;vertical-align:middle;background:currentColor;-webkit-mask:var(--ic-expand) center/contain no-repeat;mask:var(--ic-expand) center/contain no-repeat}
-  #btn-close .ic::before{-webkit-mask-image:var(--ic-collapse);mask-image:var(--ic-collapse)}
+  #btn-open .ic{font-size:0!important;margin:0}
+  #btn-open{font-size:0}
+  #btn-open .ic::before{content:"";display:inline-block;width:22px;height:22px;vertical-align:middle;background:currentColor;-webkit-mask:var(--ic-expand) center/contain no-repeat;mask:var(--ic-expand) center/contain no-repeat}
+  #btn-open.all .ic::before{-webkit-mask-image:var(--ic-collapse);mask-image:var(--ic-collapse)}
 }
 :root{--ic-expand:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5M7 9l5-5 5 5'/%3E%3C/svg%3E");--ic-collapse:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 20 5-5 5 5M7 4l5 5 5-5'/%3E%3C/svg%3E")}
 
@@ -1723,9 +1723,9 @@ button.tv-card{cursor:pointer}
 @media(pointer:coarse){.branch-vis-bar.deep button{min-height:40px;border-radius:20px}.branch-vis-bar.deep .branch-duo button{min-height:40px;border-radius:0}.branch-vis-bar.deep .branch-chips-list{padding-bottom:0;scrollbar-width:none}.branch-vis-bar.deep .branch-chips-list::-webkit-scrollbar{display:none}}
 @media(max-width:640px){.branch-vis-bar.deep .branch-vis-title{display:none}}
 /* fix50: زر إخفاء الشريط للمالك — على الجوال يكفي زر الأدوات 🎛️ وقائمة الإدارة، فلا يزاحم الأسماء */
-#branch-vis-hide{min-width:34px;padding-inline:6px;font-size:.95rem;line-height:1}
-@media(pointer:coarse){#branch-vis-hide{min-width:44px}}
-@media(max-width:640px){#branch-vis-hide{display:none}}
+/* fix64 (طلب المالك): «إظهار الكل» و«🙈» زر واحد */
+#branch-vis-all .bv-hide{display:none}
+@media(min-width:641px){#branch-vis-all.can-hide .bv-show{display:none}#branch-vis-all.can-hide .bv-hide{display:inline}}
 /* والأسماء وحدها تتمرّر إن ضاق السطر، فيبقى «إظهار الكل» و🙈 داخل الشاشة؛ وعلى التابلت الطولي يُفسح العنوان مكانه للزر */
 @media(min-width:641px){.branch-vis-bar:not(.deep) .branch-chips-list{min-width:0;flex-shrink:1;overflow-x:auto;scrollbar-width:none}.branch-vis-bar:not(.deep) .branch-chips-list::-webkit-scrollbar{display:none}}
 @media(min-width:641px) and (max-width:760px){.branch-vis-bar.own:not(.deep) .branch-vis-title{display:none}}

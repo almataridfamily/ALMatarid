@@ -1350,6 +1350,14 @@ $('#event').addEventListener('click', ev => {
 document.addEventListener('click', e => { const d = $('.more'); if (!d.contains(e.target)) d.open = false; });
 setInterval(showEvent, 60000);
 function collapseAll() { S.open = new Set(); for (const r of S.roots) { S.open.add(r.id); for (const k of S.kids.get(r.id) || []) S.open.add(k.id); } }
+/* fix64 (طلب المالك): «فتح الكل» و«طي الكل» زر واحد يعرض الإجراء المتاح */
+function treeAllOpen() { return S.members.length > 0 && S.members.every(m => S.open.has(m.id) || !(S.kids.get(m.id) || []).length); }
+function syncFoldBtn() {
+  const b = $('#btn-open'); if (!b) return;
+  const all = treeAllOpen(), label = T(all ? 'btnClose' : 'btnOpen');
+  b.classList.toggle('all', all); b.setAttribute('aria-label', label);
+  b.innerHTML = `<span class="ic">${all ? '➖' : '➕'}</span>${label}`;
+}
 /* ann24: على الجوال يبدأ العرض بالمؤسس فقط مطويًا (طلب المالك) */
 function collapseInitial() { if (window.matchMedia('(max-width: 640px)').matches) S.open = new Set(S.roots.map(r => r.id)); else collapseAll(); } /* ann48: المؤسس مفتوح بالجوال فتظهر الشجرة */
 /* أبناء العرض: نتجاوز العضوات المخفيات (لا بطاقة لهن عند الزوار بطلب المالك) ونُظهر أبناءهن إن وُجدوا في مكانهن */
@@ -1498,7 +1506,7 @@ function render(fitView) {
   $('#qc').textContent = $('#qn').hidden ? '' : (S.order.length === 0 ? T('noResults') : (S.curId && S.order.includes(S.curId) ? `${S.order.indexOf(S.curId) + 1} / ${S.order.length}` : (S.order.length === 1 ? T('resultsOne') : T('resultsMany').replace('{n}', S.order.length))));
   $('#empty').innerHTML = (S.members.length ? T('emptyMsg') : T('noMembers')) + (!S.members.length && canEdit() ? '<br><button id="add-root">' + T('addRoot') + '</button>' : '');
   $('#empty').hidden = !(none || !S.members.length);
-  syncToggles();
+  syncToggles(); syncFoldBtn();
   try { applyLineage(); } catch (e) { /* قبل تعريف السجل عند الإقلاع */ }
 }
 /* fix14: «نسبي الذهبي» (طلب المالك 20 ديسمبر 2026) — مسار ذهبي متحرك من المؤسس إلى «هذا أنا»: بطاقات النسب تتوهج
@@ -1749,8 +1757,7 @@ $('#nodes').addEventListener('click', onTree); $('#tree').addEventListener('clic
 for (const el of [$('#nodes'), $('#tree')]) el.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.p) { e.preventDefault(); profile(e.target.dataset.p); }
 });
-$('#btn-open').onclick = () => { S.saved = null; S.open = new Set(S.members.map(m => m.id)); render(true); };
-$('#btn-close').onclick = () => { S.saved = null; collapseAll(); render(true); };
+$('#btn-open').onclick = () => { S.saved = null; if (treeAllOpen()) collapseAll(); else S.open = new Set(S.members.map(m => m.id)); render(true); };
 
 /* ---------- عداد الأجيال + إظهار/إخفاء العداد والإحصائيات (ann63، طلب المالك 2026-10-24) ---------- */
 /* العداد مستقل عن الفتح/الطي: كل ضغطة + تُظهر جيلًا إضافيًا وكل ضغطة − تُخفي جيلًا، عبر ضبط عمق الفتح العام */
@@ -5047,7 +5054,6 @@ function openBranchPerms(rootId) {
     <div id="perm-scope-line">${scopeLine()}</div>`}
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">
       <button type="button" id="perm-sel-all" class="fstats-btn" style="padding:5px 10px;font-size:.78rem">${T('permSelectAll')}</button>
-      <button type="button" id="perm-sel-none" class="fstats-btn" style="padding:5px 10px;font-size:.78rem">${T('permClearSel')}</button>
       <button type="button" id="perm-copy" class="fstats-btn" style="padding:5px 10px;font-size:.78rem">${T('permCopySel')}</button>
       <button type="button" id="perm-print" class="fstats-btn" style="padding:5px 10px;font-size:.78rem">${T('permPrint')}</button>
     </div>
@@ -5059,8 +5065,11 @@ function openBranchPerms(rootId) {
   if (sel) sel.onchange = () => { selRoot = sel.value; const l = $('#perm-scope-line'); if (l) l.innerHTML = scopeLine(); };
   const checks = () => [...document.querySelectorAll('#profile .perm-chk')];
   const setAll = v => checks().forEach(c => { c.checked = v; });
-  const bAll = $('#perm-sel-all'); if (bAll) bAll.onclick = () => setAll(true);
-  const bNone = $('#perm-sel-none'); if (bNone) bNone.onclick = () => setAll(false);
+  /* fix64 (طلب المالك): «تحديد الكل» و«إلغاء التحديد» زر واحد */
+  const bAll = $('#perm-sel-all'), allOn = () => checks().length > 0 && checks().every(c => c.checked);
+  const syncSel = () => { if (bAll) bAll.textContent = T(allOn() ? 'permClearSel' : 'permSelectAll'); };
+  if (bAll) bAll.onclick = () => { setAll(!allOn()); syncSel(); };
+  checks().forEach(c => c.addEventListener('change', syncSel)); syncSel();
   const bCopy = $('#perm-copy');
   if (bCopy) bCopy.onclick = async () => {
     const picked = checks().filter(c => c.checked);
@@ -10630,11 +10639,12 @@ function updateBranchVisibilityBar() {
   }
 
   bar.style.display = branchBarOn() ? 'flex' : 'none';
-  const hideBtn = $('#branch-vis-hide'); if (hideBtn) hideBtn.hidden = !canEdit(); bar.classList.toggle('own', canEdit());
+  bar.classList.toggle('own', canEdit());
   const back = $('#branch-vis-show'); if (back) back.hidden = !(canEdit() && featOn('branch-bar') && prefHidden('alm_branchbar')); /* fix51: يرجع الشريط بضغطة من مكانه */
   const lv = branchLevels(), { path, all } = lv, last = all[all.length - 1];
   const inBar = new Set(all.flat().map(k => k.id)); /* لا يبقى مخفياً من لا زر له في الشريط */
   S.hiddenBranches.forEach(id => { if (!inBar.has(id)) S.hiddenBranches.delete(id); });
+  const allBtn = $('#branch-vis-all'); if (allBtn) allBtn.classList.toggle('can-hide', canEdit() && !S.hiddenBranches.size);
   S._branchDepth = path.length; bar.classList.toggle('deep', path.length > 0);
   const act = document.activeElement, d = bar.contains(act) ? act.dataset : null, refocus = d && (d.branchToggle || d.branchOnly || d.branchUp);
   pathBox.hidden = !path.length; /* fix49: الثابت في سطر، وفروع أبنائه تحته في سطر */
@@ -10703,8 +10713,7 @@ function openBranchTreesModal() {
       <div style="display:flex;justify-content:space-between;align-items:center;margin:12px 0 8px 0">
         <span style="font-size:.85rem;color:var(--gold);font-weight:700">فروع العائلة الكبرى (${branches.length} فروع):</span>
         <div style="display:flex;gap:6px">
-          <button type="button" id="bmodal-show-all" class="fstats-btn" style="padding:4px 10px;font-size:.75rem">إظهار الكل</button>
-          <button type="button" id="bmodal-hide-all" class="fstats-btn" style="padding:4px 10px;font-size:.75rem;background:transparent;border-color:var(--line);color:var(--mut)">إخفاء الكل</button>
+          <button type="button" id="bmodal-toggle-all" class="fstats-btn" style="padding:4px 10px;font-size:.75rem">${S.hiddenBranches.size ? 'إظهار الكل' : 'إخفاء الكل'}</button>
         </div>
       </div>
 
@@ -10738,10 +10747,8 @@ function openBranchTreesModal() {
 
   showInfo(html);
 
-  const bShowAll = $('#bmodal-show-all');
-  if (bShowAll) bShowAll.onclick = () => { showAllBranches(); openBranchTreesModal(); };
-  const bHideAll = $('#bmodal-hide-all');
-  if (bHideAll) bHideAll.onclick = () => { S.hiddenBranches = new Set(branches.map(b => b.id)); applyBranches(); openBranchTreesModal(); };
+  const bToggleAll = $('#bmodal-toggle-all'); /* fix64 (طلب المالك): إظهار الكل وإخفاء الكل زر واحد */
+  if (bToggleAll) bToggleAll.onclick = () => { if (S.hiddenBranches.size) showAllBranches(); else { S.hiddenBranches = new Set(branches.map(b => b.id)); applyBranches(); } openBranchTreesModal(); };
   document.querySelectorAll('[data-modal-branch-toggle]').forEach(ch => {
     ch.onchange = () => { toggleBranch(ch.dataset.modalBranchToggle); openBranchTreesModal(); };
   });
@@ -10759,9 +10766,10 @@ document.addEventListener('click', e => {
   }
 });
 
-['#branch-vis-hide', '#branch-vis-show'].forEach(q => { const x = $(q); if (x) x.onclick = () => toggleBranchBar(); });
+const bvShow = $('#branch-vis-show'); if (bvShow) bvShow.onclick = () => toggleBranchBar();
+/* fix64 (طلب المالك): «إظهار الكل» و«🙈» زر واحد — لا فرع مخفياً فيخفي الشريط، وإلا يُظهر الكل (على الجوال يطويه زر 🎛️ كما كان) */
 const branchVisAll = $('#branch-vis-all');
-if (branchVisAll) branchVisAll.onclick = showAllBranches;
+if (branchVisAll) branchVisAll.onclick = () => branchVisAll.classList.contains('can-hide') && matchMedia('(min-width:641px)').matches ? toggleBranchBar() : showAllBranches();
 
 const mBranchTrees = $('#m-branch-trees');
 if (mBranchTrees) mBranchTrees.onclick = menuClose(() => openBranchTreesModal());
@@ -11732,10 +11740,7 @@ function applyLanguage(lang) {
   const qFilter = $('#q-filter');
   if (qFilter) { qFilter.textContent = isE ? '⚙️ Filter' : '⚙️ تصفية'; qFilter.title = isE ? 'Filter & advanced search' : 'تصفية وبحث متقدم'; }
 
-  const btnOpen = $('#btn-open');
-  if (btnOpen) btnOpen.innerHTML = `<span class="ic">➕</span>${t.btnOpen}`;
-  const btnClose = $('#btn-close');
-  if (btnClose) btnClose.innerHTML = `<span class="ic">➖</span>${t.btnClose}`;
+  syncFoldBtn();
 
   const vGraph = $('#v-graph');
   if (vGraph) vGraph.innerHTML = `<span class="ic">🌳</span>${t.vGraph}`;
@@ -11821,7 +11826,7 @@ function applyLanguage(lang) {
   const branchTitle = document.querySelector('.branch-vis-title');
   if (branchTitle) branchTitle.textContent = t.branchTrees;
   const branchVisAll = $('#branch-vis-all');
-  if (branchVisAll) branchVisAll.textContent = t.showAll;
+  if (branchVisAll) { branchVisAll.querySelector('.bv-show').textContent = t.showAll; const h = branchVisAll.querySelector('.bv-hide'); h.textContent = isE ? '🙈 Hide' : '🙈 إخفاء'; h.title = isE ? 'Hide the branches bar' : 'إخفاء شريط الفروع'; }
   updateBranchVisibilityBar();
 
   if (typeof stats === 'function' && S.members) stats();
