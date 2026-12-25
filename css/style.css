@@ -1646,3 +1646,7 @@ button.tv-card{cursor:pointer}
 .ps-st.on{border-color:#22c55e;color:#4ade80}
 .ps-next{display:flex;flex-direction:column;gap:3px;margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:.88rem;line-height:1.6;overflow-wrap:anywhere}
 .ps-next small{color:var(--mut)}
+
+/* 105) fix43: سؤال تفعيل الإشعارات بعد التعريف بالنفس */
+.push-ask p{line-height:1.8;margin:6px 0}
+.push-ask .row{margin:14px 0 8px}

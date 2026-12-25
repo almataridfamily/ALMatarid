@@ -10122,13 +10122,14 @@ function setIdentity(id, silent) {
   if (silent) { applyLineage(); return; }
   centerOnMember(id);
   toast(`✅ تم حفظ هويتك على هذا الجهاز: «${triName(S.byId.get(id))}» — غيّرها لاحقاً من الأقسام ← 👤 ملفي`);
+  schedulePushAsk();
 }
 let _idAskT = null;
 function scheduleIdentityAsk(tries = 0) {
   clearTimeout(_idAskT);
   _idAskT = setTimeout(() => {
-    if (S.role === 'user' && S.user && S.user.member_id && S.byId.has(S.user.member_id) && !localStorage.getItem('almatarid_me_id')) { setIdentity(S.user.member_id, true); return; }
-    if (!identityNeeded()) return;
+    if (S.role === 'user' && S.user && S.user.member_id && S.byId.has(S.user.member_id) && !localStorage.getItem('almatarid_me_id')) { setIdentity(S.user.member_id, true); schedulePushAsk(); return; }
+    if (!identityNeeded()) { schedulePushAsk(); return; }
     if (document.querySelector('dialog[open], .kiosk-overlay, .kids-overlay')) { if (tries < 40) scheduleIdentityAsk(tries + 1); return; } /* بعد الإعلانات ونوافذها */
     openIdentityPicker(true);
   }, tries ? 1500 : 1200);
@@ -12191,11 +12192,61 @@ function pushKeyIsCurrent(sub) {
   const now = urlBase64ToUint8Array(VAPID_PUBLIC_KEY), had = new Uint8Array(k);
   return had.length === now.length && had.every((x, i) => x === now[i]);
 }
-async function openWebPushModal() {
+async function enablePush() {
+  if (CFG.DEMO) { toast('إشعارات Push تعمل مع القاعدة الحقيقية فقط.'); return false; }
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('لم يُمنح إذن الإشعارات من المتصفح'); return false; }
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(() => r(null), 5000))]); if (!reg) throw new Error('تعذر تجهيز الإشعارات — أعد تحميل الصفحة ثم أعد المحاولة');
+    const old = await reg.pushManager.getSubscription(); if (old && !pushKeyIsCurrent(old)) await old.unsubscribe(); /* fix30: اشتراك بمفتاح سابق لا يصله شيء */
+    const subscription = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) });
+    const meId = (() => { try { return localStorage.getItem('almatarid_me_id'); } catch (e) { console.warn('[almatarid]', e); return null; } })();
+    const meName = meId && S.byId.get(meId) ? S.byId.get(meId).full_name : null;
+    let r = null;
+    try { r = await rpc('secure_save_push_subscription', { p_passcode: S.code, p_subscription: subscription.toJSON(), p_name: meName }); }
+    finally { if (!r || r.success === false) await subscription.unsubscribe().catch(() => {}); } /* fix30: لا تظهر «مفعّلة» والخادم لم يحفظ */
+    if (!r || r.success === false) throw new Error((r && r.message) || 'تعذّر حفظ الاشتراك');
+    toast('🔔 تم تفعيل الإشعارات على هذا الجهاز');
+    $('#profile').close();
+    return true;
+  } catch (e) { toast((e && e.message) || 'تعذّر تفعيل الإشعارات'); return false; }
+}
+function pushEnv() {
   const supported = ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+  const iosTab = !supported && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) && !(window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
+  return { supported, iosTab };
+}
+/* fix43 (طلب المالك): بعد أن يعرّف الفرد بنفسه يُسأل مرة واحدة على كل جهاز «هل ترغب في تفعيل الإشعارات؟».
+   لا يُسأل المشترك، ولا من منع الإشعارات من متصفحه، ولا متصفح لا يدعمها. ومن تخطّى التعريف يُسأل في دخوله التالي */
+let _pushAskT = null;
+function schedulePushAsk(tries = 0) {
+  clearTimeout(_pushAskT);
+  const code = S.code;
+  _pushAskT = setTimeout(async () => {
+    try { if (localStorage.getItem('almatarid_push_asked')) return; } catch (e) { return; }
+    const { supported, iosTab } = pushEnv(), stop = () => !S.code || S.code !== code || !S.role || S.role === 'visitor' || S.offline;
+    if (stop() || !(supported || iosTab) || (supported && Notification.permission === 'denied')) return;
+    const found = supported ? await getPushSubscription() : null;
+    if (stop() || (found && pushKeyIsCurrent(found))) return;
+    /* لا تقاطع نافذة مفتوحة ولا كتابة */
+    if (document.querySelector('dialog[open], .kiosk-overlay, .kids-overlay') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { if (tries < 40) schedulePushAsk(tries + 1); return; }
+    try { localStorage.setItem('almatarid_push_asked', '1'); } catch (e) { return; }
+    showInfo(`<div class="push-ask">
+      <h2>🔔 هل ترغب في تفعيل الإشعارات؟</h2>
+      <p>يصلك تذكير مناسبات الأسرة ورسائل إدارة الموقع على هذا الجهاز، حتى والموقع مغلق.</p>
+      ${iosTab ? '<p>على الآيفون والآيباد يلزم أولاً إضافة الموقع إلى الشاشة الرئيسية، ثم فتحه من أيقونته.</p>' : ''}
+      <div class="row adm"><button type="button" id="pa-yes">${iosTab ? '📲 أرني الطريقة' : '🔔 نعم، فعّلها'}</button><button type="button" class="ghost" id="pa-no">ليس الآن</button></div>
+      <p class="sub">يمكنك تفعيلها أو إلغاؤها لاحقاً من «المناسبات».</p>
+    </div>`);
+    const yes = $('#pa-yes'); yes.focus({ preventScroll: true });
+    $('#pa-no').onclick = () => $('#profile').close();
+    yes.onclick = async () => { if (iosTab) { openWebPushModal(); return; } yes.disabled = true; if (!await enablePush() && yes.isConnected) $('#profile').close(); };
+  }, tries ? 1500 : 2500);
+}
+async function openWebPushModal() {
+  const { supported, iosTab } = pushEnv();
   const found = supported ? await getPushSubscription() : null;
   const sub = found && pushKeyIsCurrent(found) ? found : null;
-  const iosTab = !supported && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) && !(window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
   const status = iosTab ? 'تحتاج فتح الموقع من الشاشة الرئيسية' : !supported ? 'متصفحك لا يدعم إشعارات الويب'
     : sub ? 'مفعّلة على هذا الجهاز ✅' : 'غير مفعّلة على هذا الجهاز';
   showInfo(`<h2>📲 إشعارات المتصفح</h2>
@@ -12210,24 +12261,7 @@ async function openWebPushModal() {
   const sendBtn = $('#wp-send'); if (sendBtn) sendBtn.onclick = () => verifyOwner2FA(openPushSend);
   const closeBtn = $('#wp-close'); if (closeBtn) closeBtn.onclick = () => $('#profile').close();
   const onBtn = $('#wp-on');
-  if (onBtn) onBtn.onclick = async () => {
-    if (CFG.DEMO) { toast('إشعارات Push تعمل مع القاعدة الحقيقية فقط.'); return; }
-    try {
-      const perm = await Notification.requestPermission();
-      if (perm !== 'granted') { toast('لم يُمنح إذن الإشعارات من المتصفح'); return; }
-      const reg = await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(() => r(null), 5000))]); if (!reg) throw new Error('تعذر تجهيز الإشعارات — أعد تحميل الصفحة ثم أعد المحاولة');
-      const old = await reg.pushManager.getSubscription(); if (old && !pushKeyIsCurrent(old)) await old.unsubscribe(); /* fix30: اشتراك بمفتاح سابق لا يصله شيء */
-      const subscription = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) });
-      const meId = (() => { try { return localStorage.getItem('almatarid_me_id'); } catch (e) { console.warn('[almatarid]', e); return null; } })();
-      const meName = meId && S.byId.get(meId) ? S.byId.get(meId).full_name : null;
-      let r = null;
-      try { r = await rpc('secure_save_push_subscription', { p_passcode: S.code, p_subscription: subscription.toJSON(), p_name: meName }); }
-      finally { if (!r || r.success === false) await subscription.unsubscribe().catch(() => {}); } /* fix30: لا تظهر «مفعّلة» والخادم لم يحفظ */
-      if (!r || r.success === false) throw new Error((r && r.message) || 'تعذّر حفظ الاشتراك');
-      toast('🔔 تم تفعيل الإشعارات على هذا الجهاز');
-      $('#profile').close();
-    } catch (e) { toast((e && e.message) || 'تعذّر تفعيل الإشعارات'); }
-  };
+  if (onBtn) onBtn.onclick = enablePush;
   const offBtn = $('#wp-off');
   if (offBtn) offBtn.onclick = async () => {
     try {
@@ -18711,6 +18745,8 @@ const EN_PHRASES = [
   ['أشجار الفروع: إظهار وإخفاء','Branch Trees: Show/Hide'],['إعادة ترتيب الأبناء بالسحب والإفلات','Reorder Children'],
   ['الخريطة التاريخية التراثية لبلاد العائلة','Historical Map'],['خريطة أحداث ومناسبات العائلة','Family Events Map'],
   ['تنبيهات الفرع وإضافات الأقارب','Branch Alerts'],['إشعارات المتصفح','Browser Notifications'],
+  ['هل ترغب في تفعيل الإشعارات؟','Would you like to turn on notifications?'],['يصلك تذكير مناسبات الأسرة ورسائل إدارة الموقع على هذا الجهاز، حتى والموقع مغلق.','Get family event reminders and messages from the site admins on this device, even when the site is closed.'],
+  ['على الآيفون والآيباد يلزم أولاً إضافة الموقع إلى الشاشة الرئيسية، ثم فتحه من أيقونته.','On iPhone and iPad, first add the site to the Home Screen, then open it from its icon.'],['نعم، فعّلها','Yes, turn on'],['أرني الطريقة','Show me how'],['ليس الآن','Not now'],['يمكنك تفعيلها أو إلغاؤها لاحقاً من «المناسبات».','You can turn them on or off later from “Events”.'],
   ['تذكير ومناسبات الأسرة القادمة','Upcoming Family Events'],['تقويم العائلة السنوي (هجري وميلادي)','Annual Family Calendar'],
   ['صفحة «قصة حياة» ومحطات العمر لكل فرد','Life Story page'],['قصص ومأثورات أفراد العائلة المكتوبة','Written Stories'],
   ['ترميم وتلوين الصور القديمة بالذكاء الاصطناعي','AI Photo Restoration'],['تحليل الصور القديمة واستنتاج تاريخها ومكانها بالذكاء الاصطناعي','AI Photo Analysis'],
