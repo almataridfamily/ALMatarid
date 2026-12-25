@@ -1571,6 +1571,24 @@ function getArabicSpellingVariants(str) {
   return Array.from(variants);
 }
 
+/* fix55: «عبد الله» = «عبدالله» (وكذا أبو، ولفظا الله والدين) في البحث والقوائم */
+const joinNames = s => s.replace(/(^|\s)(عبد|ابو) (?=\S)/g, '$1$2').replace(/ (الله|الدين)(?=\s|$)/g, '$1');
+const sq = s => joinNames(norm(s));
+/* fix55: «فلان بن فلان [بن فلان]» يطابق الشخص نفسه ثم أباه ثم جده بالترتيب، لا كل من اجتمع في نسبه الاسمان */
+const noParen = s => s.replace(/\s*\([^)]*\)/g, '').trim(); /* «محمد(أول)» هو «محمد» */
+function lineageParts(query) {
+  const p = noParen(norm(query)).split(/(?:^|\s)(?:بنت|ابنه|ابن|بن)(?=\s|$)/).map(x => joinNames(x.trim()));
+  if (p.length < 2 || !p[0] || !p[1]) return null;
+  const parts = p.filter(Boolean), z = parts.length - 1; parts[z] = parts[z].replace(/\s+(ال مطارد|المطارد)$/, '');
+  return parts;
+}
+function lineageMatch(m, parts) {
+  const chain = []; for (let c = m; c && chain.length < 6; c = S.byId.get(c.father_id)) chain.push(noParen(stripKin(sq(shortName(c)))));
+  const z = parts.length - 1;
+  if (z < chain.length && parts.every((p, i) => i === z ? chain[i].startsWith(p) : chain[i] === p || chain[i].startsWith(p + ' '))) return true;
+  const have = chain.join(' ').split(' '), want = parts.join(' ').split(' '); /* نسب مكتوب داخل الاسم نفسه */
+  return want.length <= have.length && want.every((w, j) => j === want.length - 1 ? have[j].startsWith(w) : have[j] === w);
+}
 /* تقرير 18 ديسمبر — البند 4: «بنت» وحدها = الإناث الظاهرات، «ابن/بن» وحده = الذكور */
 const kinGenderOnly = q => { const t = norm(q).split(' ').filter(Boolean); if (t.length !== 1) return null; if (t[0] === 'بنت' || t[0] === 'ابنه') return 'female'; if (t[0] === 'ابن' || t[0] === 'بن') return 'male'; return null; };
 function matchesSearchAndFilter(m, query, filter) {
@@ -1587,10 +1605,12 @@ function matchesSearchAndFilter(m, query, filter) {
   if (query && query.trim()) {
     const gOnly = kinGenderOnly(query);
     if (gOnly) return m.gender === gOnly;
-    const q = stripKin(norm(query));
+    const q = stripKin(sq(query));
     const variants = getArabicSpellingVariants(q);
-    const mNormName = stripKin(norm(m.full_name || ''));
-    const mNormNick = stripKin(norm(m.nickname || ''));
+    const mNormName = stripKin(sq(m.full_name || ''));
+    const mNormNick = stripKin(sq(m.nickname || ''));
+    const parts = lineageParts(query);
+    if (parts) { m._hitRank = 0; return lineageMatch(m, parts) || mNormNick.includes(q); }
 
     /* أمر المالك 18 ديسمبر 2026: بحث اسم مفرد للشخص نفسه لا أولاده — الكلمة
        الواحدة تطابق الاسم الأول والكنية فقط، ولا يدخل الابن بنسب أبيه إلا
@@ -1609,7 +1629,7 @@ function matchesSearchAndFilter(m, query, filter) {
     }
     if (!matched) { /* سلسلة الأجداد: «صالح عبدالعزيز» يطابق صالح بن عبدالعزيز وإن لم يحمل الاسم المخزّن السلسلة */
       const tokens = q.split(' ').filter(Boolean);
-      const chain = stripKin(norm(cardLongName(m))).split(' ').filter(Boolean);
+      const chain = stripKin(sq(cardLongName(m))).split(' ').filter(Boolean);
       let ci = 0;
       for (const t of tokens) { const f = chain.findIndex((w, i) => i >= ci && (w === t || w.startsWith(t))); if (f < 0) { ci = -1; break; } ci = f + 1; }
       matched = ci >= 0 && tokens.length > 1;
@@ -1623,7 +1643,7 @@ function matchesSearchAndFilter(m, query, filter) {
 
 function executeSearchAndFilter() {
   const qVal = $('#q')?.value || '';
-  const q = stripKin(norm(qVal));
+  const q = stripKin(sq(qVal));
   const hasFilter = hasActiveFilter();
   S.curId = null;
 
@@ -1679,7 +1699,10 @@ function executeSearchAndFilter() {
   render('hit');
 }
 
-$('#q').addEventListener('input', executeSearchAndFilter);
+/* fix55: لا يُعاد رسم الشجرة مع كل حرف على الهاتف — ننتظر توقفاً قصيراً؛ والتغيير البرمجي (مسح/صوت) فوري */
+let _qT = 0;
+const qNow = () => { clearTimeout(_qT); _qT = 0; executeSearchAndFilter(); };
+$('#q').addEventListener('input', e => { if (!e.isTrusted) return qNow(); clearTimeout(_qT); _qT = setTimeout(qNow, 170); });
 function goHit(i) {  // الانتقال إلى نتيجة محددة (Enter للتالية، Shift+Enter للسابقة)
   const n = S.order.length; if (!n) return;
   S.curId = S.order[(i % n + n) % n];
@@ -1693,8 +1716,8 @@ function goHit(i) {  // الانتقال إلى نتيجة محددة (Enter ل�
   } else document.querySelector('.card.cur')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 const stepHit = d => { const i = S.order.indexOf(S.curId); goHit(d > 0 ? i + 1 : (i < 0 ? -1 : i - 1)); };
-$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); stepHit(e.shiftKey ? -1 : 1); } });
-$('#qx').onclick = () => stepHit(1); $('#qp').onclick = () => stepHit(-1);
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (_qT) qNow(); stepHit(e.shiftKey ? -1 : 1); } });
+$('#qx').onclick = () => { if (_qT) qNow(); stepHit(1); }; $('#qp').onclick = () => { if (_qT) qNow(); stepHit(-1); };
 /* fix16: فتح/طي فرع لا يقفز بالعرض — التخطيط مرآة عربية (x = عرض الشجرة − x) فتغيّر عرض الشجرة كان يزيح كل البطاقات
    والعرض ثابت: طي فروع المؤسس يرميه يساراً، وفتح ابن يزيحه. الآن تبقى البطاقة المضغوطة في موضعها على الشاشة،
    والمؤسس (جذر) يُوسَّط أفقياً بعد طيّه أو فتحه مع بقاء ارتفاعه. */
@@ -1928,15 +1951,36 @@ const normAr = s => String(s ?? '').replace(/[أإآ]/g, 'ا').replace(/ة/g, '�
 const uniqCities = list => { const seen = new Map(); for (const c of list) { const t = String(c ?? '').trim(); if (!t) continue; const k = normAr(t); if (!seen.has(k)) seen.set(k, t); } return [...seen.values()].sort((a, b) => a.localeCompare(b, 'ar')); };
 // تجريد كلمات النسب (بنت/ابن/بن/ابنة) من النص المطبَّع قبل مقارنة الأسماء — البحث لا يشترطها (قاعدة عمر 2026-11-24)؛ بحدود كلمات عربية صحيحة، لأن \b الإنجليزي لا يعمل مع العربية إطلاقاً.
 const stripKin = s => String(s ?? '').replace(/(^|\s)(بنت|ابنه|ابن|بن)(?=\s|$)/g, '$1').replace(/\s+/g, ' ').trim();
+/* fix55: أشخاص تتطابق تسمياتهم في القوائم المنسدلة: يُمدّ النسب حتى يتميّز كلٌّ (ثم سنة الميلاد أو رقم) */
+const longName = (m, k) => { let out = shortName(m), cur = m, p = S.byId.get(m.father_id), n = 1; while (p && n < k) { out += (isFemale(cur) ? ' بنت ' : ' بن ') + shortName(p); cur = p; p = S.byId.get(p.father_id); n++; } return out; };
+function distinctOptions(sel) {
+  const byText = () => { const g = new Map(); for (const o of sel.options) { if (!S.byId.has(o.value)) continue; const t = o.textContent.replace(/\s+/g, ' ').trim(); if (!g.has(t)) g.set(t, []); g.get(t).push(o); } return [...g].filter(([, os]) => new Set(os.map(o => o.value)).size > 1); };
+  for (const [t, os] of byText()) {
+    const ms = os.map(o => S.byId.get(o.value)), cnt = j => new Set(ms.map(m => longName(m, j))).size;
+    let k = 3, best = cnt(3); for (let j = 4; j <= 12 && best < ms.length; j++) { const c = cnt(j); if (c > best) { best = c; k = j; } } /* أقصر نسب يميّز أكثرهم */
+    os.forEach((o, i) => {
+      const m = ms[i], base = [cardLongName(m), m.full_name].find(x => x && t.includes(x)), name = longName(m, k);
+      let label = base ? t.replace(base, () => name) : `${t} — ${name}`;
+      if (ms.some((x, j) => j !== i && longName(x, k) === name)) { const y = m.birth_year_text || String(m.birth_date || '').slice(0, 4); if (y) label += ` · مواليد ${y}`; }
+      o.textContent = label;
+    });
+  }
+  for (const [t, os] of byText()) { const g = os.map(o => gen(S.byId.get(o.value))); os.forEach((o, i) => { o.textContent = `${t} · ${g.filter(x => x === g[i]).length === 1 ? 'الجيل ' + g[i] : '(' + (i + 1) + ')'}`; }); }
+}
+new MutationObserver(muts => {
+  const found = new Set();
+  for (const mu of muts) { if (mu.target.nodeName === 'SELECT') found.add(mu.target); for (const n of mu.addedNodes) if (n.nodeType === 1) { if (n.nodeName === 'SELECT') found.add(n); else n.querySelectorAll?.('select').forEach(x => found.add(x)); } }
+  found.forEach(distinctOptions);
+}).observe(document.body, { childList: true, subtree: true });
 function bindSelectSearch(sel, inp) {
   /* fix14: نقل القائمة داخل غلاف البحث يُسقط تركيز النافذة إلى body (قصة الحياة: Tab يضيع) — يعود إلى زر الإغلاق */
   const dlg = sel.closest('dialog[open]'); if (dlg && !dlg.contains(document.activeElement)) { const x = dlg.querySelector('#profile-x') || sel; x.focus({ preventScroll: true }); }
   const all = [...sel.options].map(o => [o.value, o.textContent]);
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
   inp.addEventListener('input', () => {
-    const q = stripKin(normAr(inp.value));
+    const q = stripKin(sq(inp.value));
     const cur = sel.value;
-    const vis = all.filter(([v, t], i) => (i === 0 && v === '') || stripKin(normAr(t)).includes(q));
+    const vis = all.filter(([v, t], i) => (i === 0 && v === '') || stripKin(sq(t)).includes(q));
     if (cur && !vis.some(([v]) => v === cur)) { const co = all.find(([v]) => v === cur); if (co) vis.splice(1, 0, co); }
     sel.innerHTML = vis.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
     sel.value = cur;
