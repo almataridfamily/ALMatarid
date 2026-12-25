@@ -2293,13 +2293,21 @@ $('#profile-body').addEventListener('click', e => {
      'set-me': () => { localStorage.setItem('almatarid_me_id', m.id); profile(m.id); toast(`📍 تم تحديدك كـ «${m.full_name}»!`); },
      'unset-me': () => { localStorage.removeItem('almatarid_me_id'); profile(m.id); toast('تم إلغاء التعيين.'); } })[b.dataset.act]?.();
 });
-$('#m-export').onclick = () => {
+$('#m-export').onclick = async () => {
   /* الجولة 13 (ب): تصدير النسخة الاحتياطية للمالك فقط — بلا فحص دور كان أي دور ينزّل نسخة كاملة بضغطة */
   if (S.role !== 'owner' && !hasPerm('backup.export')) { $('.more').open = false; toast('تصدير النسخة الاحتياطية متاح للمالك ومن له صلاحية التصدير فقط'); return; }
-  const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), members: S.members, wives: S.wives, events: S.events }, null, 1)], { type: 'application/json' });
+  $('.more').open = false;
+  /* fix44: كان الملف بلا المجلس ولا ردود الحضور ولا بقية الأقسام. الصندوق موقوف فلا يدخله */
+  let council = null, sections = null;
+  if (!CFG.DEMO) {
+    try { const r = await rpc('get_council_state', { p_passcode: S.code }); if (r && r.success !== false) council = r.state || null; } catch (e) { console.warn('[almatarid]', e); }
+    try { const r = await familyFetch(null); if (r && r.success !== false && r.state) sections = Object.fromEntries(Object.entries(r.state).filter(([k]) => !k.startsWith('fund'))); } catch (e) { console.warn('[almatarid]', e); }
+  }
+  const full = CFG.DEMO || (council && sections);
+  const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), members: S.members, wives: S.wives, events: S.events, ...(council ? { council } : {}), ...(sections ? { sections } : {}) }, null, 1)], { type: 'application/json' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `al-matarid-backup-${new Date().toISOString().slice(0, 10)}.json` });
-  a.click(); URL.revokeObjectURL(a.href); $('.more').open = false;
-  toast(`📦 تم تنزيل النسخة الاحتياطية (${S.members.length} فرد) — تحقق من مجلد التنزيلات`);
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  toast(full ? `📦 تم تنزيل النسخة الاحتياطية (${S.members.length} فرد) — تحقق من مجلد التنزيلات` : '⚠️ نُزّل الملف ناقصاً: تعذّر جلب المجلس أو ردود الحضور. أعد المحاولة');
 };
 /* ---------- المصادقة الثنائية لحساب المالك (2FA) — خادمية ---------- */
 /* الهجرة الخادمية (A-01): التحقق في الخادم حصراً عبر secure_verify_owner_2fa الذي
@@ -5119,14 +5127,14 @@ async function openSnapshots() {
     items = r.items || [];
   } catch (e) { console.warn('[almatarid]', e); if (/تعذر الاتصال|انتهت مهلة/.test((e && e.message) || '')) return toast(e.message); rpcMissing = true; } /* fix26: انقطاع الشبكة ليس نقصاً في القاعدة */
   const row = s => `<div class="evrow"><div><b>لقطة رقم ${esc(s.id)} — ${esc(s.label || '')}</b><small>${esc(new Date(s.created_at).toLocaleString('ar-SA-u-ca-gregory', { dateStyle: 'medium', timeStyle: 'short' }))} · ${s.members} فردًا · ${s.wives} زوجة · ${s.events} مناسبة</small></div><button class="ghost" data-restore="${esc(s.id)}" data-label="${esc(s.label || '')}">↩ استعادة</button></div>`;
-  showInfo(`<h2>📸 اللقطات الاحتياطية</h2><p class="sub">تُحفظ آخر 20 لقطة تلقائية في القاعدة. واللقطات اليدوية تبقى دائمًا.</p>
+  showInfo(`<h2>📸 اللقطات الاحتياطية</h2><p class="sub">يأخذ الخادم لقطة كل ليلة إن تغيّر شيء، حتى لو لم يفتح أحد الموقع. تبقى آخر 20 لقطة تلقائية، واليدوية تبقى دائمًا.</p>
     ${rpcMissing ? '<p class="sub">قائمة اللقطات تحتاج تشغيل SQL التجريبي (02_trial_additions.sql) — يمكنك أخذ لقطة جديدة فقط الآن.</p>' : ''}
     <div class="row"><button id="snap-new">📸 لقطة جديدة الآن</button></div>
     ${items ? (items.map(row).join('') || '<p class="sub">لا توجد لقطات بعد.</p>') : ''}`);
   $('#snap-new').onclick = async () => { try { const r = await rpc('secure_snapshot', { p_passcode: S.code }); toast(r.success ? `تم حفظ لقطة رقم ${r.id}` : r.message); if (r.success) openSnapshots(); } catch (err) { toast(err.message); } };
   document.querySelectorAll('#profile-body [data-restore]').forEach(b => b.onclick = async () => {
     const id = +b.dataset.restore;
-    if (!await confirmDlg(`استعادة اللقطة رقم ${id} (${b.dataset.label})؟\nستُلغى كل التغييرات بعدها، وتُحفظ لقطة «قبل الاستعادة» تلقائيًا.\nاللقطات الجديدة تشمل المجلس وردود الحضور أيضًا.`)) return;
+    if (!await confirmDlg(`استعادة اللقطة رقم ${id} (${b.dataset.label})؟\nستُلغى كل التغييرات بعدها، وتُحفظ لقطة «قبل الاستعادة» تلقائيًا.\nاللقطات الجديدة تشمل المجلس وردود الحضور أيضًا، وبقية الأقسام ما عدا الصندوق.`)) return;
     if (!await confirmDlg('تأكيد أخير: متابعة الاستعادة؟')) return;
     /* A-01: الاستعادة إجراء حساس — لا تتم إلا بعد تحقق خادمي ناجح */
     verifyOwner2FA(async () => {
@@ -8313,6 +8321,7 @@ async function checkDailyAutoBackup() {
       const r = await rpc('secure_auto_snapshot', { p_passcode: S.code });
       localStorage.setItem('almatarid_last_auto_backup', String(now));
       if (r && r.success) {
+        if (r.skipped) return; /* fix44: الخادم يأخذها كل ليلة، فلا رسالة إن لم تُؤخذ لقطة جديدة */
         toast(`💾 تم إنشاء نسخة احتياطية يومية في القاعدة (لقطة #${r.id})`);
         return;
       }
@@ -8395,7 +8404,7 @@ function openBackupsManager() {
     <div class="backup-wrap">
       <div class="fstats-head">
         <h2>💾 سجل النسخ الاحتياطية التلقائية</h2>
-        <p class="sub">نسخ احتياطي تلقائي دوري كل 24 ساعة مع الاحتفاظ بآخر 20 نسخة احتياطية للبيانات</p>
+        <p class="sub">يأخذ الخادم لقطة كاملة كل ليلة إن تغيّر شيء.${local ? ' والنسخ أدناه محفوظة على هذا الجهاز وحده، بلا المجلس وردود الحضور.' : ''}</p>
       </div>
 
       <div style="display:flex;gap:8px;align-items:center;margin:4px 0;padding:10px;border:1px solid var(--gold);border-radius:10px">
