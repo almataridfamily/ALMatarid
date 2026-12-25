@@ -1779,3 +1779,33 @@ header .verse-banner{aspect-ratio:4.4/1;height:auto!important;object-fit:cover;o
   .zoom.folded .ztog span{opacity:1;transform:none}
 }
 [dir="ltr"] .zoom .ztog svg{scale:-1 1}
+/* fix63 (طلب المالك): زر الطي على الهاتف أيضاً — عمود ينطوي إلى أسفل طولاً، وصف ينطوي جانباً عرضاً */
+@media(max-width:640px) and (orientation:portrait),(orientation:landscape) and (max-height:500px) and (pointer:coarse){
+  .zoom .zme{--d:.12s;--df:0s}.zoom #z-in{--d:.08s;--df:.04s}.zoom #z-out{--d:.04s;--df:.08s}.zoom .zfit{--d:0s;--df:.12s}
+  .zoom button:not(.ztog){max-width:4rem;max-height:46px;overflow:hidden;white-space:nowrap;
+    transition:max-width .32s var(--d),max-height .32s var(--d),min-width .32s var(--d),min-height .32s var(--d),padding .32s var(--d),margin .32s var(--d),border-width .32s var(--d),transform .32s cubic-bezier(.34,1.4,.64,1) var(--d),opacity .22s var(--d),visibility 0s linear var(--d)}
+  .zoom.folded button:not(.ztog){max-width:0;max-height:0;min-width:0;min-height:0;padding:0;border-width:0;transform:scale(.3);opacity:0;visibility:hidden;
+    transition:max-width .28s var(--df),max-height .28s var(--df),min-width .28s var(--df),min-height .28s var(--df),padding .28s var(--df),margin .28s var(--df),border-width .28s var(--df),transform .28s var(--df),opacity .2s var(--df),visibility 0s linear calc(var(--df) + .28s)}
+  .zoom .ztog{display:grid;place-items:center;padding:0;position:relative;transition:width .32s,height .32s,min-width .32s,min-height .32s,border-radius .32s,border-color .32s}
+  .zoom .ztog::after{content:"";position:absolute;inset:-3px -8px -8px}
+  .zoom .ztog>*{grid-area:1/1;transition:transform .4s cubic-bezier(.34,1.56,.64,1),opacity .25s}
+  .zoom .ztog svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+  .zoom .ztog span{font-size:1.15rem;opacity:0;transform:scale(.2) rotate(-120deg)}
+  .zoom.folded .ztog{border-color:var(--gold)}
+  .zoom.folded .ztog svg{opacity:0;transform:scale(.2) rotate(180deg)}
+  .zoom.folded .ztog span{opacity:1;transform:none}
+}
+@media(max-width:640px) and (orientation:portrait){
+  .zoom .ztog{width:40px;min-width:40px;height:32px;min-height:32px;border-radius:10px}
+  .zoom.folded .ztog{width:44px;min-width:44px;height:44px;min-height:44px;border-radius:50%}
+  .zoom.folded button:not(.ztog){margin-block-end:-6px}
+  .zoom .ztog svg{rotate:-90deg}
+  [dir="ltr"] .zoom .ztog svg{scale:1}
+}
+@media(orientation:landscape) and (max-height:500px) and (pointer:coarse){
+  .zoom .ztog{width:36px!important;min-width:36px;height:40px;min-height:40px;border-radius:10px}
+  .zoom.folded .ztog{width:40px!important;min-width:40px;border-radius:50%}
+  .zoom.folded button:not(.ztog){margin-inline-end:-6px}
+}
+/* أصغر الجوالات بالعرض: كان الشريط السفلي يعلو أزرار التكبير */
+@media(max-width:600px) and (max-height:340px) and (orientation:landscape){.zoom{bottom:60px!important}}
