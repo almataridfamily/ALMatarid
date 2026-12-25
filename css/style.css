@@ -1706,6 +1706,19 @@ button.tv-card{cursor:pointer}
 .branch-only{border:0;border-radius:0;border-inline-start:1px solid rgba(245,158,11,.45);background:transparent;color:var(--txt);font-size:.74rem;padding:3px 10px;cursor:pointer}
 @media(pointer:coarse){.branch-vis-bar{padding-block:2px}.branch-vis-bar button{min-height:44px;border-radius:22px}.branch-vis-bar .branch-duo{border-radius:22px}.branch-vis-bar .branch-duo button{min-height:42px;border-radius:0}} /* لمس 44 بارتفاع الشريط نفسه */
 .branch-stay:focus-visible,.branch-duo button:focus-visible{outline:3px solid #fde68a;outline-offset:-3px}
-/* الأسماء وحدها تتمرّر والزر بجانبها — لا position:sticky: في محرك Safari يبقى الزر اللاصق في موضعه القديم حين تقل الفروع فيغطي فرعاً */
-@media(min-width:641px){.branch-vis-bar.deep{overflow:hidden}.branch-vis-bar.deep .branch-chips-list{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:thin}.branch-vis-bar.deep .branch-chip:focus-visible{outline-offset:-3px}}
+/* fix49: عند التفرّع سطران — الثابت و«إظهار الكل» فوق، وفروع أبنائه تحته بوصلة ذهبية. كل سطر يتمرّر وحده.
+   لا position:sticky: في محرك Safari يبقى الزر اللاصق في موضعه القديم حين تقل الفروع فيغطي فرعاً */
+.branch-path{display:flex;align-items:center;gap:7px}
+.branch-path[hidden]{display:none}
+.branch-path>*{flex:none}
+.branch-stay{display:inline-flex;align-items:center;gap:6px}
+.branch-vis-bar.deep{flex-wrap:wrap;gap:4px 8px;overflow:hidden}
+.branch-vis-bar.deep .branch-path{flex:1 1 0;min-width:0;overflow-x:auto;scrollbar-width:none}
+.branch-vis-bar.deep .branch-path::-webkit-scrollbar{display:none}
+.branch-vis-bar.deep .branch-chips-list{order:3;flex:1 0 100%;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin}
+.branch-vis-bar.deep .branch-chips-list::before{content:"";flex:none;align-self:flex-start;width:14px;height:18px;margin-inline-start:12px;border:solid var(--gold);border-width:0 0 2px;border-inline-start-width:2px;border-end-start-radius:7px}
+.branch-vis-bar.deep .branch-chip:focus-visible{outline-offset:-3px}
+/* شريط التمرير الرفيع يلتقط الضغط على نصف الأزرار السفلي في محرك Safari: يُخفى باللمس، ويبتعد عنها بالفأرة */
+.branch-vis-bar.deep .branch-chips-list{padding-bottom:4px}
+@media(pointer:coarse){.branch-vis-bar.deep button{min-height:40px;border-radius:20px}.branch-vis-bar.deep .branch-duo button{min-height:40px;border-radius:0}.branch-vis-bar.deep .branch-chips-list{padding-bottom:0;scrollbar-width:none}.branch-vis-bar.deep .branch-chips-list::-webkit-scrollbar{display:none}}
 @media(max-width:640px){.branch-vis-bar.deep .branch-vis-title{display:none}}
