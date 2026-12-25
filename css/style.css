@@ -691,7 +691,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .ev-desc{font-size:.85rem;color:#cbd5e1;line-height:1.5;background:rgba(0,0,0,.15);padding:8px 10px;border-radius:8px;border-right:3px solid var(--gold)}
 .ev-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .ev-btn{padding:5px 10px;font-size:.78rem;border-radius:7px;display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-weight:600}
-.ev-btn.wa{background:#25d366;color:#fff}
+.ev-btn.wa{background:#15803d;color:#fff}
 .ev-btn.cal{background:rgba(56,189,248,.15);color:var(--blue);border:1px solid rgba(56,189,248,.35)}
 .ev-btn.cal:hover{background:var(--blue);color:#0b1120}
 
@@ -821,7 +821,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .lcard-chain{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:.84rem;line-height:1.8;color:#cbd5e1;text-align:start}
 .lcard-chain b{color:var(--txt)}
 .lcard-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
-.lcard-btn-wa{flex:1;background:#25d366;color:#fff;border-radius:8px;padding:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.lcard-btn-wa{flex:1;background:#15803d;color:#fff;border-radius:8px;padding:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
 
 /* ---------- 52) دعوات الاجتماعات وتأكيد الحضور RSVP (فرع تجربة) ---------- */
 .invite-card{background:linear-gradient(135deg,#0d1527,#16233b);border:1.5px solid var(--gold);border-radius:14px;padding:16px;margin-bottom:12px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
@@ -965,7 +965,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .dq-stat-num{font-size:1.6rem;font-weight:900;color:var(--gold)}
 .dq-stat-lbl{font-size:.76rem;color:var(--mut);margin-top:2px}
 .dq-issue-item{background:rgba(15,23,42,.6);border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
-.dq-fix-btn{background:#10b981;color:#fff;border:none;border-radius:6px;padding:6px 12px;font-size:.75rem;font-weight:700;cursor:pointer}
+.dq-fix-btn{background:#047857;color:#fff;border:none;border-radius:6px;padding:6px 12px;font-size:.75rem;font-weight:700;cursor:pointer}
 
 /* ---------- 64) تلميحات إكمال الشجرة (فرع تجربة) ---------- */
 .hints-wrap{display:flex;flex-direction:column;gap:12px;padding:2px 0}
@@ -1733,3 +1733,9 @@ button.tv-card{cursor:pointer}
 .branch-back{position:absolute;top:8px;inset-inline-start:12px;z-index:20;min-height:36px;padding:4px 12px;border-radius:18px;border:1px solid var(--gold);background:var(--panel);color:var(--gold);font-size:.8rem;font-weight:700;opacity:.92}
 @media(pointer:coarse){.branch-back{min-height:44px;border-radius:22px}}
 @media(max-width:640px),(orientation:landscape) and (max-height:500px) and (pointer:coarse){body:not(.mtools) .branch-back{display:none}}
+/* fix57: على الجوال تتكدس النوافذ ذات العمودين بدل خروج أحدهما عن الشاشة، وشارة الإنجاز الطويلة تلتف */
+@media(max-width:640px){.cols-stack{grid-template-columns:minmax(0,1fr)!important}.cols-stack>.cols-list{max-height:200px!important;border-left:0!important;padding-left:0!important}}
+dialog .bd{white-space:normal;max-width:100%;line-height:1.6;display:inline-block}
+/* fix57: على الهاتف الطولي أزرار التكبير وتلميح التثبيت أصغر فلا تغطي البطاقات */
+@media(max-width:640px) and (orientation:portrait){.zoom{gap:6px}.zoom button{width:40px;min-width:40px;min-height:40px}.zoom button.zfit,.zoom button.zme{width:52px;height:46px;min-height:46px;font-size:.64rem;line-height:1.2;padding:2px}
+  #pwa-hint{padding:6px 10px;gap:8px;font-size:.76rem}#pwa-hint img{width:32px;height:32px}#pwa-hint .ph-t{line-height:1.35}}

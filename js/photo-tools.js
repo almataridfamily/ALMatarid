@@ -62,7 +62,7 @@ function photoRestoreModal(initialUrl = '', memberId = '') {
         <button type="button" class="ai-restore-btn" id="btn-ai-compare" style="border-color:var(--mut);color:var(--txt)">
           👁️ اضغط للمقارنة بالأصل
         </button>
-        <button type="button" class="ai-restore-btn" id="btn-ai-reset" style="border-color:#ef4444;color:#ef4444">
+        <button type="button" class="ai-restore-btn" id="btn-ai-reset" style="border-color:#f87171;color:#f87171">
           ↩ إعادة للأصل
         </button>
       </div>

@@ -1953,6 +1953,14 @@ const uniqCities = list => { const seen = new Map(); for (const c of list) { con
 const stripKin = s => String(s ?? '').replace(/(^|\s)(بنت|ابنه|ابن|بن)(?=\s|$)/g, '$1').replace(/\s+/g, ' ').trim();
 /* fix55: أشخاص تتطابق تسمياتهم في القوائم المنسدلة: يُمدّ النسب حتى يتميّز كلٌّ (ثم سنة الميلاد أو رقم) */
 const longName = (m, k) => { let out = shortName(m), cur = m, p = S.byId.get(m.father_id), n = 1; while (p && n < k) { out += (isFemale(cur) ? ' بنت ' : ' بن ') + shortName(p); cur = p; p = S.byId.get(p.father_id); n++; } return out; };
+/* fix57: قائمة بلا اسم يقرؤها قارئ الشاشة «قائمة» فقط — تأخذ عنوانها المجاور */
+function nameSelect(sel) {
+  if (sel.closest('label') || sel.hasAttribute('aria-label') || sel.hasAttribute('aria-labelledby') || sel.title || (sel.id && document.querySelector(`label[for="${CSS.escape(sel.id)}"]`))) return;
+  let t = '';
+  for (let e = sel, i = 0; e && i < 3 && !t; e = e.parentElement, i++) for (let p = e.previousElementSibling; p && !t; p = p.previousElementSibling) if (!p.querySelector('select,input')) t = p.textContent.trim();
+  t = (t || sel.options[0]?.textContent || '').replace(/\s+/g, ' ').trim().replace(/[:：]$/, '');
+  if (t) sel.setAttribute('aria-label', t.slice(0, 60));
+}
 function distinctOptions(sel) {
   const byText = () => { const g = new Map(); for (const o of sel.options) { if (!S.byId.has(o.value)) continue; const t = o.textContent.replace(/\s+/g, ' ').trim(); if (!g.has(t)) g.set(t, []); g.get(t).push(o); } return [...g].filter(([, os]) => new Set(os.map(o => o.value)).size > 1); };
   for (const [t, os] of byText()) {
@@ -1970,7 +1978,7 @@ function distinctOptions(sel) {
 new MutationObserver(muts => {
   const found = new Set();
   for (const mu of muts) { if (mu.target.nodeName === 'SELECT') found.add(mu.target); for (const n of mu.addedNodes) if (n.nodeType === 1) { if (n.nodeName === 'SELECT') found.add(n); else n.querySelectorAll?.('select').forEach(x => found.add(x)); } }
-  found.forEach(distinctOptions);
+  found.forEach(x => { distinctOptions(x); nameSelect(x); });
 }).observe(document.body, { childList: true, subtree: true });
 function bindSelectSearch(sel, inp) {
   /* fix14: نقل القائمة داخل غلاف البحث يُسقط تركيز النافذة إلى body (قصة الحياة: Tab يضيع) — يعود إلى زر الإغلاق */
@@ -8813,7 +8821,7 @@ function openDataQualityDashboard() {
       <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0">
         <b style="font-size:.85rem;color:var(--gold)">قائمة الملاحظات والحلول الفورية:</b>
         ${ed && autoN ? `
-          <button type="button" class="btn" id="btn-fix-all-dq" style="background:#10b981;color:#fff;font-size:.76rem;padding:6px 14px;border-radius:6px;font-weight:700">
+          <button type="button" class="btn" id="btn-fix-all-dq" style="background:#047857;color:#fff;font-size:.76rem;padding:6px 14px;border-radius:6px;font-weight:700">
             ⚡ إصلاح الكل بنقرة واحدة
           </button>
         ` : ''}
@@ -9015,7 +9023,7 @@ function openCsvImportModal() {
       <div id="import-preview-area" style="display:none">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
           <b style="font-size:.85rem;color:var(--gold)" id="import-count-lbl">معاينة الأفراد الجدد (0):</b>
-          <button type="button" class="btn" id="btn-do-import" style="background:#10b981;color:#fff;font-size:.8rem;padding:6px 16px;border-radius:6px;font-weight:700">
+          <button type="button" class="btn" id="btn-do-import" style="background:#047857;color:#fff;font-size:.8rem;padding:6px 16px;border-radius:6px;font-weight:700">
             ✓ تأكيد استيراد الأفراد المحددين
           </button>
         </div>
@@ -10025,7 +10033,7 @@ function openAncestorsDescendantsModal(selectedId) {
               <b style="color:#10b981;display:block">عرض النسل فقط</b>
               <p style="font-size:.76rem;color:var(--mut);margin:4px 0">يُظهر هذا الفرد وجميع ذريته (${descCount} ${fardW(descCount)} من الأبناء والأحفاد)</p>
             </div>
-            <button type="button" id="anc-desc-btn-desc" class="fstats-btn" style="background:#10b981;border-color:#10b981;color:#fff;font-weight:700;padding:6px 10px;font-size:.82rem">تطبيق عرض النسل ←</button>
+            <button type="button" id="anc-desc-btn-desc" class="fstats-btn" style="background:#047857;border-color:#047857;color:#fff;font-weight:700;padding:6px 10px;font-size:.82rem">تطبيق عرض النسل ←</button>
           </div>
 
           <div style="background:rgba(59,130,246,.1);border:1.5px solid #3b82f6;border-radius:10px;padding:12px;text-align:center;display:flex;flex-direction:column;justify-content:space-between;gap:8px">
@@ -12752,7 +12760,7 @@ function openSurnameOriginPage() {
       </div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap">
-        <button type="button" id="origin-share-btn" class="fstats-btn" style="background:#25d366;border-color:#25d366;color:#fff;font-weight:700;padding:8px 14px;font-size:.82rem">
+        <button type="button" id="origin-share-btn" class="fstats-btn" style="background:#15803d;border-color:#15803d;color:#fff;font-weight:700;padding:8px 14px;font-size:.82rem">
           💬 مشاركة النبذة في واتساب
         </button>
         <button type="button" id="origin-copy-btn" class="fstats-btn" style="padding:8px 14px;font-size:.82rem">
@@ -12883,7 +12891,7 @@ function openRelativesHelpBoard() {
               </div>
               <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap">
                 ${canEdit() ? `<button type="button" class="fstats-btn" data-help-edit="${esc(r.id)}" style="padding:4px 10px;font-size:.75rem">✏️ تعديل</button>` : ''}
-                <button type="button" class="fstats-btn" data-help-share="${esc(r.id)}" style="padding:4px 10px;font-size:.75rem;background:#25d366;border-color:#25d366;color:#fff">
+                <button type="button" class="fstats-btn" data-help-share="${esc(r.id)}" style="padding:4px 10px;font-size:.75rem;background:#15803d;border-color:#15803d;color:#fff">
                   💬 نشر في قروب واتساب
                 </button>
                 <button type="button" class="fstats-btn" data-help-respond="${esc(r.id)}" style="padding:4px 10px;font-size:.75rem">
@@ -13631,9 +13639,9 @@ function openTranscribeModal(initialTab = 'docs') {
         </div>
 
         <!-- Main Body: Two Columns (List + Editor) -->
-        <div style="display:grid;grid-template-columns:260px 1fr;gap:14px">
+        <div class="cols-stack" style="display:grid;grid-template-columns:260px 1fr;gap:14px">
           <!-- Side list -->
-          <div style="max-height:420px;overflow-y:auto;border-left:1px solid var(--line);padding-left:10px">
+          <div class="cols-list" style="max-height:420px;overflow-y:auto;border-left:1px solid var(--line);padding-left:10px">
             <div style="font-size:.78rem;color:var(--mut);margin-bottom:8px">
               القائمة (${filteredList.length} سجل متاح):
             </div>
@@ -14137,7 +14145,7 @@ function openQrShareModal(targetMemberId = null) {
           توليد بطاقة رمز استجابة سريعة (QR Code) عالية الدقة لمشاركتها في الواتساب أو طباعتها في مجالس واجتماعات العائلة. كود الدخول لا يُضمَّن في الرابط أو الصورة — شاركه بشكل منفصل برسالة خاصة.
         </p>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+        <div class="cols-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
           <!-- Controls Column -->
           <div style="display:flex;flex-direction:column;gap:10px">
             <div>
@@ -14367,7 +14375,7 @@ function openPersonalInvitesModal() {
           أنشئ دعوة شخصية فريدة لكل قريب تحمل اسمه ولقبه التقديري ورسالة ترحيب خاصة تظهر له فور فتح الرابط، لتصل به إلى الشجرة بكل حفاوة وتقدير.
         </p>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+        <div class="cols-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
           <!-- Inputs Form -->
           <div style="display:flex;flex-direction:column;gap:10px">
             <div>
