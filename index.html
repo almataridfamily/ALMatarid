@@ -16,19 +16,19 @@
        الاستضافة الإنتاجية المقترحة: GitHub Pages (HTTPS + ضغط تلقائي) كما هو قائم. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' https: data: blob:; connect-src 'self' https://fmeosecopjmhlhryabsz.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>أسرة آل مطارد - بنو عمرو</title>
-  <link rel="icon" href="logo.jpg">
+  <link rel="icon" type="image/png" href="icons/favicon-64.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=fix45">
+  <link rel="stylesheet" href="css/style.css?v=fix46">
 </head>
 <body>
   <div id="demo" hidden>نسخة تجريبية ببيانات وهمية لتجربة التصميم فقط</div>
   <div id="offline" hidden>📶 دون اتصال — تُعرض آخر نسخة محفوظة (قد لا تكون الأحدث)</div>
   <header>
-    <img class="logo" src="logo.jpg" alt="" width="46" height="46">
-    <div class="ttl"><h1>أسرة آل مطارد <span class="beta">موقع تجريبي</span><br><span class="h1sub">بنو عمرو</span></h1><p>ALMATARID · توثيق الأنساب والتراث وصلة الأرحام</p></div>
-    <img class="verse-banner" src="verse-banner.png" alt="ذُرِّيَّةً بَعْضُهَا مِن بَعْضٍ — سورة آل عمران، الآية 34">
+    <img class="logo" src="logo-sq.webp" alt="" width="46" height="46">
+    <div class="ttl"><h1>أسرة آل مطارد <span class="beta">موقع تجريبي</span><br><span class="h1sub">بنو عمرو</span></h1><p>AL MUTARID · توثيق الأنساب والتراث وصلة الأرحام</p></div>
+    <img class="verse-banner" src="verse-banner.webp" alt="ذُرِّيَّةً بَعْضُهَا مِن بَعْضٍ — سورة آل عمران، الآية 34">
     <nav id="feat" hidden aria-label="أقسام مُبرزة"></nav>
     <div class="hbtns"><button id="btn-alerts" class="ghost" type="button" title="تنبيهات فرعك" hidden>🔔<span id="alerts-badge" class="bdg" hidden></span></button><button id="btn-lang" class="ghost" type="button" title="اللغة">🌐</button><button id="btn-me" class="ghost" type="button" title="اذهب إلى بطاقتي في الشجرة (أو اختر اسمي أول مرة)" aria-label="اذهب إلى بطاقتي في الشجرة (أو اختر اسمي أول مرة)">👤</button><details class="more"><summary>الأقسام<span id="menu-dot" class="dot" hidden></span></summary>
       <div class="menu">
@@ -72,7 +72,7 @@
         <details class="menu-sec"><summary id="ms-search">🔍 البحث</summary>
           <button id="m-adv-search">🔍 بحث متقدم وتصفية (فرع، مدينة، جيل، حالة، وبدائل إملائية)</button>
           <button id="m-voice-search">🎙️ بحث بالصوت في الشجرة</button>
-          <button id="m-ai-kin">🤖 مساعد الأنساب والقرابة الذكي</button>
+          <button id="m-ai-kin">🧭 بحث القرابة</button>
         </details>
         <details class="menu-sec"><summary id="ms-events">🎉 المناسبات</summary>
           <button id="m-events">🔔 تذكير ومناسبات الأسرة</button>
@@ -98,8 +98,8 @@
           <button id="m-member-stories">📜 قصص ومأثورات أفراد العائلة المكتوبة</button>
           <button id="m-audio-stories">🎙️ القصص الصوتية لكبار العائلة</button>
           <button id="m-archive">📜 أرشيف وثائق وصور العائلة القديمة</button>
-          <button id="m-ai-photo-restore">🎨 ترميم وتلوين الصور القديمة بالذكاء الاصطناعي</button>
-          <button id="m-photo-analysis">🔍 تحليل الصور القديمة واستنتاج تاريخها ومكانها</button>
+          <button id="m-ai-photo-restore">🎨 تحسين الصور القديمة</button>
+          <button id="m-photo-analysis">🔍 قياس الصورة القديمة</button>
           <button id="m-exif-map">📍 قراءة بيانات الصور وعرض مكانها على الخريطة</button>
           <button id="m-transcribe">📜 نسخ الوثائق الخطية والتسجيلات إلى نص قابل للبحث</button>
           <button id="m-cemeteries">🌿 قبور ومدافن العائلة (المواقع فقط)</button>
@@ -186,7 +186,7 @@
       <p id="gate-hint">رمز العائلة يفتح الشجرة. رمز المحرر أو المالك يفتح التعديل.</p>
       <button type="button" id="gate-women" class="ghost" style="width:100%;margin-bottom:10px;padding:12px;font-weight:700">🌸 بوابة النساء — بكودك الفردي</button>
       <div style="margin-bottom:10px"><input id="code" type="password" autocomplete="off" placeholder="الرمز"></div>
-      <label class="gate-rem"><input type="checkbox" id="gate-remember" checked> تذكّرني على هذا الجهاز <small>(أزل العلامة على جهاز مشترك)</small></label>
+      <label class="gate-rem"><input type="checkbox" id="gate-remember"> تذكّرني على هذا الجهاز <small>(أزل العلامة على جهاز مشترك)</small></label>
       <p id="gate-err" class="err" hidden></p>
       <div class="row"><button type="submit">دخول</button><button type="button" id="gate-x" class="ghost">إلغاء</button></div>
     </form>
@@ -209,10 +209,10 @@
     <button id="bb-events" type="button"><svg class="bb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg><span>المناسبات</span></button>
     <button id="bb-news" type="button"><svg class="bb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0V9"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg><span>الأخبار</span></button>
   </nav>
-  <script src="js/config.js?v=fix45"></script>
-  <script src="js/api.js?v=fix45"></script>
-  <script src="js/app.js?v=fix45"></script>
-  <script src="js/pwa.js?v=fix45"></script>
+  <script src="js/config.js?v=fix46"></script>
+  <script src="js/api.js?v=fix46"></script>
+  <script src="js/app.js?v=fix46"></script>
+  <script src="js/pwa.js?v=fix46"></script>
   <div id="toast" role="status" aria-live="polite" popover="manual" hidden></div>
 </body>
 </html>

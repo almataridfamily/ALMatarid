@@ -859,6 +859,7 @@ async function load(code) {
   const offEl = $('#offline'); if (offEl) offEl.hidden = !offline;
   if (!CFG.DEMO && !offline) cacheBundle(b);
   if (!CFG.DEMO) S._sig = bundleSig(b); /* fix06: أول تحديث صامت لا يعيد الرسم إن لم يتغير شيء */
+  S._etag = null; /* fix46: أول تحديث بعد التحميل يجلب كاملاً ثم تُقارن البصمة */
   if (offline) setTimeout(() => toast('📶 دون اتصال — تُعرض آخر نسخة محفوظة' + (cachedAt ? ' (' + new Date(cachedAt).toLocaleDateString('ar-SA') + ')' : '')), 500);
   loadFamilyState(); /* بقية الأقسام خادمياً SQL 13 */
   loadFeatureFlags(); /* نظام الإخفاء — تحميل أعلام الميزات (خادم ثم localStorage) وتطبيقها */
@@ -875,7 +876,7 @@ async function load(code) {
   /* في DEMO يعمل load() متزامناً أثناء تقييم السكربت وقبل تعريف FEAT — تأجيل microtask يتيح
      اكتمال التقييم قبل applyRole/renderFeat (في الإنتاج load() ينتظر RPC أصلاً فلا أثر)؛
      وإلا رمى TDZ على FEAT وابتلعه catch الإقلاع فبقي الشريط فارغاً عند الإقلاع */
-  queueMicrotask(() => { applyRole(); renderFeat(); });
+  queueMicrotask(() => { applyRole(); renderFeat(); exportNudge(); });
   checkAnnouncements();
   inboxBadge();
   setTimeout(fetchPhotos, 400);
@@ -906,7 +907,7 @@ $('#gate-form').addEventListener('submit', async e => {
       const early = S.role === 'visitor' ? await tryUserLogin(code).catch(() => null) : null;
       if (S.role === 'visitor' && (!early || early.disabled)) { showGate(early ? 'حسابك معطّل من المالك — راجعه.' : 'الرمز غير صحيح. تأكد منه وحاول مرة أخرى.'); return; }
       sessionStorage.setItem('code', code);
-      try { if ($('#gate-remember')?.checked) localStorage.setItem(REM_CODE, code); else localStorage.removeItem(REM_CODE); } catch (e) { console.warn('[almatarid]', e); } /* fix15 */
+      if ($('#gate-remember')?.checked) await rememberCode(code); else rememberForget(); /* fix15 */
       $('#gate').close();
       scheduleIdentityAsk(); /* fix15: أول دخول بالرمز على هذا الجهاز — اختر اسمك */
       /* كود مستخدم فردي: الحزمة وصلت بمستوى العائلة، والهوية والصلاحيات من app_user_login */
@@ -1006,6 +1007,8 @@ const shortName = m => {
   return m.full_name;
 };
 const cardName = m => gen(m) <= 2 ? m.full_name : shortName(m);
+/* fix46: خانة «الأب» في التصدير والتقارير — إن كان المسجّل أماً من بنات الأسرة يُصرَّح بذلك */
+const parentCell = f => !f ? '' : (isFemale(f) ? 'الأم: ' : '') + f.full_name;
 /* الجولة 15: فحص الجنس الموحد — كل فحوص gender === 'female' على كائن عضو تمر من هنا، والسلوك مطابق حرفياً */
 const isFemale = m => m.gender === 'female';
 /* الترحم والحالة حسب الجنس: رحمها الله / حية ترزق للأنثى، رحمه الله / حي يرزق للذكر (ann102) */
@@ -1122,7 +1125,8 @@ const evType = e => (e.description || '').split(' — ')[0] || T('evTypeDefault'
 const evCount = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${few}` : `${n} ${many}`;
 function evCdHtml(s) {
   const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
-  const full = T('evLeft').replace('{d}', d).replace('{t}', `${pad(h)}:${pad(m)}:${pad(s % 60)}`);
+  const clock = `${pad(h)}:${pad(m)}:${pad(s % 60)}`;
+  const full = isEn() ? T('evLeft').replace('{d}', d).replace('{t}', clock) : `⏳ متبقي ${d ? evCount(d, 'يوم واحد', 'يومان', 'أيام', 'يوماً') + ' و ' : ''}${clock}`; /* fix46: تصريف «يوم» كالجوال */
   const parts = isEn() ? [d && `${d} day${d > 1 ? 's' : ''}`, d ? `${pad(h)}:${pad(m)}` : h && `${h} hr`, !d && m && `${m} min`]
     : [d && evCount(d, 'يوم واحد', 'يومان', 'أيام', 'يوماً'), d ? `${pad(h)}:${pad(m)}` : h && evCount(h, 'ساعة', 'ساعتان', 'ساعات', 'ساعة'), !d && m && evCount(m, 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة')];
   const short = parts.filter(Boolean).join(isEn() ? ', ' : ' و') || (isEn() ? 'under a minute' : 'أقل من دقيقة');
@@ -1224,11 +1228,12 @@ function renderEvDoc(e, items) {
   const box = $('#evdoc'); if (!box) return;
   const canDoc = () => canEdit() || evDocCodes.has(String(e.id));
   const pass = () => canEdit() ? S.code : evDocCodes.get(String(e.id));
+  /* fix46: رمز توثيق المناسبة يضيف ولا يحذف — زر الحذف للمالك والمحرر وحدهما (والخادم يرفض غيرهما) */
   const photos = items.filter(x => x.kind === 'photo'), vids = items.filter(x => x.kind === 'video');
   box.innerHTML = `<h3 class="evdoch">📸 توثيق المناسبة</h3>
     ${e.story ? `<div class="story">${esc(e.story)}</div>` : '<p class="sub">لا حكاية موثقة بعد.</p>'}
-    ${photos.length ? `<div class="evgrid">${photos.map(x => `<figure><img src="${esc(x.url)}" alt="${esc(x.caption || 'صورة من المناسبة')}" data-evzoom="${esc(x.id)}" tabindex="0" role="button">${canDoc() ? `<button class="x" data-evdel="${esc(x.id)}" aria-label="حذف صورة">✕</button>` : ''}${x.caption ? `<figcaption>${esc(x.caption)}</figcaption>` : ''}</figure>`).join('')}</div>` : ''}
-    ${vids.map(x => `<div class="evvid">▶️ <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.caption || 'مشاهدة الفيديو')}</a>${canDoc() ? `<button class="x" data-evdel="${esc(x.id)}" aria-label="حذف فيديو">✕</button>` : ''}</div>`).join('')}
+    ${photos.length ? `<div class="evgrid">${photos.map(x => `<figure><img src="${esc(x.url)}" alt="${esc(x.caption || 'صورة من المناسبة')}" data-evzoom="${esc(x.id)}" tabindex="0" role="button">${canEdit() ? `<button class="x" data-evdel="${esc(x.id)}" aria-label="حذف صورة">✕</button>` : ''}${x.caption ? `<figcaption>${esc(x.caption)}</figcaption>` : ''}</figure>`).join('')}</div>` : ''}
+    ${vids.map(x => `<div class="evvid">▶️ <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.caption || 'مشاهدة الفيديو')}</a>${canEdit() ? `<button class="x" data-evdel="${esc(x.id)}" aria-label="حذف فيديو">✕</button>` : ''}</div>`).join('')}
     ${attHtml(e, canDoc)}
     <div class="evdoc-tools">${canDoc() ? `<button data-evadd="photo">➕ صورة</button><button data-evadd="video">➕ فيديو (رابط)</button><button data-evadd="story">✏️ ${e.story ? 'تعديل الحكاية' : 'كتابة حكاية المناسبة'}</button>` : `<button data-evadd="code">🎟️ لديّ رمز توثيق هذه المناسبة</button>`}</div>`;
   box.querySelectorAll('[data-evzoom]').forEach(im => im.onclick = () => { const i = photos.findIndex(z => z.id === im.dataset.evzoom); if (i >= 0) evZoom(e, photos, i); });
@@ -1391,9 +1396,11 @@ function fitAnchorX() {
   const xs = roots.map(p => S._X(p.x) + W / 2);
   return (Math.min(...xs) + Math.max(...xs)) / 2;
 }
-function fit() {
+function fit(e) {
   const vp = $('#vp'), st = $('#stage'), w = vp.clientWidth, h = vp.clientHeight;
-  V.k = Math.max(.45, Math.min(1, (w - 130) / (st.offsetWidth + 40), h / (st.offsetHeight + 60))); /* تقرير 18 ديسمبر — البند 10: حد أدنى مقروء للملاءمة */
+  /* fix46: على الجوال والآيباد يبدأ العرض بأسماء مقروءة (≈12 بكسل) والباقي بالسحب؛ زر «ملاءمة» يبقى يصغّر حتى 0.45 */
+  const floor = e?.type !== 'click' && matchMedia('(max-width: 640px), (pointer: coarse) and (max-width: 1366px)').matches ? .92 : .45;
+  V.k = Math.max(floor, Math.min(1, (w - 130) / (st.offsetWidth + 40), h / (st.offsetHeight + 60))); /* تقرير 18 ديسمبر — البند 10: حد أدنى مقروء للملاءمة */
   const sw = st.offsetWidth * V.k, ax = fitAnchorX();
   if (ax == null) V.x = (w - sw) / 2;
   else {
@@ -1401,6 +1408,8 @@ function fit() {
     if (sw <= w) V.x = Math.min(w - sw, Math.max(0, V.x)); /* الشجرة كلها تتسع: أقرب ما يكون للتوسيط دون قص */
   }
   V.y = Math.max(12 + 40 * V.k, (h - st.offsetHeight * V.k) / 2); setT(); /* 40 = بروز بطاقة المؤسس (هامش ‎-28.5px) وشارة الجيل (‎-11px) فوق نقطة التخطيط — كانت تُقص من الأعلى */
+  const me = floor > .45 && (sw > w || st.offsetHeight * V.k > h) && S._pos?.get(localStorage.getItem('almatarid_me_id')); /* «هذا أنا»: نبدأ من بطاقتك */
+  if (me) { V.x = w / 2 - (S._X(me.x) + W / 2) * V.k; V.y = h / 2 - (me.y + H / 2) * V.k; setT(); return; }
   if (CFG.DEMO && ax != null && sw > w && Math.abs(ax * V.k + V.x - w / 2) > 2) console.warn('[almatarid] fit: المؤسس خارج المنتصف'); /* حارس انحدار في التجربة */ // ann23: توسيط عمودي أيضًا (طلب المالك: الفتح والملاءمة بالتوسيط)
 }
 function focusHits(pos, X) {  // تعرض كل نتائج البحث معًا (بحدّ أدنى للتصغير)
@@ -1804,7 +1813,7 @@ function profile(id) {
   $('#profile-body').innerHTML = `${livingNotice}${!lh && S.photos.get(m.id) ? `<img class="pimg" src="${esc(S.photos.get(m.id))}" alt="">` : ''}<h2>${esc(m.full_name)}</h2>
     <p class="sub">${!lh && m.nickname ? esc(m.nickname) + ' · ' : ''}${T('genWord')} ${gen(m)}${m.is_alive === false ? ' · ' + ripText(m) : ''}</p>
     ${m.achievement_badge ? (m.badge_is_job ? `<p class="sub">الوظيفة: ${esc(m.achievement_badge)}</p>` : `<p><span class="bd">${esc(m.achievement_badge)}</span></p>`) : ''}${officeBadgeHtml(m) ? `<p>${officeBadgeHtml(m)}</p>` : ''}
-    <dl>${row('الأب', father ? esc(father.full_name) : '')}${row('الأم', mother ? (isVisitor ? 'محمية 🔒' : esc(mother.full_name)) : '')}
+    <dl>${row(father && isFemale(father) ? 'الأم' : 'الأب', father ? esc(father.full_name) : '')}${row('الأم', mother ? (isVisitor ? 'محمية 🔒' : esc(mother.full_name)) : '')}
       ${row(hub && hub.marriage_status === 'divorced' ? 'زوج سابق' : 'الزوج', husband ? esc(husband.full_name) : '')}
       ${row('الزوجات', wives.map(w => { const wkids = S.members.filter(x => x.wife_mother_id === w.id); const div = w.marriage_status === 'divorced'; return esc(w.full_name) + (w.family_name ? ' (' + esc(w.family_name) + ')' : '') + (div ? ' · <b>زوجة سابقة</b>' : '') + (wkids.length ? ' · أبناؤها: ' + wkids.map(k => esc(k.full_name)).join('، ') : '') + (w.member_id ? ' · من الأسرة' + (S.byId.get(w.member_id)?.name_masked ? '' : ' <button class="x" data-so="' + esc(w.member_id) + '">ملفها</button>') : '') + (canMember(m) ? `<button class="x" data-we="${esc(w.id)}" aria-label="تعديل بيانات الزوجة">✏️</button><button class="x" data-ws="${esc(w.id)}" data-wst="${div ? 'current' : 'divorced'}">${div ? '↩ إعادة كزوجة حالية' : '💔 إنهاء الزواج (طلاق)'}</button><button class="x" data-wd="${esc(w.id)}" aria-label="حذف زوجة">✕</button>` : ''); }).join('، ') + (noMotherKids.length ? (wives.length ? ' · ' : '') + 'أبناء بلا أم مسجلة: ' + noMotherKids.map(k => esc(k.full_name)).join('، ') : ''))}
       ${row('مسؤول الفرع', esc(delegateName(S.branches.find(x => x.root_id === m.id))))}${row('الأبناء', (S.kids.get(m.id) || []).length ? (S.kids.get(m.id).length + ': ' + S.kids.get(m.id).map(k => k.name_masked ? esc(k.full_name) : '<button class="x" data-so="' + esc(k.id) + '">' + esc(k.full_name) + '</button>').join('، ')) : '')}${row('الميلاد', esc(born))}${row('الوفاة', esc(died))}${lh ? '' : row('المدينة', esc(m.city))}${featOn('photo-album') ? row('ألبوم الصور', `<span style="display:inline-flex;align-items:center;gap:6px"><span>${tagCountText(id) || 'صور ومناسبات'}</span><button type="button" class="x" data-act="open-album" style="color:var(--gold);font-weight:700">🖼️ فتح الألبوم ←</button></span>`) : ''}${row('المشاركات', partText(id))}
@@ -1857,9 +1866,15 @@ async function fetchSecretary() {
 }
 const roleOk = b => !!b && !!b.role && b.role !== 'visitor';
 const gateBundle = b => b && b.ok && !roleOk(b) ? REFUSED() : b;
-async function getBundle(code) { /* fix26: S.code لا يتغير إلا بعد قبول الخادم (load) — كان الرمز المكتوب يبقى بعد انقطاع أو رفض فيرفع التحديثُ الصامت الدورَ لاحقاً */
+let _etagRpc = true; /* fix46: false إن لم تكن get_bundle_if_changed على الخادم */
+async function getBundle(code, etag) { /* fix26: S.code لا يتغير إلا بعد قبول الخادم (load) — كان الرمز المكتوب يبقى بعد انقطاع أو رفض فيرفع التحديثُ الصامت الدورَ لاحقاً */
   const args = bundleArgs(code);
   if (!args.p_code) return REFUSED();
+  /* fix46: التحديث الدوري يرسل بصمة آخر حزمة؛ إن لم يتغير شيء يعود «unchanged» وحده بدل الشجرة كاملة */
+  if (etag !== undefined && _etagRpc) {
+    try { const r = await rpc('get_bundle_if_changed', { ...args, p_etag: etag }); return r && r.unchanged ? r : gateBundle(r); }
+    catch (e) { if (!_fnMissing(e)) throw e; _etagRpc = false; }
+  }
   try { return gateBundle(await rpc('get_bundle', args)); }
   catch (e) {
     /* ملف 07 لم يُشغَّل بعد: get_bundle لا يعرف p_women_token — أعد المحاولة بلا رمز */
@@ -2293,6 +2308,14 @@ $('#profile-body').addEventListener('click', e => {
      'set-me': () => { localStorage.setItem('almatarid_me_id', m.id); profile(m.id); toast(`📍 تم تحديدك كـ «${m.full_name}»!`); },
      'unset-me': () => { localStorage.removeItem('almatarid_me_id'); profile(m.id); toast('تم إلغاء التعيين.'); } })[b.dataset.act]?.();
 });
+/* fix46: اللقطات كلها داخل القاعدة نفسها — يُذكَّر المالك (مرة في الجلسة) إن مضى شهر بلا ملف خارجها من هذا الجهاز */
+function exportNudge() {
+  try {
+    if (CFG.DEMO || S.role !== 'owner' || sessionStorage.getItem('almatarid_export_nudged') || Date.now() - (+localStorage.getItem('almatarid_export_at') || 0) < 30 * 864e5) return;
+    sessionStorage.setItem('almatarid_export_nudged', '1');
+    setTimeout(() => toast('💾 لم تُنزَّل نسخة احتياطية خارج القاعدة من هذا الجهاز منذ شهر — الأقسام ← «تصدير نسخة احتياطية»'), 6000);
+  } catch (e) { /* تجاهل */ }
+}
 $('#m-export').onclick = async () => {
   /* الجولة 13 (ب): تصدير النسخة الاحتياطية للمالك فقط — بلا فحص دور كان أي دور ينزّل نسخة كاملة بضغطة */
   if (S.role !== 'owner' && !hasPerm('backup.export')) { $('.more').open = false; toast('تصدير النسخة الاحتياطية متاح للمالك ومن له صلاحية التصدير فقط'); return; }
@@ -2307,6 +2330,7 @@ $('#m-export').onclick = async () => {
   const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), members: S.members, wives: S.wives, events: S.events, ...(council ? { council } : {}), ...(sections ? { sections } : {}) }, null, 1)], { type: 'application/json' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `al-matarid-backup-${new Date().toISOString().slice(0, 10)}.json` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  try { if (full) localStorage.setItem('almatarid_export_at', Date.now()); } catch (e) { /* تجاهل */ }
   toast(full ? `📦 تم تنزيل النسخة الاحتياطية (${S.members.length} فرد) — تحقق من مجلد التنزيلات` : '⚠️ نُزّل الملف ناقصاً: تعذّر جلب المجلس أو ردود الحضور. أعد المحاولة');
 };
 /* ---------- المصادقة الثنائية لحساب المالك (2FA) — خادمية ---------- */
@@ -2872,7 +2896,7 @@ function eventsList() {
   const renderEvCard = (e, isPast) => {
     const d = new Date(e.event_date);
     const diffDays = Math.ceil((d.getTime() - now) / (86400 * 1000));
-    let badgeText = isPast ? 'منتهي' : (diffDays <= 0 ? 'اليوم!' : `بعد ${diffDays} يوم`);
+    let badgeText = isPast ? 'منتهي' : (diffDays <= 0 ? 'اليوم!' : `بعد ${evCount(diffDays, 'يوم', 'يومين', 'أيام', 'يوماً')}`);
     let badgeClass = isPast ? 'ended' : (diffDays <= 1 ? 'today' : 'soon');
 
     return `
@@ -2967,9 +2991,10 @@ function eventForm(e) {
     { k: 'date', label: 'موعد المناسبة', type: 'cal', time: true, sys: 'g', val: e ? localDT(e.event_date) : '' },
     { k: 'place', label: 'المكان', val: e?.location_name }, { k: 'url', label: 'رابط الخريطة (اختياري)', val: e?.location_url, type: 'url' },
     { k: 'desc', label: 'النوع والتفاصيل (السطر الأول: النوع — المستضيف)', val: e?.description, type: 'area' },
-    { k: 'doccode', label: 'رمز توثيق المناسبة (اختياري — يُعطى لصاحبها ليضيف الصور والفيديو والحكاية بنفسه)', val: e?.doc_code || '' }], async d => {
+    { k: 'doccode', label: 'رمز توثيق المناسبة (اختياري، 6 خانات فأكثر — يُعطى لصاحبها ليضيف الصور والفيديو والحكاية بنفسه)', val: e?.doc_code || '' }], async d => {
     const url = d.url.trim(); if (url && !/^https?:\/\//.test(url)) throw new Error('رابط الخريطة يجب أن يبدأ بـ http');
     if (!d.date) throw new Error('اختر موعد المناسبة من التقويم');
+    if (d.doccode.trim() && d.doccode.trim().length < 6 && d.doccode.trim() !== (e?.doc_code || '')) throw new Error('رمز التوثيق 6 خانات على الأقل');
     const when = new Date(d.date);
     const v = { title: d.title.trim(), event_date: when.toISOString(), location_name: d.place.trim() || null, location_url: url || null, description: d.desc.trim() || null };
     await op('secure_save_event', { p_id: e?.id ?? null, p_title: v.title, p_event_date: v.event_date, p_location_name: v.location_name, p_location_url: v.location_url, p_description: v.description, p_doc_code: d.doccode.trim(), p_passcode: S.code },
@@ -3685,8 +3710,8 @@ function openAiKinAssistant() {
       <div class="ai-kin-header">
         <span style="font-size:1.4rem">🤖</span>
         <div>
-          <h2>مساعد الأنساب والقرابة الذكي</h2>
-          <p class="sub" style="margin:0">اسألني بأي صياغة عربية وسأجيبك عن صلات القرابة، الأنساب، والذرية</p>
+          <h2>بحث القرابة</h2>
+          <p class="sub" style="margin:0">اكتب سؤالك بالاسم: القرابة بين شخصين، الأبناء، الإخوة، النسب</p>
         </div>
       </div>
 
@@ -3699,7 +3724,7 @@ function openAiKinAssistant() {
 
       <div id="ai-chat-box" class="ai-kin-chat">
         <div class="ai-msg bot">
-          <div>أهلاً بك يا ابن العم في <b>مساعد أنساب آل مطارد الذكي</b>! 🌿</div>
+          <div>أهلاً بك يا ابن العم في <b>بحث القرابة لآل مطارد</b>! 🌿</div>
           <div style="font-size:.82rem;color:var(--mut);margin-top:4px">
             يمكنك سؤالي مثلاً:<br>
             • «ما هي صلة القرابة بين سالم وفهد؟»<br>
@@ -3731,23 +3756,41 @@ function openAiKinAssistant() {
     chat.scrollTop = chat.scrollHeight;
   }
 
+  /* fix46: أطول اسم مطابق بحدود الكلمات؛ وما طابق أكثر من شخص يُسأل عنه بدل التخمين */
+  function kinMentions(words) {
+    const STOP = new Set(['من', 'هو', 'هي', 'هم', 'ما', 'ماهو', 'ماهي', 'كم', 'عدد', 'في', 'بين', 'و', 'حتي', 'الي', 'صله', 'قرابه', 'القرابه', 'يقرب', 'نسب', 'سلسله', 'ابناء', 'بنات', 'اولاد', 'عيال', 'ذريه', 'اخو', 'اخوان', 'اخوه', 'اخوات', 'اخ', 'اخت', 'جد', 'الجد', 'الاكبر', 'ابو', 'اب', 'والد', 'عم', 'خال', 'الاسره', 'العائله', 'افراد']);
+    const keys = new Map(), add = (k, m) => { const n = stripKin(norm(k || '')); if (!n || STOP.has(n)) return; if (!keys.has(n)) keys.set(n, new Map()); keys.get(n).set(m.id, m); };
+    let max = 1;
+    for (const m of S.members) {
+      if (m.name_masked) continue;
+      const chain = [];
+      for (let p = m; p && chain.length < 7; p = S.byId.get(p.father_id)) { chain.push(firstPart(p)); add(chain.join(' '), m); }
+      add(m.full_name, m); add(m.nickname, m);
+    }
+    for (const k of keys.keys()) max = Math.max(max, k.split(' ').length);
+    const found = [];
+    for (let i = 0; i < words.length;) {
+      let hit = null;
+      for (let n = Math.min(max, words.length - i); n > 0 && !hit; n--) {
+        const part = words.slice(i, i + n), text = part.join(' ');
+        const list = keys.get(text) || (/^[ول]/.test(text) && !STOP.has(text) ? keys.get(text.slice(1)) : null);
+        if (list) hit = { n, text: part.join(' '), list: [...list.values()] };
+      }
+      if (hit) { found.push(hit); i += hit.n; } else i++;
+    }
+    return found;
+  }
+
   function answerQuestion(query) {
     const qRaw = query.trim();
     if (!qRaw) return;
-    const qNorm = stripKin(norm(qRaw));
-
-    const matched = [];
-    for (const m of S.members) {
-      if (m.name_masked) continue;
-      const fnNorm = stripKin(norm(m.full_name));
-      const nickNorm = m.nickname ? stripKin(norm(m.nickname)) : '';
-      if (qNorm.includes(fnNorm)) {
-        matched.push(m);
-      } else if (nickNorm && qNorm.includes(nickNorm)) {
-        matched.push(m);
-      }
-    }
-    const uniqueMatched = [...new Map(matched.map(m => [m.id, m])).values()];
+    const qNorm = stripKin(norm(qRaw.replace(/[؟?!.,،؛:«»"()]/g, ' ')));
+    const words = qNorm.split(' '), has = (...w) => w.some(x => words.includes(x));
+    const mentions = kinMentions(words);
+    if (has('خال', 'خاله', 'خالته', 'خاله؟', 'اخوال', 'خوال', 'زوج', 'زوجه', 'زوجته', 'زوجها', 'ام', 'امه', 'والدته', 'نسيب', 'صهر', 'رحيم')) return appendMsg('هذا النوع من الأسئلة (الخؤولة والأمهات والمصاهرة) لا يدعمه البحث بعد. يجيب عن: القرابة من جهة الأب، والأبناء، والإخوة، وسلسلة النسب.');
+    const twice = mentions.find(x => x.list.length > 1);
+    if (twice) return appendMsg(`أيّهم تقصد بـ«${esc(twice.text)}»؟ (${twice.list.length} أشخاص) — أعد السؤال بالاسم مع اسم الأب والجد.`, false, twice.list.slice(0, 20).map(m => `<button class="nl" data-so="${esc(m.id)}">${esc(cardLongName(m))} <small>${T('genWord')} ${gen(m)}</small></button>`).join(''));
+    const uniqueMatched = [...new Map(mentions.map(x => [x.list[0].id, x.list[0]])).values()];
 
     // 1. السؤال عن صلة القرابة بين شخصين
     if (uniqueMatched.length >= 2 || (qNorm.includes('قراب') || qNorm.includes('يقرب') || qNorm.includes('صله') || qNorm.includes('بين'))) {
@@ -3767,14 +3810,14 @@ function openAiKinAssistant() {
     }
 
     // 2. السؤال عن الجد الأكبر أو المؤسس
-    if (qNorm.includes('جد الاكبر') || qNorm.includes('مؤسس') || qNorm.includes('اصل العائله') || qNorm.includes('مطارد')) {
+    if (!uniqueMatched.length && (qNorm.includes('جد الاكبر') || qNorm.includes('مؤسس') || qNorm.includes('اصل العائله'))) {
       const roots = S.roots || [];
       const reply = `👑 <b>الجد الأكبر والأساس لشجرة الأسرة:</b><br>${roots.map(r => `• <b>${esc(r.full_name)}</b> (الجيل الأول) — ذريته تشكل ركيزة الأسرة في بني عمرو.`).join('<br>')}<br>تمتد الشجرة اليوم عبر <b>${Math.max(1, ...S.members.map(gen))} أجيال</b> موثقة.`;
       return appendMsg(reply, false, roots.map(nameBtn).join(''));
     }
 
     // 3. السؤال عن أصحاب الشارات والدكاترة
-    if (qNorm.includes('شاره') || qNorm.includes('شارات') || qNorm.includes('دكتور') || qNorm.includes('مهندس') || qNorm.includes('شرف') || qNorm.includes('انجاز')) {
+    if (!uniqueMatched.length && (qNorm.includes('شاره') || qNorm.includes('شارات') || qNorm.includes('دكتور') || qNorm.includes('مهندس') || qNorm.includes('شرف') || qNorm.includes('انجاز'))) {
       const badged = S.members.filter(m => m.achievement_badge && !m.badge_is_job);
       if (badged.length) {
         const reply = `🏅 <b>أصحاب الشارات التقديرية والإنجازات بالأسرة (${badged.length}):</b><br>تفتخر الأسرة بنخبة من المتميزين علمياً ومهنياً:`;
@@ -3786,7 +3829,8 @@ function openAiKinAssistant() {
 
     // 4. السؤال عن مدينة معينة (مثل النماص، بيشة، الرياض...)
     for (const c of CITIES) {
-      if (qNorm.includes(stripKin(norm(c)))) {
+      const cw = stripKin(norm(c)), pad = ' ' + qNorm + ' ';
+      if (pad.includes(' في ' + cw + ' ') || (!uniqueMatched.length && pad.includes(' ' + cw + ' '))) {
         const inCity = S.members.filter(m => (m.city || '').trim() === c);
         const reply = `📍 <b>أفراد الأسرة المتواجدون في ${esc(c)} (${inCity.length} فرد):</b>`;
         return appendMsg(reply, false, inCity.slice(0, 30).map(nameBtn).join('') + (inCity.length > 30 ? '<br><small class="sub">...تم عرض أول 30 اسماً</small>' : ''));
@@ -3807,7 +3851,7 @@ function openAiKinAssistant() {
         }
       }
 
-      if (qNorm.includes('اخوان') || qNorm.includes('اخوه') || qNorm.includes('اخوات') || qNorm.includes('اخت')) {
+      if (has('اخ', 'اخو', 'اخوان', 'اخوانه', 'اخوه', 'اخوته', 'اخوات', 'اخت', 'اخته', 'خوان')) {
         if (m.father_id) {
           const sibs = (S.kids.get(m.father_id) || []).filter(k => k.id !== m.id);
           if (sibs.length) {
@@ -3818,7 +3862,7 @@ function openAiKinAssistant() {
         return appendMsg(`لم يُسجل إخوة لـ <b>${esc(m.full_name)}</b> من نفس الأب.`, false, nameBtn(m));
       }
 
-      if (qNorm.includes('نسب') || qNorm.includes('سلسله') || qNorm.includes('والد') || qNorm.includes('اب') || qNorm.includes('جد')) {
+      if (has('نسب', 'سلسله', 'والد', 'والده', 'اب', 'ابو', 'ابوه', 'جد', 'جده', 'اجداد', 'اجداده')) {
         const chain = [m];
         let p = S.byId.get(m.father_id);
         while (p) {
@@ -4252,7 +4296,7 @@ async function openAudioStories(selectedStoryId = null, loaded = false) {
 
       <div class="as-player-card">
         <div class="as-speaker-header">
-          <img class="as-avatar" src="${esc((speakerMember && S.photos.get(speakerMember.id)) || 'logo.jpg')}" alt="">
+          <img class="as-avatar" src="${esc((speakerMember && S.photos.get(speakerMember.id)) || 'logo-sq.webp')}" alt="">
           <div class="as-speaker-info">
             <h3>${esc(curStory.title)}</h3>
             <p>الراوي: <b>${esc(curStory.speaker || speakerMember?.full_name || 'أحد الأعيان')}</b> · ${esc(curStory.date)}${curStory.hidden ? ' · <b style="color:#fbbf24">مخفية عن العائلة</b>' : ''}${curStory.hidden && curStory.added_by ? ` · أضافها: ${esc(curStory.added_by)}` : ''}</p>
@@ -4727,7 +4771,7 @@ function openPdfExport() {
 
       <div class="pdf-preview-box">
         <div class="pdf-preview-header">
-          <img src="logo.jpg" alt="" width="34" height="34" style="border-radius:50%">
+          <img src="logo-sq.webp" alt="" width="34" height="34" style="border-radius:50%">
           <div>
             <h4>أسرة آل مطارد - بنو عمرو</h4>
             <div class="pdf-preview-summary">توثيق الأنساب والتراث · ${S.members.length} فرد · ${maxGen} أجيال</div>
@@ -4815,7 +4859,7 @@ $('#m-csv').onclick = menuClose(() => {
   if (S.role !== 'owner' && !hasPerm('backup.export')) { toast('تصدير إكسل متاح للمالك ومن له صلاحية التصدير فقط'); return; }
   const cell = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
   const head = ['الاسم', 'الكنية', 'الأب', 'الجيل', 'الجنس', 'الحالة', 'الميلاد', 'الوفاة', 'المدينة', 'الشارة', 'نوع الشارة', ...(canEdit() ? ['الهاتف'] : [])];
-  const rows = S.members.slice().sort(byName).map(m => [m.full_name, m.nickname, S.byId.get(m.father_id)?.full_name, gen(m), isFemale(m) ? 'أنثى' : 'ذكر',
+  const rows = S.members.slice().sort(byName).map(m => [m.full_name, m.nickname, parentCell(S.byId.get(m.father_id)), gen(m), isFemale(m) ? 'أنثى' : 'ذكر',
     m.is_alive === false ? 'متوفى' : 'حي', m.birth_year_text || (m.birth_date || '').slice(0, 4), m.death_year_text || (m.death_date || '').slice(0, 4), m.city, m.achievement_badge, m.achievement_badge ? (m.badge_is_job ? 'وظيفة' : 'شارة') : '', ...(canEdit() ? [m.phone] : [])]);
   const blob = new Blob(['\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `al-matarid-names-${new Date().toISOString().slice(0, 10)}.csv` });
@@ -5131,7 +5175,7 @@ async function openSnapshots() {
     ${rpcMissing ? '<p class="sub">قائمة اللقطات تحتاج تشغيل SQL التجريبي (02_trial_additions.sql) — يمكنك أخذ لقطة جديدة فقط الآن.</p>' : ''}
     <div class="row"><button id="snap-new">📸 لقطة جديدة الآن</button></div>
     ${items ? (items.map(row).join('') || '<p class="sub">لا توجد لقطات بعد.</p>') : ''}`);
-  $('#snap-new').onclick = async () => { try { const r = await rpc('secure_snapshot', { p_passcode: S.code }); toast(r.success ? `تم حفظ لقطة رقم ${r.id}` : r.message); if (r.success) openSnapshots(); } catch (err) { toast(err.message); } };
+  $('#snap-new').onclick = async () => { try { const r = await rpc('secure_snapshot', { p_passcode: S.code }); toast(r.success ? (r.duplicate ? `لا تغيير منذ اللقطة ${r.id} — لم تُنشأ نسخة مكررة` : `تم حفظ لقطة رقم ${r.id}`) : r.message); if (r.success) openSnapshots(); } catch (err) { toast(err.message); } };
   document.querySelectorAll('#profile-body [data-restore]').forEach(b => b.onclick = async () => {
     const id = +b.dataset.restore;
     if (!await confirmDlg(`استعادة اللقطة رقم ${id} (${b.dataset.label})؟\nستُلغى كل التغييرات بعدها، وتُحفظ لقطة «قبل الاستعادة» تلقائيًا.\nاللقطات الجديدة تشمل المجلس وردود الحضور أيضًا، وبقية الأقسام ما عدا الصندوق.`)) return;
@@ -5186,7 +5230,7 @@ async function drawCard(data, kind) {
   try { await document.fonts.ready; } catch (e) { console.warn('[almatarid]', e);}
   const F = (s, w = 800) => `${w} ${s}px Cairo, Tahoma, sans-serif`;
   const fit = (t, s) => { x.font = F(s); while (x.measureText(t).width > 920 && s > 28) { s -= 4; x.font = F(s); } };
-  await new Promise(res => { const im = new Image(); im.onload = () => { try { x.save(); x.beginPath(); x.arc(540, 205, 92, 0, Math.PI * 2); x.clip(); x.drawImage(im, 448, 113, 184, 184); x.restore(); x.strokeStyle = accent; x.lineWidth = 3; x.beginPath(); x.arc(540, 205, 92, 0, Math.PI * 2); x.stroke(); } catch (e) { console.warn('[almatarid]', e);} res(); }; im.onerror = () => res(); im.src = 'logo.jpg'; });
+  await new Promise(res => { const im = new Image(); im.onload = () => { try { x.save(); x.beginPath(); x.arc(540, 205, 92, 0, Math.PI * 2); x.clip(); x.drawImage(im, 448, 113, 184, 184); x.restore(); x.strokeStyle = accent; x.lineWidth = 3; x.beginPath(); x.arc(540, 205, 92, 0, Math.PI * 2); x.stroke(); } catch (e) { console.warn('[almatarid]', e);} res(); }; im.onerror = () => res(); im.src = 'logo-sq.webp'; });
   x.fillStyle = accent; x.font = F(46); x.fillText('أسرة آل مطارد - بنو عمرو', 540, 395);
   x.fillStyle = '#f1f5f9';
   const title = C.title;
@@ -5414,8 +5458,11 @@ async function silentRefresh() {
   const guest = !S.code && S.role === 'visitor' && S.members.length > 0; /* fix25: زائر «الرابط المفتوح» كان لا يتحدّث حتى إعادة التحميل */
   if (CFG.DEMO || S._ending || (!S.code && !guest) || document.hidden || document.querySelector('dialog[open]')) return;
   try {
-    const b = await getBundle();
+    const code = S.code, kept = S._etag && S._etag.code === code && S._etag.role === S.role ? S._etag : null;
+    let b = await getBundle(undefined, kept ? kept.v : null);
     if (S._ending || (guest && S.code)) return; /* fix20 — وfix25: دخل برمزه أثناء الجلب */
+    const same = !!b.unchanged && !!kept;
+    if (same) b = kept.b; /* لم يتغير شيء: الحزمة المحفوظة في الذاكرة هي نفسها */
     if (guest && !b.ok) { /* أغلق المالك الرابط المفتوح: تُمسح نسخة الجهاز وتُعرض البوابة، ولا يُمس رمز محفوظ */
       if (b.error !== 'code_required') return;
       S._ending = true; try { sessionStorage.setItem('almatarid_end_msg', 'أصبحت الشجرة محمية برمز العائلة — ادخل برمزك'); } catch (e) { /* تجاهل */ }
@@ -5439,6 +5486,7 @@ async function silentRefresh() {
        كان يغفلها فتبقى الشجرة قديمة رغم تغيرها خادمياً. */
     /* ann61: لا تعيد رسم الشجرة إذا لم تتغير البيانات (كان التحديث كل 90 ثانية يضيّع البحث وموضع التصفح) */
     const sig = bundleSig(b);
+    if (same) { checkAnnouncements(true); fetchPhotos(); if (S.role === 'user') await userRecheck(); return; }
     /* fix06: الكود الفردي يعود من الخادم بدور «family» — لا يُسقط هوية المستخدم وصلاحياته كما يفعل إقلاع الصفحة (applyUserSession)؛
        وإن لم يعد دوره «family» (عُطّل أو تغيّر الرمز) تسقط هويته وصلاحياته معه */
     if (S.role === 'user' && b.role !== 'family') { S.user = null; S.perms = []; sessionStorage.removeItem('almatarid_user_token'); }
@@ -5447,6 +5495,7 @@ async function silentRefresh() {
     S.womenPublic = b.women_names_visible === true; S.womenVisible = S.womenPublic || !!b.women_unlocked; S.accessStats = b.access_stats || null;
     if (Array.isArray(b.featured_sections)) S.featured = b.featured_sections;
     if (sig !== S._sig) { S._sig = sig; updateBranchVisibilityBar(); render(); showEvent(); applyRole(); renderFeat(); inboxBadge(); }
+    S._etag = b.etag ? { v: b.etag, code, role: S.role, b } : null;
     checkAnnouncements(true);
     fetchPhotos();
     if (S.role === 'user') await userRecheck();
@@ -5576,7 +5625,7 @@ $('#m-family').onclick = menuClose(() => familyEditor(null));
     /* fix20: نافذة أعاد المتصفح تحميلها بعد ساعة خمول — تنتهي قبل عرض أي شيء؛ والفتح الجديد (لا رمز في النافذة) جلسة جديدة يبدأ عدّادها الآن */
     if (sessionStorage.getItem('code') && idleFor() >= IDLE_MS) { S.code = sessionStorage.getItem('code'); await idleEnd(() => !S._ending); if (S._ending) return; }
     if (!sessionStorage.getItem('code')) actStamp();
-    rememberedCodeRestore(); /* fix15: الجهاز يتذكر الدخول */
+    await rememberedCodeRestore(); /* fix15: الجهاز يتذكر الدخول */
     if (!(await load(sessionStorage.getItem('code')))) {
       const old = sessionStorage.getItem('code'); let why = '';
       if (S.locked) sessionStorage.removeItem('code');
@@ -5718,7 +5767,7 @@ const FEATURES = [
   { key: 'lang-toggle', btn: '#m-lang-toggle', cat: 'search', name: '🌐 واجهة عربي / إنجليزي', desc: 'تبديل لغة الواجهة' },
   { key: 'adv-search', btn: '#m-adv-search', cat: 'search', def: true, always: true, name: '🔎 بحث متقدم بفلاتر', desc: 'بحث بالجيل والمدينة والحالة مع بدائل إملائية' },
   { key: 'voice-search', btn: '#m-voice-search', cat: 'search', def: true, always: true, name: '🎙️ بحث صوتي', desc: 'ابحث بالصوت عن أي اسم' },
-  { key: 'ai-kin', btn: '#m-ai-kin', cat: 'search', name: '🤖 مساعد الأنساب', desc: 'مساعد ذكاء اصطناعي يجيب عن أسئلة النسب' },
+  { key: 'ai-kin', btn: '#m-ai-kin', cat: 'search', name: '🧭 بحث القرابة', desc: 'يجيب عن أسئلة النسب من بيانات الشجرة' },
   /* المناسبات والخرائط */
   { key: 'events-map', btn: '#m-events-map', cat: 'events', name: '📍 خريطة مناسبات العائلة', desc: 'أماكن المناسبات على الخريطة مع فلتر زمني' },
   { key: 'branch-alerts', btn: '#m-branch-alerts', cat: 'events', name: '🔔 تنبيهات فرعك', desc: 'تنبيه عند تعديل فرعك أو إضافة قريب جديد' },
@@ -5739,8 +5788,8 @@ const FEATURES = [
   { key: 'family-book', btn: '#m-family-book', cat: 'heritage', name: '📒 دفتر العائلة', desc: 'دفتر العائلة: المواليد والمناسبات' },
   { key: 'cemeteries', btn: '#m-cemeteries', cat: 'heritage', name: '🪦 قسم القبور', desc: 'مواقع قبور أفراد العائلة فقط' },
   /* الصور والوثائق */
-  { key: 'ai-photo-restore', btn: '#m-ai-photo-restore', cat: 'media', name: '✨ ترميم وتلوين الصور القديمة', desc: 'ترميم الصور القديمة بالذكاء الاصطناعي' },
-  { key: 'photo-analysis', btn: '#m-photo-analysis', cat: 'media', name: '🔬 تحليل صور بالذكاء الاصطناعي', desc: 'تحليل الصور واستخراج تفاصيلها' },
+  { key: 'ai-photo-restore', btn: '#m-ai-photo-restore', cat: 'media', name: '✨ تحسين الصور', desc: 'تحسين الصور القديمة بمرشحات الألوان والتباين' },
+  { key: 'photo-analysis', btn: '#m-photo-analysis', cat: 'media', name: '🔬 قياس الصورة', desc: 'قياس ألوان الصورة وإضاءتها' },
   { key: 'exif-map', btn: '#m-exif-map', cat: 'media', name: '📷 بيانات EXIF والموقع', desc: 'مواقع الصور من بياناتها على الخريطة' },
   { key: 'transcribe', btn: '#m-transcribe', cat: 'media', name: '✍️ نسخ الوثائق والتسجيلات', desc: 'تحويل المخطوطات والتسجيلات إلى نص قابل للبحث' },
   /* التواصل والمشاركة */
@@ -6127,7 +6176,7 @@ $('#bb-view').onclick = () => { if (S.view === 'graph') $('#v-list').click(); el
 $('#v-graph').addEventListener('click', syncBbView);
 $('#v-list').addEventListener('click', syncBbView);
 syncBbView();
-$('#bb-search').onclick = () => { if (!window.matchMedia('(max-width: 640px)').matches) { $('#q').scrollIntoView({ block: 'center' }); $('#q').focus(); return; } /* تابلت: صف البحث ظاهر أصلًا */ const bar = document.querySelector('.bar'); bar.classList.toggle('show'); $('#bb-search').classList.toggle('on', bar.classList.contains('show')); if (bar.classList.contains('show')) $('#q').focus(); };
+$('#bb-search').onclick = () => { if (!window.matchMedia('(max-width: 640px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse)').matches) { $('#q').scrollIntoView({ block: 'center' }); $('#q').focus(); return; } /* تابلت: صف البحث ظاهر أصلًا */ const bar = document.querySelector('.bar'); bar.classList.toggle('show'); $('#bb-search').classList.toggle('on', bar.classList.contains('show')); if (bar.classList.contains('show')) $('#q').focus(); };
 $('#bb-events').onclick = () => { $('#m-events').click(); };
 $('#bb-news').onclick = () => { $('#m-family-news').click(); };
 
@@ -6926,7 +6975,7 @@ function openKioskMode() {
       title: 'شجرة أسرة آل مطارد - بنو عمرو',
       render: () => `
         <div class="kiosk-slide">
-          <img src="logo.jpg" alt="" width="110" height="110" style="border-radius:50%;border:3px solid var(--gold);box-shadow:0 0 30px rgba(245,158,11,.4)">
+          <img src="logo-sq.webp" alt="" width="110" height="110" style="border-radius:50%;border:3px solid var(--gold);box-shadow:0 0 30px rgba(245,158,11,.4)">
           <div style="font-size:1.6rem;color:var(--gold);font-weight:800;letter-spacing:1px">« ذُرِّيَّةً بَعْضُهَا مِن بَعْضٍ »</div>
           <h1 style="font-size:2.6rem;margin:6px 0;font-weight:900;text-shadow:0 4px 16px rgba(0,0,0,.8)">
             مرحباً بكم في اجتماع أسرة آل مطارد
@@ -10116,9 +10165,38 @@ function openSetMeModal() {
 /* fix15 (طلب المالك 21 ديسمبر 2026): الجهاز يتذكر الدخول (اختياري من البوابة)، وبعد أول دخول بالرمز يُسأل الداخل عن اسمه
    باختيار متسلسل من الشجرة بلا كتابة (الأصل ← الفرع ← الأب ← أنا). يُحفظ على الجهاز، ويُتخطّى إن اختير من قبل أو ضُغط «تخطٍّ»،
    ويُغيَّر لاحقاً من 👤. الكود الفردي المربوط بعضو يُحدد هويته تلقائياً بلا سؤال. نصوص المفاتيح حرفية لا ثوابت: تُستدعى قبل اكتمال السكربت. */
-const REM_CODE = 'almatarid_remember_code';
-function forgetCode() { sessionStorage.removeItem('code'); sessionStorage.removeItem('almatarid_not_user'); sessionStorage.removeItem('almatarid_user_token'); sessionStorage.removeItem('almatarid_women_auth'); _womenToken = null; _womenTokenExp = 0; /* fix26 */ try { localStorage.removeItem('almatarid_remember_code'); } catch (e) { /* تجاهل */ } }
-function rememberedCodeRestore() { try { if (!sessionStorage.getItem('code')) { const c = localStorage.getItem('almatarid_remember_code'); if (c) sessionStorage.setItem('code', c); } } catch (e) { /* تجاهل */ } }
+function forgetCode() { sessionStorage.removeItem('code'); sessionStorage.removeItem('almatarid_not_user'); sessionStorage.removeItem('almatarid_user_token'); sessionStorage.removeItem('almatarid_women_auth'); _womenToken = null; _womenTokenExp = 0; /* fix26 */ rememberForget(); }
+/* fix46: الرمز المتذكَّر يُحفظ مشفّراً بمفتاح غير قابل للاستخراج في IndexedDB، لا نصاً. المحفوظ نصاً من إصدار سابق
+   يُشفَّر عند أول فتح دون إخراج صاحبه؛ وإن تعذّر التشفير يبقى كما هو */
+async function remKey(create) {
+  const db = await idbOpen();
+  const req = (mode, f) => new Promise((res, rej) => { const q = f(db.transaction(IDB_STORE, mode).objectStore(IDB_STORE)); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  try {
+    let k = await req('readonly', st => st.get('remkey'));
+    if (!k && create) { k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); await req('readwrite', st => st.put(k, 'remkey')); }
+    return k;
+  } finally { db.close(); }
+}
+async function rememberCode(code) {
+  try {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const d = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await remKey(true), new TextEncoder().encode(code));
+    localStorage.setItem('almatarid_remember_enc', JSON.stringify({ iv: _b64(iv), d: _b64(new Uint8Array(d)) }));
+    localStorage.removeItem('almatarid_remember_code');
+  } catch (e) { console.warn('[almatarid]', e); }
+}
+function rememberForget() { try { localStorage.removeItem('almatarid_remember_code'); localStorage.removeItem('almatarid_remember_enc'); } catch (e) { /* تجاهل */ } }
+async function rememberedCodeRestore() {
+  try {
+    if (sessionStorage.getItem('code')) return;
+    const enc = JSON.parse(localStorage.getItem('almatarid_remember_enc') || 'null');
+    const plain = localStorage.getItem('almatarid_remember_code');
+    if (plain) { sessionStorage.setItem('code', plain); await rememberCode(plain); return; }
+    if (!enc) return;
+    const d = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: _unb64(enc.iv) }, await remKey(false), _unb64(enc.d));
+    sessionStorage.setItem('code', new TextDecoder().decode(d));
+  } catch (e) { console.warn('[almatarid]', e); }
+}
 const ME_SKIP = 'almatarid_me_skip', ME_CH = 'almatarid_me_ch';
 function identityNeeded() {
   if (!S.code || !S.role || S.role === 'visitor' || !featOn('this-is-me')) return false;
@@ -10182,7 +10260,26 @@ S.dirMode = S.dirMode || 'gen';
 S.dirCollapsedGens = S.dirCollapsedGens || new Set();
 S.dirCollapsedLetters = S.dirCollapsedLetters || new Set();
 
+/* fix46: سطر النسب في القائمة «بن الأب بن الجد» — يمتد جيلاً بعد جيل ما دام شخصان يظهران بالاسم والنسب نفسيهما */
+function dirLineageMap() {
+  const rows = S.members.filter(m => !m.name_masked).map(m => {
+    const name = cardName(m), chain = [];
+    for (let cur = m, p = S.byId.get(m.father_id); p && chain.length < 20; cur = p, p = S.byId.get(p.father_id)) chain.push((isFemale(cur) ? 'بنت ' : 'بن ') + firstPart(p));
+    const have = (name.match(/ (بن|بنت) /g) || []).length; /* ما في الاسم المعروض لا يُكرر */
+    return { id: m.id, name, chain: chain.slice(have), d: 2 };
+  });
+  const key = r => r.name + '|' + r.chain.slice(0, r.d).join(' ');
+  for (let again = true; again;) {
+    again = false;
+    const seen = new Map(); rows.forEach(r => { const k = key(r); seen.set(k, (seen.get(k) || 0) + 1); });
+    rows.forEach(r => { if (seen.get(key(r)) > 1 && r.d < r.chain.length) { r.d++; again = true; } });
+  }
+  return new Map(rows.map(r => [r.id, r.chain.slice(0, r.d).join(' ')]));
+}
+let _dirLineage = new Map();
+
 function renderDirectoryList() {
+  _dirLineage = dirLineageMap();
   const mode = S.dirMode || 'gen';
   const treeEl = $('#tree');
   if (!treeEl) return;
@@ -10273,7 +10370,7 @@ function renderDirCard(m) {
     <div class="dir-card${hit ? ' hit' : ''}${isMe ? ' me-highlight' : ''}" data-p="${esc(m.id)}" tabindex="0" role="button">
       ${photo && !livingHidden(m) ? `<img class="gimg2" src="${esc(photo)}" alt="" style="width:38px;height:38px;border-radius:50%;object-fit:cover;border:1.5px solid var(--gold)">` : `<div style="width:38px;height:38px;border-radius:50%;background:rgba(245,158,11,.15);color:var(--gold);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem">${isFemale(m) ? '👧' : '👤'}</div>`}
       <div style="flex:1;min-width:0">
-        <b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.88rem;color:var(--txt)">${esc(cardName(m))}</b>${officeBadgeHtml(m)}
+        <b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.88rem;color:var(--txt)">${esc(cardName(m))}</b>${_dirLineage.get(m.id) ? `<small class="dir-lin">${esc(_dirLineage.get(m.id))}</small>` : ''}${officeBadgeHtml(m)}
         <div style="font-size:.72rem;color:var(--mut);display:flex;gap:6px;align-items:center;margin-top:2px;flex-wrap:wrap">
           <span style="color:var(--gold)">${T('genWord')} ${gen(m)}</span>
           ${m.city && !livingHidden(m) ? `<span>· 📍 ${esc(m.city)}</span>` : ''}
@@ -10695,9 +10792,9 @@ if (mReorderTree) {
    ============================================================ */
 I18N = {
   ar: {
-    title: 'شجرة آل مطارد',
+    title: 'أسرة آل مطارد',
     sub: 'بنو عمرو · النماص',
-    tagline: 'ALMATARID · توثيق الأنساب والتراث وصلة الأرحام',
+    tagline: 'AL MUTARID · توثيق الأنساب والتراث وصلة الأرحام',
     beta: 'موقع تجريبي',
     docTitle: 'أسرة آل مطارد - بنو عمرو',
     searchPlaceholder: 'ابحث بالاسم أو الكنية',
@@ -10966,7 +11063,7 @@ I18N = {
   en: {
     title: 'Al-Mutarid Tree',
     sub: 'Banu Amr · Al-Namas',
-    tagline: 'ALMATARID · Documenting lineages, heritage, and kinship',
+    tagline: 'AL MUTARID · Documenting lineages, heritage, and kinship',
     beta: 'Trial site',
     docTitle: 'Al-Mutarid Family - Banu Amr',
     searchPlaceholder: 'Search by name or nickname...',
@@ -11095,7 +11192,7 @@ I18N = {
     roleVisitor: 'Visitor',
     womenLogout: '🔒 Close Session',
     womenLogoutDone: 'Women’s portal session closed',
-    stTitle: '📊 Al-Matarid Family Full Statistics',
+    stTitle: '📊 Al-Mutarid Family Full Statistics',
     stSub: 'Visual statistical analysis of family data and lineage',
     stTotal: 'Total Family',
     stGens: '{n} documented generations',
@@ -11280,7 +11377,7 @@ MENU_EN = {
   'm-member-stories': '📜 Written Stories & Narratives of Family Members',
   'm-family': '👨‍👩‍👧 Family Editor',
   'm-kin': '🧭 Kinship Explorer',
-  'm-ai-kin': '🤖 Smart Genealogy & Kinship Assistant',
+  'm-ai-kin': '🧭 Kinship Search',
   'm-game': '🎮 “Know Your Relative” Game for Kids',
   'm-timeline': '⏳ Family History Timeline',
   'm-audio-stories': '🎙️ Audio Stories of Family Elders',
@@ -11306,8 +11403,8 @@ MENU_EN = {
   'm-invites': '💌 Meeting Invites with RSVP',
   'm-personal-invites': '💌 Personal Invite Links with the Invitee’s Name',
   'm-archive': '📜 Old Family Documents & Photos Archive',
-  'm-ai-photo-restore': '🎨 Restore & Colorize Old Photos with AI',
-  'm-photo-analysis': '🔍 Analyse Old Photos & Infer Their Date and Place',
+  'm-ai-photo-restore': '🎨 Enhance Old Photos',
+  'm-photo-analysis': '🔍 Measure an Old Photo',
   'm-exif-map': '📍 Read Photo Data & Show Its Place on the Map',
   'm-transcribe': '📜 Transcribe Handwritten Documents & Recordings into Searchable Text',
   'm-cemeteries': '🌿 Family Graves & Burial Places (Locations Only)',
@@ -11375,7 +11472,7 @@ FEATURES_EN = {
   'lang-toggle': ['🌐 Arabic / English Interface', 'Switch the interface language'],
   'adv-search': ['🔎 Advanced Search with Filters', 'Search by generation, city, and status with spelling variants'],
   'voice-search': ['🎙️ Voice Search', 'Search by voice in the tree'],
-  'ai-kin': ['🤖 Genealogy Assistant', 'An AI assistant answering kinship questions'],
+  'ai-kin': ['🧭 Kinship Search', 'Answers lineage questions from the tree data'],
   'events-map': ['📍 Family Events Map', 'Event places on the map with a timeline filter'],
   'branch-alerts': ['🔔 Your Branch Alerts', 'Alert when your branch is edited or a new relative is added'],
   'web-push': ['📲 Browser Notifications (Web Push)', 'Subscribe to get notifications sent by the site admins on your device, even when the site is closed'],
@@ -11393,8 +11490,8 @@ FEATURES_EN = {
   'doc-archive': ['🗄️ Documents Archive', 'The family’s old documents, preserved'],
   'family-book': ['📒 Family Book', 'The family book: births and events'],
   'cemeteries': ['🪦 Graves Section', 'Family members’ grave locations only'],
-  'ai-photo-restore': ['✨ AI Photo Restore & Colorize', 'Restore old photos with artificial intelligence'],
-  'photo-analysis': ['🔬 AI Photo Analysis', 'Analyse photos and extract their details'],
+  'ai-photo-restore': ['✨ Photo Enhance', 'Enhance old photos with colour and contrast filters'],
+  'photo-analysis': ['🔬 Photo Measure', 'Measure a photo’s colours and lighting'],
   'exif-map': ['📷 EXIF Data & Location', 'Photo locations from their data on the map'],
   'transcribe': ['✍️ Transcribe Documents & Recordings', 'Turn manuscripts and recordings into searchable text'],
   'help-requests': ['🆘 Help Requests to Relatives', 'Ask relatives for help or offer it'],
@@ -12982,582 +13079,19 @@ function openMemberPhotoAlbum(memberId, groupBy = 'event') {
   }
 }
 
-/* ---------- 81) ترميم وتلوين الصور القديمة بالذكاء الاصطناعي (فرع تجربة) ---------- */
-function openAiPhotoRestoreModal(initialUrl = '', memberId = '') {
-  let originalImg = new Image();
-  let currentImgData = null;
-  let originalImgData = null;
-  let activeMemberId = memberId;
-  let isComparing = false;
-
-  // Find candidate members with photos
-  const membersWithPhotos = S.members.filter(m => S.photos.get(m.id));
-
-  const html = `
-    <div class="ai-restore-wrap" style="max-width:720px;text-align:right">
-      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
-        <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
-          <span>🎨</span> ترميم وتلوين الصور القديمة بالذكاء الاصطناعي
-        </h2>
-      </div>
-
-      <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6;white-space:normal;overflow:visible">
-        أداة ذكية لمعالجة وترميم صور الأجداد والوثائق التاريخية القديمة: تصفية الخدوش والتشويش، ضبط التباين والإضاءة، وتلوين الصور بالألوان الطبيعية التراثية بدقة فائقة.
-      </p>
-
-      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:rgba(15,23,42,.7);padding:10px 14px;border-radius:8px;border:1px solid var(--line)">
-        <label class="ai-restore-btn" style="cursor:pointer;margin:0">
-          📁 رفع صورة من جهازك
-          <input type="file" id="ai-restore-file" accept="image/*" style="display:none">
-        </label>
-
-        <span style="font-size:.78rem;color:var(--mut)">أو اختر صورة من العائلة:</span>
-        <select id="ai-restore-select" class="fstats-btn" style="flex:1;min-width:180px;font-size:.8rem;padding:6px 10px;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px">
-          <option value="">-- اختر صورة عضو أو وثيقة --</option>
-          ${membersWithPhotos.map(m => `
-            <option value="${esc(S.photos.get(m.id))}" data-mid="${esc(m.id)}" ${m.id === memberId ? 'selected' : ''}>
-              ${esc(m.full_name)} (${esc(m.city || 'العائلة')})
-            </option>
-          `).join('')}
-        </select>
-      </div>
-
-      <div class="ai-restore-compare" style="position:relative">
-        <canvas id="ai-restore-canvas" class="ai-restore-canvas"></canvas>
-        <div id="ai-restore-badge" style="position:absolute;top:10px;right:10px;background:rgba(0,0,0,.75);color:var(--gold);padding:3px 10px;border-radius:12px;font-size:.73rem;border:1px solid var(--gold);pointer-events:none">
-          الصورة المعالجة ✨
-        </div>
-      </div>
-
-      <div class="ai-restore-tools">
-        <button type="button" class="ai-restore-btn" id="btn-ai-auto" style="background:var(--gold);color:#0f172a;font-weight:700">
-          🌟 ترميم وتلوين شامل (ذكي)
-        </button>
-        <button type="button" class="ai-restore-btn" id="btn-ai-colorize">
-          🎨 تلوين الصورة القديمة
-        </button>
-        <button type="button" class="ai-restore-btn" id="btn-ai-clean">
-          ✨ إزالة الخدوش وتصفية الشوائب
-        </button>
-        <button type="button" class="ai-restore-btn" id="btn-ai-sharpen">
-          🔍 تحسين التباين والحدة
-        </button>
-        <button type="button" class="ai-restore-btn" id="btn-ai-compare" style="border-color:var(--mut);color:var(--txt)">
-          👁️ اضغط للمقارنة بالأصل
-        </button>
-        <button type="button" class="ai-restore-btn" id="btn-ai-reset" style="border-color:#ef4444;color:#ef4444">
-          ↩ إعادة للأصل
-        </button>
-      </div>
-
-      <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;flex-wrap:wrap;gap:8px">
-        <div style="display:flex;gap:8px">
-          <button type="button" class="fstats-btn" id="btn-ai-download" style="background:var(--gold);color:#0f172a;font-weight:700">
-            💾 تحميل الصورة المرممة
-          </button>
-          <button type="button" class="fstats-btn" id="btn-ai-save-album" style="display:none">
-            🖼️ حفظ في ألبوم العضو
-          </button>
-        </div>
-      </div>
-    </div>
-  `;
-
-  showInfo(html);
-
-  const canvas = $('#ai-restore-canvas');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  const badge = $('#ai-restore-badge');
-  const saveAlbumBtn = $('#btn-ai-save-album');
-
-  function updateSaveBtn() {
-    if (saveAlbumBtn) {
-      if (activeMemberId) {
-        saveAlbumBtn.style.display = 'inline-block';
-        const m = S.byId.get(activeMemberId);
-        saveAlbumBtn.textContent = `🖼️ حفظ في ألبوم ${m ? esc(m.full_name) : 'العضو'}`;
-      } else {
-        saveAlbumBtn.style.display = 'none';
-      }
-    }
-  }
-
-  function loadImage(src) {
-    if (!src) return;
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      originalImg = img;
-      // Cap canvas resolution for snappy processing while preserving high detail
-      let maxDim = 900;
-      let w = img.naturalWidth || img.width;
-      let h = img.naturalHeight || img.height;
-      if (w > maxDim || h > maxDim) {
-        if (w > h) {
-          h = Math.round((h * maxDim) / w);
-          w = maxDim;
-        } else {
-          w = Math.round((w * maxDim) / h);
-          h = maxDim;
-        }
-      }
-      canvas.width = w;
-      canvas.height = h;
-      ctx.drawImage(img, 0, 0, w, h);
-      originalImgData = ctx.getImageData(0, 0, w, h);
-      currentImgData = ctx.getImageData(0, 0, w, h);
-      if (badge) badge.textContent = 'الصورة الأصلية';
-      updateSaveBtn();
-    };
-    img.src = src;
-  }
-
-  // Load initial image or fallback
-  if (initialUrl) {
-    loadImage(initialUrl);
-  } else if (membersWithPhotos.length > 0) {
-    const firstM = membersWithPhotos[0];
-    activeMemberId = firstM.id;
-    loadImage(S.photos.get(firstM.id));
-  } else {
-    // Generate a default vintage portrait placeholder
-    canvas.width = 400;
-    canvas.height = 400;
-    ctx.fillStyle = '#2d251e';
-    ctx.fillRect(0, 0, 400, 400);
-    ctx.fillStyle = '#a89078';
-    ctx.font = 'bold 16px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('يرجى رفع صورة قديمة لبدء الترميم والتلوين', 200, 200);
-  }
-
-  // File input handler
-  const fileInp = $('#ai-restore-file');
-  if (fileInp) {
-    fileInp.onchange = async e => {
-      const file = e.target.files[0]; e.target.value = '';
-      const url = file && await readImage(file); if (!url) return;
-      loadImage(url);
-      activeMemberId = '';
-      updateSaveBtn();
-    };
-  }
-
-  // Select dropdown handler
-  const selInp = $('#ai-restore-select');
-  if (selInp) {
-    selInp.onchange = (e) => {
-      const val = e.target.value;
-      const opt = e.target.selectedOptions[0];
-      activeMemberId = opt?.dataset?.mid || '';
-      if (val) loadImage(val);
-      updateSaveBtn();
-    };
-  }
-
-  // Scratch and noise reduction filter
-  function filterCleanScratches(data, w, h) {
-    const copy = new Uint8ClampedArray(data);
-    for (let y = 1; y < h - 1; y++) {
-      for (let x = 1; x < w - 1; x++) {
-        const idx = (y * w + x) * 4;
-        const curLum = 0.299 * copy[idx] + 0.587 * copy[idx + 1] + 0.114 * copy[idx + 2];
-        
-        let sumR = 0, sumG = 0, sumB = 0, count = 0;
-        let neighbors = [];
-        for (let dy = -1; dy <= 1; dy++) {
-          for (let dx = -1; dx <= 1; dx++) {
-            if (dx === 0 && dy === 0) continue;
-            const nIdx = ((y + dy) * w + (x + dx)) * 4;
-            const nLum = 0.299 * copy[nIdx] + 0.587 * copy[nIdx + 1] + 0.114 * copy[nIdx + 2];
-            neighbors.push(nLum);
-            sumR += copy[nIdx];
-            sumG += copy[nIdx + 1];
-            sumB += copy[nIdx + 2];
-            count++;
-          }
-        }
-        const avgLum = neighbors.reduce((a, b) => a + b, 0) / count;
-        // If current pixel is a drastic speckle/dust/scratch deviation
-        if (Math.abs(curLum - avgLum) > 38) {
-          data[idx] = sumR / count;
-          data[idx + 1] = sumG / count;
-          data[idx + 2] = sumB / count;
-        }
-      }
-    }
-  }
-
-  // Contrast & sharpness enhancement
-  function filterSharpenAndContrast(data, w, h) {
-    // Histogram stretch & contrast boost
-    let minLum = 255, maxLum = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-      if (lum < minLum) minLum = lum;
-      if (lum > maxLum) maxLum = lum;
-    }
-    const range = Math.max(1, maxLum - minLum);
-
-    for (let i = 0; i < data.length; i += 4) {
-      for (let c = 0; c < 3; c++) {
-        let val = ((data[i + c] - minLum) / range) * 255;
-        // S-curve contrast boost
-        val = 128 + 1.2 * (val - 128);
-        data[i + c] = Math.min(255, Math.max(0, val));
-      }
-    }
-  }
-
-  // Intelligent vintage colorization
-  function filterColorize(data, w, h) {
-    for (let y = 0; y < h; y++) {
-      const yRel = y / h; // 0 (top) to 1 (bottom)
-      for (let x = 0; x < w; x++) {
-        const xRel = x / w; // 0 (left) to 1 (right)
-        const idx = (y * w + x) * 4;
-        const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
-
-        // Default neutral warmth
-        let r = lum, g = lum, b = lum;
-
-        // Face and skin tone region: center mid-upper
-        const isCenterFace = (xRel > 0.22 && xRel < 0.78 && yRel > 0.18 && yRel < 0.65);
-        if (isCenterFace && lum > 65 && lum < 210) {
-          // Warm Arabian/Gulf skin tone synthesis
-          r = Math.min(255, lum * 1.25 + 24);
-          g = Math.min(255, lum * 0.98 + 12);
-          b = Math.max(0, lum * 0.76 - 4);
-        } else if (yRel < 0.28 && lum > 175) {
-          // White ghutra / turban highlights
-          r = Math.min(255, lum * 1.02);
-          g = Math.min(255, lum * 1.01);
-          b = Math.min(255, lum * 1.05);
-        } else if (yRel < 0.25 && lum < 70) {
-          // Dark agal / headdress band
-          r = lum * 0.85;
-          g = lum * 0.85;
-          b = lum * 0.95;
-        } else if (yRel >= 0.65) {
-          // Thobe and traditional garments: warm cream or earth tones
-          if (lum > 140) {
-            r = Math.min(255, lum * 1.04);
-            g = Math.min(255, lum * 1.02);
-            b = Math.min(255, lum * 0.94);
-          } else {
-            // Bisht / brown mantle tones
-            r = Math.min(255, lum * 1.15 + 10);
-            g = Math.min(255, lum * 0.92);
-            b = Math.max(0, lum * 0.70);
-          }
-        } else {
-          // Background ambient: subtle Sarawat stone / heritage warmth
-          r = Math.min(255, lum * 1.08 + 8);
-          g = Math.min(255, lum * 1.02 + 4);
-          b = Math.max(0, lum * 0.90);
-        }
-
-        data[idx] = r;
-        data[idx + 1] = g;
-        data[idx + 2] = b;
-      }
-    }
-  }
-
-  // Button actions
-  const noImg = () => { if (originalImgData) return false; toast('اختر صورة أولاً'); return true; }; /* fix26: كانت الأزرار صامتة بلا صورة، والتنزيل ينزّل لوحة فارغة */
-  const bAuto = $('#btn-ai-auto');
-  if (bAuto) {
-    bAuto.onclick = () => {
-      if (noImg()) return;
-      const w = canvas.width, h = canvas.height;
-      const data = new Uint8ClampedArray(originalImgData.data);
-      filterCleanScratches(data, w, h);
-      filterSharpenAndContrast(data, w, h);
-      filterColorize(data, w, h);
-      currentImgData = new ImageData(data, w, h);
-      ctx.putImageData(currentImgData, 0, 0);
-      if (badge) badge.textContent = '🌟 ترميم وتلوين ذكي كامل';
-      toast('✨ تم ترميم وتلوين الصورة بنجاح!');
-    };
-  }
-
-  const bCol = $('#btn-ai-colorize');
-  if (bCol) {
-    bCol.onclick = () => {
-      if (noImg()) return;
-      const w = canvas.width, h = canvas.height;
-      const data = new Uint8ClampedArray(currentImgData ? currentImgData.data : originalImgData.data);
-      filterColorize(data, w, h);
-      currentImgData = new ImageData(data, w, h);
-      ctx.putImageData(currentImgData, 0, 0);
-      if (badge) badge.textContent = '🎨 تلوين الصورة القديمة';
-      toast('🎨 تم تلوين الصورة بنجاح!');
-    };
-  }
-
-  const bClean = $('#btn-ai-clean');
-  if (bClean) {
-    bClean.onclick = () => {
-      if (noImg()) return;
-      const w = canvas.width, h = canvas.height;
-      const data = new Uint8ClampedArray(currentImgData ? currentImgData.data : originalImgData.data);
-      filterCleanScratches(data, w, h);
-      currentImgData = new ImageData(data, w, h);
-      ctx.putImageData(currentImgData, 0, 0);
-      if (badge) badge.textContent = '✨ إزالة الخدوش وتصفية الشوائب';
-      toast('✨ تم تنظيف الخدوش والتشويش!');
-    };
-  }
-
-  const bSharp = $('#btn-ai-sharpen');
-  if (bSharp) {
-    bSharp.onclick = () => {
-      if (noImg()) return;
-      const w = canvas.width, h = canvas.height;
-      const data = new Uint8ClampedArray(currentImgData ? currentImgData.data : originalImgData.data);
-      filterSharpenAndContrast(data, w, h);
-      currentImgData = new ImageData(data, w, h);
-      ctx.putImageData(currentImgData, 0, 0);
-      if (badge) badge.textContent = '🔍 تحسين التباين والحدة';
-      toast('🔍 تم تحسين حدة ووضوح الملامح!');
-    };
-  }
-
-  const bCompare = $('#btn-ai-compare');
-  if (bCompare) {
-    const showOrig = () => {
-      if (!originalImgData) return;
-      ctx.putImageData(originalImgData, 0, 0);
-      if (badge) badge.textContent = '📷 الصورة الأصلية (قبل)';
-    };
-    const showProcessed = () => {
-      if (!currentImgData) return;
-      ctx.putImageData(currentImgData, 0, 0);
-      if (badge) badge.textContent = '✨ الصورة المعالجة (بعد)';
-    };
-
-    bCompare.onmousedown = showOrig;
-    bCompare.onmouseup = showProcessed;
-    bCompare.ontouchstart = showOrig;
-    bCompare.ontouchend = showProcessed;
-    bCompare.onclick = () => {
-      if (noImg()) return;
-      isComparing = !isComparing;
-      if (isComparing) showOrig(); else showProcessed();
-    };
-  }
-
-  const bReset = $('#btn-ai-reset');
-  if (bReset) {
-    bReset.onclick = () => {
-      if (noImg()) return;
-      currentImgData = new ImageData(new Uint8ClampedArray(originalImgData.data), canvas.width, canvas.height);
-      ctx.putImageData(originalImgData, 0, 0);
-      if (badge) badge.textContent = '📷 الصورة الأصلية';
-      toast('↩ تمت الإعادة للصورة الأصلية');
-    };
-  }
-
-  const showResult = () => { isComparing = false; if (currentImgData) ctx.putImageData(currentImgData, 0, 0); }; /* fix26: التنزيل أو الحفظ أثناء «المقارنة» كان يأخذ الأصل باسم المرممة */
-  const bDown = $('#btn-ai-download');
-  if (bDown) {
-    bDown.onclick = () => {
-      if (noImg()) return;
-      showResult();
-      const a = document.createElement('a');
-      a.download = 'almatarid-ai-restored-' + Date.now() + '.png';
-      a.href = canvas.toDataURL('image/png');
-      a.click();
-      toast('💾 جاري تنزيل الصورة المرممة...');
-    };
-  }
-
-  if (saveAlbumBtn) {
-    saveAlbumBtn.onclick = async () => {
-      if (!activeMemberId || noImg()) return;
-      const m = S.byId.get(activeMemberId);
-      const ans = await promptDlg('اكتب تعليقاً على الصورة المرممة:', `صورة تاريخية مرممة - ${m ? m.full_name : ''}`); if (ans === null) return;
-      const cap = ans.trim() || 'صورة تاريخية مرممة'; showResult();
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-      if (await albumAdd(activeMemberId, { id: 'ai_restore_' + Date.now(), url: dataUrl, eventTitle: cap, year: '', caption: cap + ' (مرممة بالذكاء الاصطناعي)' }))
-        toast('✅ تم حفظ الصورة المرممة في ألبوم العضو بنجاح!');
-    };
-  }
+/* ---------- 81-82) تحسين الصور وقياس الصورة: في js/photo-tools.js، يُحمَّل عند أول فتح (fix46) ---------- */
+let _photoTools = null;
+function photoTools() {
+  return _photoTools || (_photoTools = new Promise((res, rej) => {
+    const app = document.querySelector('script[src*="js/app.js"]'), s = document.createElement('script');
+    s.src = 'js/photo-tools.js' + (app && app.src.includes('?') ? app.src.slice(app.src.indexOf('?')) : '');
+    s.onload = () => res(); s.onerror = () => { _photoTools = null; s.remove(); rej(new Error('photo-tools')); };
+    document.head.appendChild(s);
+  }));
 }
-
-/* ---------- 82) تحليل الصور القديمة واستنتاج تاريخها ومكانها (فرع تجربة) ---------- */
-function openPhotoAnalysisModal(initialUrl = '', memberId = '') {
-  let activeUrl = initialUrl;
-  let activeMid = memberId;
-  const membersWithPhotos = S.members.filter(m => S.photos.get(m.id));
-
-  const html = `
-    <div class="photo-analysis-wrap" style="max-width:760px;text-align:right">
-      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
-        <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
-          <span>🔍</span> تحليل الصور القديمة واستنتاج تاريخها ومكانها بالذكاء الاصطناعي
-        </h2>
-      </div>
-
-      <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
-        يقيس ألوان الصورة وأبعادها داخل جهازك، ويجمع ما هو مسجّل في الشجرة عن صاحبها. التقدير ظني من اللون وسنة الميلاد فقط، والتاريخ والمكان المؤكدان عند من يعرف الصورة من كبار العائلة.
-      </p>
-
-      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:rgba(15,23,42,.7);padding:10px 14px;border-radius:8px;border:1px solid var(--line)">
-        <label class="ai-restore-btn" style="cursor:pointer;margin:0">
-          📁 رفع صورة للفحص
-          <input type="file" id="analysis-file-input" accept="image/*" style="display:none">
-        </label>
-        <span style="font-size:.78rem;color:var(--mut)">أو اختر صورة من العائلة:</span>
-        <select id="analysis-member-select" class="fstats-btn" style="flex:1;min-width:180px;font-size:.8rem;padding:6px 10px;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px">
-          <option value="">-- اختر صورة عضو لتحليلها --</option>
-          ${membersWithPhotos.map(m => `
-            <option value="${esc(S.photos.get(m.id))}" data-mid="${esc(m.id)}" ${m.id === memberId ? 'selected' : ''}>
-              ${esc(m.full_name)} (${esc(m.city || 'العائلة')})
-            </option>
-          `).join('')}
-        </select>
-      </div>
-
-      <div class="photo-analysis-grid">
-        <div class="analysis-img-box">
-          <img id="analysis-preview-img" src="" alt="صورة للتحليل" style="max-width:100%;max-height:280px;border-radius:8px;display:none;object-fit:contain;margin:0 auto">
-          <div id="analysis-empty-box" style="padding:40px 10px;color:var(--mut)">
-            <div style="font-size:2.5rem;margin-bottom:8px">🖼️</div>
-            <div style="font-size:.85rem">اختر أو ارفع صورة قديمة لبدء التحليل الفوري</div>
-          </div>
-          <div id="analysis-quick-tags" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:4px;justify-content:center"></div>
-        </div>
-
-        <div id="analysis-results-box" style="display:flex;flex-direction:column;gap:10px">
-          <div class="analysis-card" style="border-color:var(--gold);background:rgba(245,158,11,.08)">
-            <h4>📅 الفترة الزمنية والعقد المقدر</h4>
-            <div id="analysis-era-text" style="font-size:1.05rem;font-weight:700;color:var(--gold);margin-bottom:4px">
-              بانتظار الصورة...
-            </div>
-            <div id="analysis-era-detail" style="font-size:.8rem;color:var(--mut);line-height:1.5"></div>
-          </div>
-
-          <div class="analysis-card">
-            <h4>📐 ما قيس من الصورة</h4>
-            <div id="analysis-measure-text" style="font-size:.82rem;color:var(--txt);line-height:1.6">الألوان والأبعاد والإضاءة تظهر هنا فور إدراج الصورة.</div>
-          </div>
-
-          <div class="analysis-card">
-            <h4>📍 المكان</h4>
-            <div id="analysis-geo-text" style="font-size:.82rem;color:var(--txt);line-height:1.6">لا يُعرف مكان الصورة من ألوانها؛ إن كانت من جوال فيه تحديد الموقع فاستخدم «قراءة بيانات الصور».</div>
-          </div>
-
-          <div class="analysis-card">
-            <h4>👥 المطابقة مع معاصري الفترة في الشجرة</h4>
-            <div id="analysis-matched-members" style="font-size:.8rem;color:var(--mut);line-height:1.5"></div>
-          </div>
-        </div>
-      </div>
-
-      <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;flex-wrap:wrap;gap:8px">
-        <button type="button" class="fstats-btn" id="btn-copy-analysis" style="display:none;background:var(--gold);color:#0f172a;font-weight:700">
-          📋 نسخ تقرير التحليل
-        </button>
-      </div>
-    </div>
-  `;
-
-  showInfo(html);
-
-  const imgEl = $('#analysis-preview-img');
-  const emptyBox = $('#analysis-empty-box');
-  const tagsBox = $('#analysis-quick-tags');
-  const eraText = $('#analysis-era-text');
-  const eraDetail = $('#analysis-era-detail');
-  const measureText = $('#analysis-measure-text');
-  const geoText = $('#analysis-geo-text');
-  const matchedEl = $('#analysis-matched-members');
-  const copyBtn = $('#btn-copy-analysis');
-
-  function runAnalysis(url, mid = '') {
-    if (!url) return;
-    imgEl.src = url;
-    imgEl.style.display = 'block';
-    emptyBox.style.display = 'none';
-
-    // Offscreen canvas analysis
-    const offImg = new Image();
-    offImg.crossOrigin = 'anonymous';
-    offImg.onload = () => {
-      const oc = document.createElement('canvas');
-      const ctx = oc.getContext('2d');
-      oc.width = Math.min(200, offImg.width);
-      oc.height = Math.min(200, offImg.height);
-      ctx.drawImage(offImg, 0, 0, oc.width, oc.height);
-      const imgData = ctx.getImageData(0, 0, oc.width, oc.height).data;
-
-      let rSum = 0, gSum = 0, bSum = 0;
-      for (let i = 0; i < imgData.length; i += 4) {
-        rSum += imgData[i];
-        gSum += imgData[i + 1];
-        bSum += imgData[i + 2];
-      }
-      const totalPix = imgData.length / 4;
-      const rAvg = rSum / totalPix, gAvg = gSum / totalPix, bAvg = bSum / totalPix;
-      let spread = 0, dev = 0; const light = (rAvg + gAvg + bAvg) / 3;
-      for (let i = 0; i < imgData.length; i += 4) { spread += Math.max(imgData[i], imgData[i + 1], imgData[i + 2]) - Math.min(imgData[i], imgData[i + 1], imgData[i + 2]); dev += Math.abs((imgData[i] + imgData[i + 1] + imgData[i + 2]) / 3 - light); }
-      spread /= totalPix; dev /= totalPix;
-      /* fix26: كانت تُعرض أزياء وأماكن ونسب دقة (88–94%) ثابتة لا علاقة لها بالصورة؛ الآن ما يُقاس فعلاً وما هو مسجّل فقط */
-      const kind = spread < 8 ? 'أبيض وأسود' : (rAvg - bAvg > 18 && rAvg >= gAvg && gAvg >= bAvg && spread < 70) ? 'بدرجات بنية (سيبيا)' : 'ملونة';
-      const born = m => { let y = m?.birth_date ? +String(m.birth_date).slice(0, 4) : parseInt(String(m?.birth_year_text || '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).match(/\d{4}/)?.[0]); if (y >= 1200 && y < 1600) y = Math.round(y * 0.970224 + 621.577); return y || 0; };
-      const memberObj = mid ? S.byId.get(mid) : null, by = born(memberObj);
-      const era = by ? `بعد ميلاد صاحبها (نحو ${by}م)` : 'لا يمكن الجزم بتاريخها';
-      const eraNote = kind === 'ملونة' ? 'الصورة ملونة، والتصوير الملون شاع بعد 1390هـ (1970م) تقريباً. هذا تخمين من اللون وحده.' : `الصورة ${kind}، وهذا شائع في الصور الأقدم من 1400هـ (1980م) تقريباً. هذا تخمين من اللون وحده، وقد تكون صورة حديثة أُزيلت ألوانها.`;
-      const measure = `الأبعاد: ${offImg.width} × ${offImg.height} نقطة · الألوان: ${kind} · الإضاءة: ${light < 85 ? 'داكنة' : light > 170 ? 'فاتحة' : 'متوسطة'} · التباين: ${dev < 28 ? 'منخفض (باهتة)' : dev > 65 ? 'عالٍ' : 'متوسط'}`;
-      const place = memberObj?.city ? `المدينة المسجلة لصاحبها في الشجرة: ${memberObj.city} — وليست بالضرورة مكان الصورة.` : 'لا يُعرف مكان الصورة من ألوانها؛ إن كانت من جوال فيه تحديد الموقع فاستخدم «قراءة بيانات الصور».';
-
-      eraText.textContent = era; eraDetail.textContent = eraNote; measureText.textContent = measure; geoText.textContent = place;
-      tagsBox.innerHTML = `<span class="help-req-badge">🏷️ ${kind}</span>`;
-
-      const peers = by ? S.members.filter(m => m.id !== mid && !m.name_masked && born(m) && Math.abs(born(m) - by) <= 10).sort((a, b) => Math.abs(born(a) - by) - Math.abs(born(b) - by)).slice(0, 6) : [];
-      if (peers.length) matchedEl.innerHTML = `<div>من ولدوا في حدود عشر سنوات من ميلاده حسب الشجرة:</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">${peers.map(e => `<button type="button" class="x" style="color:var(--gold);font-weight:700" data-m04="profile" data-m04-id="${esc(e.id)}">${esc(e.full_name)}</button>`).join(' · ')}</div>`;
-      else matchedEl.textContent = by ? 'لا يوجد في الشجرة من سُجل ميلاده قريباً منه.' : 'اختر صورة عضو له سنة ميلاد مسجلة ليظهر أقرانه.';
-
-      if (copyBtn) {
-        copyBtn.style.display = 'inline-block';
-        copyBtn.onclick = () => copyText(`📋 فحص صورة قديمة${memberObj ? ` — ${memberObj.full_name}` : ''}:\n• التاريخ: ${era}\n• ${eraNote}\n• ${measure}\n• المكان: ${place}\n\n— موقع شجرة آل مطارد`, '✅ تم نسخ تقرير الفحص');
-      }
-    };
-    offImg.onerror = () => { imgEl.style.display = 'none'; emptyBox.style.display = ''; toast('تعذّرت قراءة هذه الصورة'); };
-    offImg.src = url;
-  }
-
-  // Handle member selection
-  const memSel = $('#analysis-member-select');
-  if (memSel) {
-    memSel.onchange = (e) => {
-      const val = e.target.value;
-      const opt = e.target.selectedOptions[0];
-      const mid = opt?.dataset?.mid || '';
-      runAnalysis(val, mid);
-    };
-  }
-
-  // Handle file input
-  const fInp = $('#analysis-file-input');
-  if (fInp) {
-    fInp.onchange = async e => {
-      const file = e.target.files[0]; e.target.value = '';
-      const url = file && await readImage(file); if (url) runAnalysis(url, '');
-    };
-  }
-
-  // Initial run
-  if (initialUrl) {
-    runAnalysis(initialUrl, memberId);
-  } else if (membersWithPhotos.length) {
-    const firstM = membersWithPhotos[0];
-    runAnalysis(S.photos.get(firstM.id), firstM.id);
-  }
-}
+const photoToolsFailed = e => { console.warn('[almatarid]', e); toast('تعذّر تحميل أداة الصور — تأكد من الاتصال وأعد المحاولة'); };
+function openAiPhotoRestoreModal(url, memberId) { photoTools().then(() => photoRestoreModal(url, memberId), photoToolsFailed); }
+function openPhotoAnalysisModal(url, memberId) { photoTools().then(() => photoMeasureModal(url, memberId), photoToolsFailed); }
 
 /* ---------- 83) قراءة بيانات الصور وعرض مكانها على الخريطة (فرع تجربة) ---------- */
 function parseExifDataFromBuffer(buffer) {
@@ -17923,7 +17457,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
                 <tr>
                   <td>${idx + 1}</td>
                   <td><b>${esc(m.full_name)}</b></td>
-                  <td>${f ? esc(f.full_name) : '—'}</td>
+                  <td>${f ? esc(parentCell(f)) : '—'}</td>
                   <td>${T('genWord')} ${gen(m)}</td>
                   <td>${repAlive(m) ? '<span style="color:#22c55e">' + repState(m) + '</span>' : '<span style="color:#f87171">' + repState(m) + '</span>'}</td>
                   <td>${esc(repBirth(m))}</td>
@@ -17940,7 +17474,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
         ...branchMembers.map((m, idx) => [
           idx + 1,
           m.full_name,
-          m.father_id ? (S.byId.get(m.father_id)?.full_name || '') : '',
+          m.father_id ? parentCell(S.byId.get(m.father_id)) : '',
           gen(m),
           repState(m),
           livingHidden(m) ? 'محمي' : (m.birth_date ? m.birth_date.substring(0, 4) : (m.birth_year_text || '')),
@@ -17980,7 +17514,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
                 <tr>
                   <td>${idx + 1}</td>
                   <td><b>${esc(m.full_name)}</b></td>
-                  <td>${f ? esc(f.full_name) : '—'}</td>
+                  <td>${f ? esc(parentCell(f)) : '—'}</td>
                   <td>${repAlive(m) ? '<span style="color:#22c55e">' + repState(m) + '</span>' : '<span style="color:#f87171">' + repState(m) + '</span>'}</td>
                   <td>${esc(repBirth(m))}</td>
                   <td>${esc(repCity(m))}</td>
@@ -17996,7 +17530,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
         ...genMembers.map((m, idx) => [
           idx + 1,
           m.full_name,
-          m.father_id ? (S.byId.get(m.father_id)?.full_name || '') : '',
+          m.father_id ? parentCell(S.byId.get(m.father_id)) : '',
           selectedGen,
           repState(m),
           livingHidden(m) ? 'محمي' : (m.birth_date ? m.birth_date.substring(0, 4) : (m.birth_year_text || '')),
@@ -18061,7 +17595,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
                 <tr>
                   <td>${idx + 1}</td>
                   <td><b>${esc(m.full_name)}</b></td>
-                  <td>${f ? esc(f.full_name) : '—'}</td>
+                  <td>${f ? esc(parentCell(f)) : '—'}</td>
                   <td>${T('genWord')} ${gen(m)}</td>
                   <td>${repAlive(m) ? '<span style="color:#22c55e">' + repState(m) + '</span>' : '<span style="color:#f87171">' + repState(m) + '</span>'}</td>
                   <td>${gapOf(m).map(g => `<span style="display:inline-block;background:rgba(245,158,11,.14);border:1px solid var(--gold);border-radius:6px;padding:1px 7px;margin:1px;font-size:.72rem">${esc(g)}</span>`).join('')}</td>
@@ -18079,7 +17613,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
         ...gapMembers.map((m, idx) => [
           idx + 1,
           m.full_name,
-          m.father_id ? (S.byId.get(m.father_id)?.full_name || '') : '',
+          m.father_id ? parentCell(S.byId.get(m.father_id)) : '',
           gen(m),
           repState(m),
           gapOf(m).join('؛ '),
@@ -18778,7 +18312,7 @@ const EN_PHRASES = [
   ['نشر الإعلان للمالك والمحرر فقط','Posting announcements is for the owner and editor only'],
   ['صندوق الاقتراحات للمالك فقط','The suggestions inbox is for the owner only'],
   ['إضافة محطة حياة جديدة','Add a life milestone'],['الملف الشخصي','Profile'],['اختر العضو','Choose member'],
-  ['مجلس عائلة آل مطارد (الأعضاء والأمناء والقرارات)','Al-Matarid Family Council (Members, Secretaries & Decisions)'],
+  ['مجلس عائلة آل مطارد (الأعضاء والأمناء والقرارات)','Al-Mutarid Family Council (Members, Secretaries & Decisions)'],
   ['صفحة مجلس عائلة آل مطارد: تشكيل الهيئة والأمناء وسجل القرارات والتعاميم — يُضاف التشكيل والقرارات من المالك أو المحرر','Family council page: board formation, secretaries, decisions and circulars — added by the owner or editor'],
   ['هيئة مجلس أسرة آل مطارد لدورته الحالية','Current family council board'],
   ['يُشكَّل المجلس من المالك أو المحرر، ويظهر هنا بعد إضافته — كل عضو مربوط بملفه في الشجرة','The council is formed by the owner or editor and appears here once added — each member links to their tree profile'],
@@ -18795,18 +18329,18 @@ const EN_PHRASES = [
   ['أبناء بلا أم مسجلة','Children with no registered mother'],['زوجة سابقة','Former wife'],
   ['قصة الحياة','Life Story'],['بطاقة النسب','Lineage Card'],['رمز QR','QR Code'],['ألبوم الصور','Photo Album'],
   ['النسل فقط','Descendants only'],['الأسلاف فقط','Ancestors only'],['اقتراح تصحيح','Suggest a correction'],
-  ['إحصائيات أسرة آل مطارد الشاملة','Al-Matarid Family Statistics'],['إجمالي الأسرة','Total family'],
-  ['أصل لقب «آل مطارد»','Origin of the Al-Matarid name'],['صندوق عائلة آل مطارد التكافلي والخيري','Al-Matarid Family Solidarity Fund'],
+  ['إحصائيات أسرة آل مطارد الشاملة','Al-Mutarid Family Statistics'],['إجمالي الأسرة','Total family'],
+  ['أصل لقب «آل مطارد»','Origin of the Al-Mutarid name'],['صندوق عائلة آل مطارد التكافلي والخيري','Al-Mutarid Family Solidarity Fund'],
   ['جدول الميزات','Features Table'],['إظهار / إخفاء / تثبيت','Show / Hide / Pin'],
   ['ابحث في الميزات','Search features'],['الأقسام','Sections'],['المناسبات','Events'],['قائمة','List'],['مخطط','Chart'],
   ['توسيط المؤسس','Center founder'],['هذا أنا','This is me'],['دخول','Sign in'],['خروج','Sign out'],
   ['فرد عائلة','Family member'],['المالك','Owner'],['المحرر','Editor'],['زائر','Visitor'],['مسؤول فرع','Branch manager'],
-  ['شجرة آل مطارد','Al-Matarid Family Tree'],['بنو عمرو','Banu Amr'],['النماص','Al-Namas'],
+  ['شجرة آل مطارد','Al-Mutarid Family Tree'],['بنو عمرو','Banu Amr'],['النماص','Al-Namas'],
   ['موقع تجريبي','Trial site'],['توثيق الأنساب والتراث وصلة الأرحام','Documenting lineage, heritage and kinship'],
   ['تصفية','Filter'],['الأجيال','Generations'],['إلى','to'],['فتح الكل','Expand all'],['طي الكل','Collapse all'],
   ['غير مسجلة','Not recorded'],['غير محددة','Unspecified'],['لا توجد رسائل بعد','No messages yet'],
   ['المُرسل','Sender'],['غير معروف','Unknown'],['اعتماد وتطبيق','Approve & apply'],['رفض وأرشفة','Reject & archive'],
-  ['بوابة كريمات وبنات أسرة آل مطارد','Al-Matarid Daughters Portal'],
+  ['بوابة كريمات وبنات أسرة آل مطارد','Al-Mutarid Daughters Portal'],
   ['بطاقة النسب الرقمية للمشاركة','Digital Lineage Card'],['مشاركة الشجرة أو بطاقة العضو برمز QR','Share the tree or a member card via QR'],
   ['روابط دعوة شخصية تحمل اسم المدعو','Personal invite links with the invitee name'],
   ['تقارير جاهزة','Ready Reports'],['مركز التقارير الجاهزة والتعداد','Reports & Census Center'],
@@ -18817,7 +18351,7 @@ const EN_PHRASES = [
   ['قبور ومدافن العائلة (المواقع فقط)','Family Graves (locations only)'],
   ['ميثاق وقواعد العائلة','Family Charter & Rules'],['تراجم أعلام ورجالات آل مطارد','Notables Biographies'],
   ['الخط الزمني لتاريخ وأجيال أسرة آل مطارد','Family Timeline'],['القصص الصوتية والتراث الشفهي لكبار العائلة','Audio Stories'],
-  ['خريطة انتشار العائلة والمدن','Family Spread Map'],['مساعد أنساب آل مطارد الذكي','Al-Matarid Genealogy Assistant'],
+  ['خريطة انتشار العائلة والمدن','Family Spread Map'],['بحث القرابة لآل مطارد','Al-Mutarid Kinship Search'],
   ['بحث صوتي','Voice Search'],['وضع الأطفال','Kids Mode'],['وضع العرض العائلي','Family Display Mode'],
   ['لعبة «اعرف قريبك»','Know Your Relative game'],['المشجر السينمائي ثلاثي الأبعاد','3D Cinematic Tree'],
   ['شبكة العلاقات الشاملة','Relationship Network'],['المخططات البديلة لشجرة العائلة','Alternative Charts'],
@@ -18834,7 +18368,7 @@ const EN_PHRASES = [
   ['على الآيفون والآيباد يلزم أولاً إضافة الموقع إلى الشاشة الرئيسية، ثم فتحه من أيقونته.','On iPhone and iPad, first add the site to the Home Screen, then open it from its icon.'],['نعم، فعّلها','Yes, turn on'],['أرني الطريقة','Show me how'],['ليس الآن','Not now'],['يمكنك تفعيلها أو إلغاؤها لاحقاً من «المناسبات».','You can turn them on or off later from “Events”.'],
   ['تذكير ومناسبات الأسرة القادمة','Upcoming Family Events'],['تقويم العائلة السنوي (هجري وميلادي)','Annual Family Calendar'],
   ['صفحة «قصة حياة» ومحطات العمر لكل فرد','Life Story page'],['قصص ومأثورات أفراد العائلة المكتوبة','Written Stories'],
-  ['ترميم وتلوين الصور القديمة بالذكاء الاصطناعي','AI Photo Restoration'],['تحليل الصور القديمة واستنتاج تاريخها ومكانها بالذكاء الاصطناعي','AI Photo Analysis'],
+  ['تحسين الصور القديمة','Enhance Old Photos'],['قياس الصورة القديمة','Measure an Old Photo'],
   ['قراءة بيانات الصور وعرض مكانها على الخريطة','Photo EXIF & Map'],['نسخ الوثائق الخطية والتسجيلات إلى نص قابل للبحث','Transcribe Documents'],
   ['رسائل موقوتة من كبار العائلة (كبسولة الزمن)','Time Capsule Messages'],['بطاقات الدعوة وتأكيد حضور الاجتماعات','Meeting Invites & RSVP'],
   ['مركز صياغة إعلانات ورسائل الواتساب','WhatsApp Announcements'],['دليل أعضاء كامل','Full Members Directory'],

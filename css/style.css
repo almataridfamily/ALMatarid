@@ -89,6 +89,7 @@ main{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;width:
 .gn.hit{border-color:var(--gold);box-shadow:0 0 0 2px rgba(245,158,11,.5)}
 .gn.cur{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold),0 0 26px rgba(245,158,11,.7)}
 .gn.dead{opacity:.72;border-style:dashed}
+.gn.dead .stt.dead{color:#fda4af}.gn.dead small{color:#cbd5e1} /* fix46: تباين 4.5 فأكثر على البطاقة المعتمة */
 .gn.founder{width:282px;height:177px;margin-left:-56px;margin-top:-28.5px;padding-inline:16px} /* بطاقة المؤسس أكبر قليلاً لتستوعب الاسم، بهامش سالب يبقي مركزها على نقطة التخطيط */
 .gn.founder b{font-size:1.02rem;line-height:1.55;-webkit-line-clamp:3}
 .gn i{position:absolute;top:-11px;inset-inline:0;margin-inline:auto;width:max-content;padding:1px 12px;border-radius:99px;background:var(--ac,#f59e0b);color:#1c1204;font-size:.66rem;font-weight:700;font-style:normal;box-shadow:0 2px 8px rgba(0,0,0,.35)}
@@ -134,6 +135,7 @@ dialog a{color:var(--green)}
 #code{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);margin-bottom:10px}
 .err{color:#fca5a5;font-size:.85rem;margin-bottom:8px}
 .row{display:flex;gap:8px}
+#profile-body:focus,#profile-body:focus-visible{outline:none} /* fix46: الحاوية لا تُؤطَّر؛ إطار العناصر داخلها باقٍ */
 #profile-body h2{font-size:1.25rem}
 .sub{color:var(--mut);font-size:.9rem;margin-bottom:12px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:12px 0}
@@ -241,7 +243,7 @@ button.danger{background:#7f1d1d;color:#fecaca}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ---------- 8) خلفية الشعار المائية (ann18، كُبّرت وقُوّيت ann19، وضوح 24 وموضع أسفل الوسط ann22) ---------- */
-body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url('../logo.jpg') center center/min(95vmin,880px) auto no-repeat;opacity:.24;filter:invert(1) grayscale(1);mix-blend-mode:screen}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url('../logo-sq.webp') center center/min(51.8vmin,480px) auto no-repeat;opacity:.24;filter:invert(1) grayscale(1);mix-blend-mode:screen}
 
 /* ---------- 9) الأقسام المُبرزة بالشريط العلوي (ann25) ---------- */
 header{flex-wrap:wrap}
@@ -1051,6 +1053,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .dir-group-count{background:rgba(245,158,11,.2);color:var(--gold);border-radius:12px;padding:2px 8px;font-size:.75rem}
 .dir-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin-bottom:12px}
 .dir-card{background:var(--card,#0f172a);border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;align-items:center;gap:10px;cursor:pointer;transition:all .15s ease}
+.dir-lin{display:block;font-size:.74rem;line-height:1.5;color:var(--mut);overflow-wrap:anywhere}
 .dir-card:hover{border-color:var(--gold);transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.3)}
 
 /* ---------- 71) أشجار منفصلة وإظهار/إخفاء الفروع (فرع تجربة) ---------- */
@@ -1654,3 +1657,43 @@ button.tv-card{cursor:pointer}
 /* 106) fix45: نتيجة تجربة الإشعار على الجهاز نفسه */
 .wp-help{font-size:.86rem;line-height:1.8;margin:6px 0;color:var(--txt)}
 #wp-msg:empty{display:none}
+
+/* fix46: على الجوال «فتح الكل» و«طي الكل» أسهم تتباعد وتتقارب بدل ➕➖ المشابهتين لزرّي التكبير */
+@media(max-width:640px),(orientation:landscape) and (max-height:500px) and (pointer:coarse){
+  #btn-open .ic,#btn-close .ic{font-size:0!important;margin:0}
+  #btn-open,#btn-close{font-size:0}
+  #btn-open .ic::before,#btn-close .ic::before{content:"";display:inline-block;width:22px;height:22px;vertical-align:middle;background:currentColor;-webkit-mask:var(--ic-expand) center/contain no-repeat;mask:var(--ic-expand) center/contain no-repeat}
+  #btn-close .ic::before{-webkit-mask-image:var(--ic-collapse);mask-image:var(--ic-collapse)}
+}
+:root{--ic-expand:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5M7 9l5-5 5 5'/%3E%3C/svg%3E");--ic-collapse:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 20 5-5 5 5M7 4l5 5 5-5'/%3E%3C/svg%3E")}
+
+/* fix46: الجوال أفقياً — صف علوي واحد، والأرقام والأجيال والفروع والبحث خلف أزرارها، فتظهر الشجرة */
+@media (orientation:landscape) and (max-height:500px) and (pointer:coarse){
+  header{flex-wrap:nowrap!important;align-items:center;gap:8px!important;row-gap:0;padding:2px 10px!important}
+  header::after{display:none!important}
+  header .logo{width:32px;height:32px}
+  header .ttl{flex:0 1 auto!important;min-width:0}
+  header .ttl h1{font-size:.78rem!important;line-height:1.2;white-space:nowrap}
+  header .ttl p,header .beta,header .verse-banner{display:none!important}
+  header #feat{order:0!important;flex:1 1 0!important;min-width:0;margin:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px}
+  header #feat .feat-btn{flex:0 0 auto;white-space:nowrap;min-height:32px;padding:3px 10px}
+  header .hbtns{flex:none}
+  header .hbtns button{min-height:34px;padding-block:2px}
+  #event{padding:2px 12px!important}
+  #btn-mtools{display:inline-flex}
+  body:not(.mtools) #genstep,body:not(.mtools) #branch-visibility-bar,body:not(.mtools) .stats #chips{display:none!important}
+  body:not(.mtools) .stats{height:0;min-height:0;padding:0!important;gap:0;position:relative;z-index:30}
+  body:not(.mtools) .stats .ctl{position:absolute;top:4px;inset-inline-start:8px;margin:0;display:flex;gap:6px}
+  body .stats .ctl .lnk{background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:4px 10px;min-height:36px;min-width:40px}
+  .bar{display:none;padding:2px 10px}
+  .bar.show{display:flex;flex-wrap:nowrap;margin-top:44px}
+  .vp{min-height:200px}
+  main{padding-bottom:calc(58px + env(safe-area-inset-bottom))!important}
+  #bbar>button:not(#btn-login){flex-direction:row!important;justify-content:center;gap:6px!important;min-height:44px;padding:2px!important}
+  #bbar .more summary{flex-direction:row;justify-content:center;gap:6px;min-height:44px;padding-block:2px}
+  #bbar .more summary::after{display:none}
+  #bbar .more summary::before{top:0;width:22px;height:22px;margin:0;background:var(--gold)}
+  .zoom{flex-direction:row;bottom:4px!important;inset-inline-end:8px;gap:6px}
+  .zoom button,.zoom button.zfit,.zoom button.zme{width:auto!important;height:40px;min-height:40px;line-height:1.1;font-size:.7rem}
+  #toast{bottom:calc(66px + env(safe-area-inset-bottom))}
+}

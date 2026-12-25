@@ -12,7 +12,8 @@ dyn_suf = set(re.findall(r'''\bid\s*=\s*["']\$\{[^}]+\}([A-Za-z0-9_-]+)["']''', 
 classes = set()
 for m in re.findall(r'''class(?:Name)?\s*=\s*\\?["'`]([^"'`]*)''', corpus): classes |= set(re.findall(r'[A-Za-z_][\w-]*', m.split('${')[0])) | set(re.findall(r'[A-Za-z_][\w-]*', m))
 for m in re.findall(r'''classList\.(?:add|toggle|remove)\(\s*['"]([^'"]+)['"]''', alljs): classes.add(m)
-sel_re = re.compile(r'''(\$|querySelector(?:All)?|getElementById|closest|matches)\(\s*(['"])(.+?)\2\s*[,)]''')
+# fix46: النص لا يتجاوز علامته — «'#x-' + id» محدِّد مركّب لا يُفحص، وكان يُقرأ ممتداً إلى علامة لاحقة فيُنذر كذباً
+sel_re = re.compile(r'''(\$|querySelector(?:All)?|getElementById|closest|matches)\(\s*(['"])((?:(?!\2).)+)\2\s*[,)]''')
 def quoted_elsewhere(name, line):  # يُنشأ بدالة مساعدة: btn('btn-x', ...) أو ['#x', ...]
     return len(re.findall(r'''['"`]#?''' + re.escape(name) + r'''['"`]''', corpus)) > 1
 bad = []
