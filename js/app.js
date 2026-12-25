@@ -1454,6 +1454,15 @@ $('#z-fit').onclick = fit;
 const zoomCenter = f => { const r = $('#vp').getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, f); };
 $('#z-in').onclick = () => zoomCenter(1.25);
 $('#z-out').onclick = () => zoomCenter(0.8);
+/* fix62 (فكرة المالك): صف أزرار التكبير يُطوى ويُفرد على التابلت والآيباد، ويُحفظ الاختيار */
+function zoomFold(f = $('.zoom').classList.contains('folded')) {
+  const t = $('#z-tog'); if (!t) return;
+  $('.zoom').classList.toggle('folded', f);
+  t.title = f ? (isEn() ? 'Show zoom buttons' : 'فرد أزرار التكبير') : (isEn() ? 'Hide zoom buttons' : 'طي أزرار التكبير');
+  t.setAttribute('aria-label', t.title); t.setAttribute('aria-expanded', String(!f));
+}
+if ($('#z-tog')) $('#z-tog').onclick = () => { const f = !$('.zoom').classList.contains('folded'); zoomFold(f); try { localStorage.setItem('almatarid_zoom_fold', f ? '1' : '0'); } catch (e) { /* تجاهل */ } };
+{ let f = false; try { f = localStorage.getItem('almatarid_zoom_fold') === '1'; } catch (e) { /* تجاهل */ } zoomFold(f); }
 
 /* ---------- القائمة (للجوال) ---------- */
 function node(m) {
@@ -11735,6 +11744,7 @@ function applyLanguage(lang) {
 
   const zFit = $('#z-fit');
   if (zFit) zFit.innerHTML = t.fitScreen.replace(' ', '<br>');
+  zoomFold();
   [['#btn-gen-minus', '−'], ['#btn-gen-plus', '+']].forEach(([s, sym]) => { const b = $(s); if (b) b.innerHTML = sym + ' <small>' + (S.lang === 'en' ? 'Gen' : 'جيل') + '</small>'; }); /* fix09: زرّا الأجيال بكلمة لا رمز وحده */
 
   const btnLang = $('#btn-lang');

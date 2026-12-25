@@ -1762,3 +1762,20 @@ header .verse-banner{aspect-ratio:4.4/1;height:auto!important;object-fit:cover;o
 /* fix61 (طلب المالك): على التاب والآيباد أزرار التكبير صف أفقي أسفل يسار الشجرة فلا تعلو البطاقات */
 @media(min-width:641px) and (min-height:501px) and (pointer:coarse){.zoom{flex-direction:row;gap:8px;bottom:10px}
   .zoom button,.zoom button.zfit,.zoom button.zme{width:auto;min-width:56px;height:48px;min-height:48px;padding:4px 12px;font-size:.78rem;line-height:1.2}}
+/* fix62 (فكرة المالك): زر يطوي صف أزرار التكبير ويفرده بحركة */
+.zoom .ztog{display:none}
+@media(min-width:641px) and (min-height:501px) and (pointer:coarse){
+  .zoom .zme{--w:3.7rem;--d:.12s;--df:0s}.zoom #z-in{--d:.08s;--df:.04s}.zoom #z-out{--d:.04s;--df:.08s}.zoom .zfit{--w:4.9rem;--d:0s;--df:.12s}
+  .zoom button:not(.ztog){width:var(--w,3.5rem);min-width:0;overflow:hidden;white-space:nowrap;
+    transition:width .34s cubic-bezier(.34,1.4,.64,1) var(--d),padding .34s var(--d),margin .34s var(--d),border-width .34s var(--d),transform .34s cubic-bezier(.34,1.4,.64,1) var(--d),opacity .24s var(--d),visibility 0s linear var(--d)}
+  .zoom.folded button:not(.ztog){width:0;padding-inline:0;border-width:0;margin-inline-end:-8px;transform:scale(.3);opacity:0;visibility:hidden;
+    transition:width .28s ease-in-out var(--df),padding .28s var(--df),margin .28s var(--df),border-width .28s var(--df),transform .28s var(--df),opacity .22s var(--df),visibility 0s linear calc(var(--df) + .28s)}
+  .zoom .ztog{display:grid;place-items:center;width:40px;min-width:40px;height:48px;min-height:48px;padding:0;border-radius:12px;transition:width .34s,min-width .34s,border-radius .34s,border-color .34s}
+  .zoom .ztog>*{grid-area:1/1;transition:transform .4s cubic-bezier(.34,1.56,.64,1),opacity .25s}
+  .zoom .ztog svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+  .zoom .ztog span{font-size:1.25rem;opacity:0;transform:scale(.2) rotate(-120deg)}
+  .zoom.folded .ztog{width:48px;min-width:48px;border-radius:50%;border-color:var(--gold)}
+  .zoom.folded .ztog svg{opacity:0;transform:scale(.2) rotate(180deg)}
+  .zoom.folded .ztog span{opacity:1;transform:none}
+}
+[dir="ltr"] .zoom .ztog svg{scale:-1 1}
