@@ -1746,3 +1746,16 @@ dialog .bd{white-space:normal;max-width:100%;line-height:1.6;display:inline-bloc
 @media(pointer:coarse){.gn .tg:not(.dot)::after{content:"";position:absolute;inset:-6px -6px -10px}
   #pwa-hint .ph-x{position:relative}#pwa-hint .ph-x::after{content:"";position:absolute;inset:-10px}
   .dnd-btn{width:36px;height:36px}}
+/* fix60 (طلب المالك): الآية أكبر — نصف ارتفاع صورتها حاشية شفافة تُقصّ دون تمطيط، فيكبر الخط */
+header .verse-banner{aspect-ratio:4.4/1;height:auto!important;object-fit:cover;object-position:50% 48%}
+@media(max-width:640px){header .verse-banner{flex:1 1 0!important;width:auto!important;min-width:72px!important;max-width:170px!important}header #feat{flex:0 1 auto!important}}
+/* التابلت طولاً: الآية تحت أزرار الترويسة لا بجوارها، فتكبر دون أن تقصّ سطر العنوان */
+@media(min-width:641px) and (max-width:1024px) and (min-height:501px) and (pointer:coarse){
+  header{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:8px;row-gap:2px}
+  header .logo{grid-column:1;grid-row:1/span 2}header .ttl{grid-column:2;grid-row:1/span 2;min-width:0}
+  header .hbtns{display:flex!important;grid-column:3;grid-row:1;justify-self:end;align-items:center;gap:6px}
+  header .verse-banner,header.has-more .verse-banner{grid-column:3;grid-row:2;justify-self:center;width:220px!important;max-width:100%!important;aspect-ratio:4.6/1}
+  header #feat{grid-column:1/-1;grid-row:3}}
+@media(max-width:360px){header #feat .feat-btn{padding:4px 7px;font-size:.72rem}header .hbtns>#btn-login{padding:0 8px}}
+@media(min-width:1025px){header .verse-banner{width:200px;max-width:200px!important}}
+@media(min-width:1600px){header .verse-banner,header.has-more .verse-banner{width:260px;max-width:260px!important;flex-basis:260px}}
