@@ -716,7 +716,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 
 @media print {
   body{background:#fff!important;color:#000!important;height:auto!important;overflow:visible!important}
-  header,#bbar,.bar,.stats,#genstep,.zoom,#event,#newsbar,dialog,.hbtns,.ctl{display:none!important}
+  header,#bbar,.bar,.stats,#genstep,.zoom,.branch-back,#event,#newsbar,dialog,.hbtns,.ctl{display:none!important}
   main,#vp,#stage{position:static!important;width:100%!important;height:auto!important;overflow:visible!important}
   #nodes{transform:none!important}
   .card{border:1px solid #333!important;background:#fff!important;color:#000!important;box-shadow:none!important}
@@ -1729,3 +1729,7 @@ button.tv-card{cursor:pointer}
 /* والأسماء وحدها تتمرّر إن ضاق السطر، فيبقى «إظهار الكل» و🙈 داخل الشاشة؛ وعلى التابلت الطولي يُفسح العنوان مكانه للزر */
 @media(min-width:641px){.branch-vis-bar:not(.deep) .branch-chips-list{min-width:0;flex-shrink:1;overflow-x:auto;scrollbar-width:none}.branch-vis-bar:not(.deep) .branch-chips-list::-webkit-scrollbar{display:none}}
 @media(min-width:641px) and (max-width:760px){.branch-vis-bar.own:not(.deep) .branch-vis-title{display:none}}
+/* fix51 (طلب المالك): زر إرجاع الشريط في زاوية الشجرة مكانه نفسه؛ وعلى الجوال يتبع زر الأدوات 🎛️ كالشريط */
+.branch-back{position:absolute;top:8px;inset-inline-start:12px;z-index:20;min-height:36px;padding:4px 12px;border-radius:18px;border:1px solid var(--gold);background:var(--panel);color:var(--gold);font-size:.8rem;font-weight:700;opacity:.92}
+@media(pointer:coarse){.branch-back{min-height:44px;border-radius:22px}}
+@media(max-width:640px),(orientation:landscape) and (max-height:500px) and (pointer:coarse){body:not(.mtools) .branch-back{display:none}}

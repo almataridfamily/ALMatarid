@@ -10507,7 +10507,8 @@ function syncBranchBar() {
 function toggleBranchBar() {
   const hide = !prefHidden('alm_branchbar');
   setPrefHidden('alm_branchbar', hide); syncToggles(); syncBranchBar();
-  toast(hide ? '🙈 أُخفي شريط الفروع على جهازك. لإرجاعه: الأقسام ← الإدارة ← إظهار شريط الفروع' : '👁️ ظهر شريط الفروع');
+  const back = $('#branch-vis-show'), onTree = S.view === 'graph' && back && back.getClientRects().length > 0;
+  toast(!hide ? '👁️ ظهر شريط الفروع' : onTree ? '🙈 أُخفي شريط الفروع على جهازك. لإرجاعه اضغط «👁️ الفروع» فوق الشجرة' : '🙈 أُخفي شريط الفروع على جهازك. لإرجاعه: الأقسام ← الإدارة ← إظهار شريط الفروع');
 }
 function updateBranchVisibilityBar() {
   const bar = $('#branch-visibility-bar'), pathBox = $('#branch-path');
@@ -10516,12 +10517,13 @@ function updateBranchVisibilityBar() {
 
   const branches = getMajorBranches();
   if (!branches.length) {
-    bar.style.display = 'none';
+    bar.style.display = 'none'; const b0 = $('#branch-vis-show'); if (b0) b0.hidden = true;
     return;
   }
 
   bar.style.display = branchBarOn() ? 'flex' : 'none';
   const hideBtn = $('#branch-vis-hide'); if (hideBtn) hideBtn.hidden = !canEdit(); bar.classList.toggle('own', canEdit());
+  const back = $('#branch-vis-show'); if (back) back.hidden = !(canEdit() && featOn('branch-bar') && prefHidden('alm_branchbar')); /* fix51: يرجع الشريط بضغطة من مكانه */
   const lv = branchLevels(), { path, all } = lv, last = all[all.length - 1];
   const inBar = new Set(all.flat().map(k => k.id)); /* لا يبقى مخفياً من لا زر له في الشريط */
   S.hiddenBranches.forEach(id => { if (!inBar.has(id)) S.hiddenBranches.delete(id); });
@@ -10649,7 +10651,7 @@ document.addEventListener('click', e => {
   }
 });
 
-const branchVisHide = $('#branch-vis-hide'); if (branchVisHide) branchVisHide.onclick = () => toggleBranchBar();
+['#branch-vis-hide', '#branch-vis-show'].forEach(q => { const x = $(q); if (x) x.onclick = () => toggleBranchBar(); });
 const branchVisAll = $('#branch-vis-all');
 if (branchVisAll) branchVisAll.onclick = showAllBranches;
 
