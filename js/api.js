@@ -12,7 +12,7 @@ async function rpc(name, args, ms = 15000) { /* ms: مهلة أطول لما ه�
     });
   } catch (e) {
     if (e.name === 'AbortError') throw new Error('انتهت مهلة الاتصال بالخادم، حاول مرة أخرى');
-    throw new Error('تعذر الاتصال بالخادم، تحقق من اتصال الإنترنت وحاول مجددًا'); /* ann61: ترجمة خطأ الشبكة بدل TypeError الإنجليزي */
+    throw new Error('تعذر الاتصال بالخادم، تحقق من اتصال الإنترنت وحاول مجدداً'); /* ann61: ترجمة خطأ الشبكة بدل TypeError الإنجليزي */
   } finally { clearTimeout(timer); }
   if (!res.ok) { const e = await res.json().catch(() => ({})); const err = new Error(e.message || `${name}: ${res.status}`); err.code = e.code || ''; err.status = res.status; throw err; }
   return res.json();

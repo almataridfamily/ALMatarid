@@ -387,7 +387,7 @@ function photoRestoreModal(initialUrl = '', memberId = '') {
       a.download = 'almatarid-ai-restored-' + Date.now() + '.png';
       a.href = canvas.toDataURL('image/png');
       a.click();
-      toast('💾 جاري تنزيل الصورة المرممة...');
+      toast('💾 جارٍ تنزيل الصورة المرممة...');
     };
   }
 
@@ -419,7 +419,7 @@ function photoMeasureModal(initialUrl = '', memberId = '') {
       </div>
 
       <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
-        يقيس ألوان الصورة وأبعادها داخل جهازك، ويجمع ما هو مسجّل في الشجرة عن صاحبها. التقدير ظني من اللون وسنة الميلاد فقط، والتاريخ والمكان المؤكدان عند من يعرف الصورة من كبار العائلة.
+        يقيس ألوان الصورة وأبعادها داخل جهازك، ويجمع ما هو مسجل في الشجرة عن صاحبها. التقدير ظني من اللون وسنة الميلاد فقط، والتاريخ والمكان المؤكدان عند من يعرف الصورة من كبار العائلة.
       </p>
 
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:rgba(15,23,42,.7);padding:10px 14px;border-radius:8px;border:1px solid var(--line)">
@@ -536,14 +536,14 @@ function photoMeasureModal(initialUrl = '', memberId = '') {
 
       const peers = by ? S.members.filter(m => m.id !== mid && !m.name_masked && born(m) && Math.abs(born(m) - by) <= 10).sort((a, b) => Math.abs(born(a) - by) - Math.abs(born(b) - by)).slice(0, 6) : [];
       if (peers.length) matchedEl.innerHTML = `<div>من ولدوا في حدود عشر سنوات من ميلاده حسب الشجرة:</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">${peers.map(e => `<button type="button" class="x" style="color:var(--gold);font-weight:700" data-m04="profile" data-m04-id="${esc(e.id)}">${esc(e.full_name)}</button>`).join(' · ')}</div>`;
-      else matchedEl.textContent = by ? 'لا يوجد في الشجرة من سُجل ميلاده قريباً منه.' : 'اختر صورة عضو له سنة ميلاد مسجلة ليظهر أقرانه.';
+      else matchedEl.textContent = by ? 'لا يوجد في الشجرة من سُجّل ميلاده قريباً منه.' : 'اختر صورة عضو له سنة ميلاد مسجلة ليظهر أقرانه.';
 
       if (copyBtn) {
         copyBtn.style.display = 'inline-block';
         copyBtn.onclick = () => copyText(`📋 فحص صورة قديمة${memberObj ? ` — ${memberObj.full_name}` : ''}:\n• التاريخ: ${era}\n• ${eraNote}\n• ${measure}\n• المكان: ${place}\n\n— موقع شجرة آل مطارد`, '✅ تم نسخ تقرير الفحص');
       }
     };
-    offImg.onerror = () => { imgEl.style.display = 'none'; emptyBox.style.display = ''; toast('تعذّرت قراءة هذه الصورة'); };
+    offImg.onerror = () => { imgEl.style.display = 'none'; emptyBox.style.display = ''; toast('تعذرت قراءة هذه الصورة'); };
     offImg.src = url;
   }
 

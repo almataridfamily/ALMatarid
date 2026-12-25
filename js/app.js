@@ -1214,7 +1214,7 @@ async function loadEvDoc(e, force) {
     try { const ar = await rpc('get_event_attendees', { p_code: S.code, p_event_id: e.id }); e._attendees = (ar.items || []).map(x => x.member_id); } catch (e) { console.warn('[almatarid]', e); e._attendees = []; }
     if (S.evDetail === e && $('#evdoc')) renderEvDoc(e, e._items);
   } catch (e) { console.warn('[almatarid]', e);
-    const m = $('#evloadmsg'); if (m && S.evDetail === e) m.textContent = 'تعذّر تحميل الصور — اضغط الزر أعلاه للمحاولة مرة أخرى';
+    const m = $('#evloadmsg'); if (m && S.evDetail === e) m.textContent = 'تعذر تحميل الصور — اضغط الزر أعلاه للمحاولة مرة أخرى';
   }
 }
 /* ann78: قائمة حضور المناسبة — من وسوم الصور تلقائيًا + إضافة يدوية لمن حضر دون صورة */
@@ -1225,7 +1225,7 @@ function attHtml(e, canDoc) {
   const list = [...ids].map(id => S.byId.get(id)).filter(Boolean);
   const chips = list.map(m => `<div class="att" data-mid="${esc(m.id)}" tabindex="0" role="button">${S.photos.get(m.id) ? `<img src="${esc(S.photos.get(m.id))}" alt="">` : ''}<span>${esc(cardLongName(m))}</span>${tagged.has(m.id) ? '<i title="يظهر في الصور">📸</i>' : '<i title="حاضر دون صورة">✓</i>'}${canDoc() && !tagged.has(m.id) ? `<button class="x" data-attdel="${esc(m.id)}" aria-label="إزالة من الحضور">✕</button>` : ''}</div>`).join('');
   return `<h3 class="evdoch">👥 الحضور${list.length ? ` (${list.length})` : ''}</h3>` +
-    (list.length ? `<div class="attlist">${chips}</div>` : '<p class="sub">لا حضور مسجّل بعد — يُضاف تلقائيًا من وسوم الصور.</p>') +
+    (list.length ? `<div class="attlist">${chips}</div>` : '<p class="sub">لا حضور مسجل بعد — يُضاف تلقائياً من وسوم الصور.</p>') +
     (canDoc() ? `<div class="evdoc-tools"><button data-attadd="1">➕ إضافة حاضرين</button></div>` : '');
 }
 function renderEvDoc(e, items) {
@@ -1258,7 +1258,7 @@ function renderEvDoc(e, items) {
     ev2.stopPropagation();
     const mid = b.dataset.attdel;
     if (CFG.DEMO) { e._attendees = (e._attendees || []).filter(x => x !== mid); renderEvDoc(e, e._items || []); return; }
-    try { const r = await rpc('secure_delete_attendee', { p_passcode: pass(), p_event_id: e.id, p_member_id: mid }); if (!r.ok) throw new Error(); e._attendees = (e._attendees || []).filter(x => x !== mid); renderEvDoc(e, e._items || []); toast('تمت الإزالة'); } catch (e) { console.warn('[almatarid]', e); toast('تعذّرت الإزالة — تأكد من الرمز'); }
+    try { const r = await rpc('secure_delete_attendee', { p_passcode: pass(), p_event_id: e.id, p_member_id: mid }); if (!r.ok) throw new Error(); e._attendees = (e._attendees || []).filter(x => x !== mid); renderEvDoc(e, e._items || []); toast('تمت الإزالة'); } catch (e) { console.warn('[almatarid]', e); toast('تعذرت الإزالة — تأكد من الرمز'); }
   });
   const attAdd = box.querySelector('[data-attadd]');
   if (attAdd) attAdd.onclick = () => {
@@ -1286,7 +1286,7 @@ function renderEvDoc(e, items) {
       if (CFG.DEMO) { evDocCodes.set(String(e.id), code); loadEvDoc(e); return; }
       try {
         const r = await rpc('verify_event_doc', { p_passcode: code, p_event_id: e.id });
-        if (r && r.ok) { evDocCodes.set(String(e.id), code); loadEvDoc(e); toast('تم التحقق من الرمز — تقدر توثّق الآن'); }
+        if (r && r.ok) { evDocCodes.set(String(e.id), code); loadEvDoc(e); toast('تم التحقق من الرمز — تقدر توثق الآن'); }
         else toast(r && r.error === 'locked' ? 'محاولات خاطئة كثيرة — انتظر 15 دقيقة ثم حاول' : 'الرمز غير مطابق لهذه المناسبة');
       } catch (e) { console.warn('[almatarid]', e); toast('تعذر التحقق من الرمز'); }
       return;
@@ -2087,7 +2087,7 @@ async function memberGuard(list) {
   if (CFG.DEMO) return;
   if (list.some(x => x.cur.name_masked && !('full_name' in x.over))) throw new Error('اسمها محجوب عن حسابك وهذا الحفظ يستبدله — اكتب اسمها الصحيح في «الاسم الكامل» أو اطلب الحفظ من المالك');
   const n = list.filter(x => !('phone' in x.cur) && !('phone' in x.over)).length;
-  if (n && !await confirmDlg(`⚠️ رقم الجوال محجوب عن حسابك${n > 1 ? ` (${n} أفراد)` : ''}، وهذا الحفظ يمسح الرقم المسجّل إن وُجد.\nالأسلم أن يحفظه المالك أو المحرر.\n\nمتابعة رغم ذلك؟`)) throw new Error('لم يُحفظ شيء');
+  if (n && !await confirmDlg(`⚠️ رقم الجوال محجوب عن حسابك${n > 1 ? ` (${n} أفراد)` : ''}، وهذا الحفظ يمسح الرقم المسجل إن وُجد.\nالأسلم أن يحفظه المالك أو المحرر.\n\nمتابعة رغم ذلك؟`)) throw new Error('لم يُحفظ شيء');
 }
 /* over = ما تغيّر فقط؛ لا يُستدعى من الخادم إلا ما يخص الحقول المتغيرة */
 async function saveMemberData(m, over, fresh) {
@@ -2122,7 +2122,7 @@ async function saveMember(m, fid, d, st = {}) {
     const day = +d[p + '_d'] || 1, mm = +d[p + '_m'] || 1;
     if (y < 1300 || y > 1600) throw new Error('أدخل سنة هجرية صحيحة (1300–1600)');
     const g = hijriToGreg(y, mm, day), chk = gregToHijri(g);
-    if (chk.y !== y || chk.m !== mm || chk.d !== day) throw new Error('هذا اليوم غير موجود في هذا الشهر الهجري — جرّب يومًا آخر');
+    if (chk.y !== y || chk.m !== mm || chk.d !== day) throw new Error('هذا اليوم غير موجود في هذا الشهر الهجري — جرّب يوماً آخر');
     return `${g.getUTCFullYear()}-${pad(g.getUTCMonth() + 1)}-${pad(g.getUTCDate())}`;
   };
   const birthD = hdate('bd'), deathD = d.alive === '1' ? null : hdate('dd');
@@ -2166,11 +2166,11 @@ function hdateRow(p, title, iso) {
     + `<select name="${p}_d" aria-label="اليوم"><option value="">اليوم</option>${Array.from({ length: 30 }, (_, i) => `<option value="${i + 1}"${hj.d === i + 1 ? ' selected' : ''}>${i + 1}</option>`).join('')}</select>`
     + `<select name="${p}_m" aria-label="الشهر"><option value="">الشهر</option>${HJ_MONTHS.map((t, i) => `<option value="${i + 1}"${hj.m === i + 1 ? ' selected' : ''}>${t}</option>`).join('')}</select>`
     + `<select name="${p}_y" aria-label="السنة الهجرية">${ys.map(([v, t]) => `<option value="${v}"${v !== '' && +v === hj.y ? ' selected' : ''}>${t}</option>`).join('')}</select>`
-    + `</div><button type="button" class="dpk-btn" aria-expanded="false"><span>أو اختر اليوم من التقويم (هجري أو ميلادي)</span>${CAL_ICON}</button><div class="dpk-pop" role="group" aria-label="${title}" hidden></div><p class="sub" id="${p}-g"></p><p class="sub">إذا لم تعرف اليوم أو الشهر اتركه فارغًا — يُحفظ 01.</p></div>`;
+    + `</div><button type="button" class="dpk-btn" aria-expanded="false"><span>أو اختر اليوم من التقويم (هجري أو ميلادي)</span>${CAL_ICON}</button><div class="dpk-pop" role="group" aria-label="${title}" hidden></div><p class="sub" id="${p}-g"></p><p class="sub">إذا لم تعرف اليوم أو الشهر اتركه فارغاً — يُحفظ 01.</p></div>`;
 }
 function memberForm(m, parentId) {
   const fid = m ? m.father_id : parentId, moms = S.wives.filter(w => w.husband_id === fid), st = {}, noPhone = !!m && !CFG.DEMO && !('phone' in m);
-  if (m?.wife_mother_id && moms.length && !moms.some(w => w.id === m.wife_mother_id)) moms.push({ id: m.wife_mother_id, full_name: 'الأم المسجّلة حالياً' });
+  if (m?.wife_mother_id && moms.length && !moms.some(w => w.id === m.wife_mother_id)) moms.push({ id: m.wife_mother_id, full_name: 'الأم المسجلة حالياً' });
   const f = (k, label, val, type, x = {}) => ({ k, label, val, type, ...x });
   openForm(m ? 'تعديل بيانات الفرد' : fid ? 'إضافة ابن لـ ' + (S.byId.get(fid)?.full_name || '') : 'إضافة أول فرد', [
     f('full_name', 'الاسم الكامل', m?.full_name, 'text', { req: true }),
@@ -2190,7 +2190,7 @@ function memberForm(m, parentId) {
     f('city', 'المدينة', m?.city || '', 'select', { opts: [['', '—'], ['__other', 'أخرى — مدينة جديدة'], ...CITIES.map(c => [c, c]), ...(m?.city && !CITIES.includes(m.city) ? [[m.city, m.city]] : [])] }),
     f('city2', 'المدينة الجديدة (تُستخدم عند اختيار «أخرى»)', ''),
     { type: 'raw', html: `<div class="pairrow"><label class="fl">الهاتف<input name="phone" type="tel" value="${esc(m?.phone ?? '')}"${noPhone ? ' placeholder="محجوب عن حسابك"' : ''} autocomplete="off"></label><label class="fl">الشارة<input name="badge" type="text" value="${esc(m?.achievement_badge ?? '')}" autocomplete="off"></label></div>` },
-    f('bkind', 'نوع الشارة', m?.badge_is_job ? 'job' : 'badge', 'select', { opts: [['badge', 'شارة (تميّز/تكريم)'], ['job', 'وظيفة']] }),
+    f('bkind', 'نوع الشارة', m?.badge_is_job ? 'job' : 'badge', 'select', { opts: [['badge', 'شارة (تميز/تكريم)'], ['job', 'وظيفة']] }),
     ...(moms.length ? [f('mother', 'الأم', m?.wife_mother_id || '', 'select', { opts: [['', '—'], ...moms.map(w => [w.id, w.full_name + (w.marriage_status === 'divorced' ? ' (زوجة سابقة)' : '')])] })] : []),
     f('namepub', 'إظهار الاسم رغم إخفاء أسماء النساء (للإناث)', m?.name_public ? '1' : '0', 'select', { opts: [['0', 'لا'], ['1', 'نعم']] }),
     f('namehid', 'إخفاء الاسم برغبة صاحبة الاسم (للإناث)', m?.name_hidden ? '1' : '0', 'select', { opts: [['0', 'لا'], ['1', 'نعم']] }),
@@ -2340,14 +2340,14 @@ async function setWifeStatus(id, status) {
 }
 async function delWife(id) {
   const w = S.wives.find(x => x.id === id); if (!w) return;
-  if (S.members.some(m => m.wife_mother_id === id)) return toast('لا يمكن حذفها: لها أبناء مسجّلون.');
+  if (S.members.some(m => m.wife_mother_id === id)) return toast('لا يمكن حذفها: لها أبناء مسجلون.');
   if (!await confirmDlg(`حذف الزوجة «${w.full_name}»؟`)) return;
   try { await op('secure_delete_wife', { wife_id: id, passcode: S.code }, () => { S.wives = S.wives.filter(x => x.id !== id); }); if (!CFG.DEMO) await refresh(); profile(w.husband_id); }
   catch (err) { toast(err.message); }
 }
 async function delMember(m) {
-  if ((S.kids.get(m.id) || []).length) return toast('لا يمكن حذف فرد له أبناء. احذف الأبناء أولًا.');
-  if (!await confirmDlg(`حذف «${m.full_name}» نهائيًا؟ لا يمكن التراجع، وخذ نسخة احتياطية قبل ذلك.`)) return;
+  if ((S.kids.get(m.id) || []).length) return toast('لا يمكن حذف فرد له أبناء. احذف الأبناء أولاً.');
+  if (!await confirmDlg(`حذف «${m.full_name}» نهائياً؟ لا يمكن التراجع، وخذ نسخة احتياطية قبل ذلك.`)) return;
   if (S.role !== 'owner') { /* fix25: طلب العضو وحده أولاً — لا تُحذف زوجاته ثم يرفض الخادم حذفه؛ ويعمل تلقائياً إن سمح به الخادم لاحقاً */
     try { await op('secure_delete_member', { member_id: m.id, passcode: S.code }, () => { S.members = S.members.filter(x => x.id !== m.id); }); $('#profile').close(); if (!CFG.DEMO) await refresh(); toast('🗑 حُذف'); }
     catch (err) { toast(/صلاحية/.test(err.message || '') ? '🔒 لم يُحذف: الخادم يقبل حذف الأعضاء من المالك وحده — اطلبه من المالك' : err.message); }
@@ -2409,7 +2409,7 @@ $('#m-export').onclick = async () => {
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `al-matarid-backup-${new Date().toISOString().slice(0, 10)}.json` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   try { if (full) localStorage.setItem('almatarid_export_at', Date.now()); } catch (e) { /* تجاهل */ }
-  toast(full ? `📦 تم تنزيل النسخة الاحتياطية (${S.members.length} ${fardW(S.members.length)}) — تحقق من مجلد التنزيلات` : '⚠️ نُزّل الملف ناقصاً: تعذّر جلب المجلس أو ردود الحضور. أعد المحاولة');
+  toast(full ? `📦 تم تنزيل النسخة الاحتياطية (${S.members.length} ${fardW(S.members.length)}) — تحقق من مجلد التنزيلات` : '⚠️ نُزّل الملف ناقصاً: تعذر جلب المجلس أو ردود الحضور. أعد المحاولة');
 };
 /* ---------- المصادقة الثنائية لحساب المالك (2FA) — خادمية ---------- */
 /* الهجرة الخادمية (A-01): التحقق في الخادم حصراً عبر secure_verify_owner_2fa الذي
@@ -2431,7 +2431,7 @@ async function verifyOwner2FA(onSuccess) {
   } catch (e) {
     /* الدالة غير موجودة: ملف 03_security_hardening.sql لم يُشغَّل بعد — تحقق من صفة المالك خادمياً */
     if (_fnMissing(e) && !_2faSrvKnown()) return verifyOwner2FAFallback(onSuccess);
-    toast('تعذّر التحقق من الخادم — لم يُفتح شيء، حاول مرة أخرى');
+    toast('تعذر التحقق من الخادم — لم يُفتح شيء، حاول مرة أخرى');
     return;
   }
 
@@ -2442,7 +2442,7 @@ async function verifyOwner2FA(onSuccess) {
     if (r.token) { _owner2faToken = r.token; _owner2faTokenAt = Date.now(); onSuccess(); return; }
   }
   if (r && r.pin_set) { show2faPrompt(onSuccess); return; } /* رمز 2FA معيّن — اعرض نافذة إدخال الرمز */
-  toast((r && r.message) || 'تعذّر التحقق');
+  toast((r && r.message) || 'تعذر التحقق');
 }
 
 /* احتياطي ما قبل الهجرة: إثبات صفة المالك يكون باستدعاء خادمي (get_bundle) لا بعلامة محلية */
@@ -2455,7 +2455,7 @@ async function verifyOwner2FAFallback(onSuccess) {
       return;
     }
   } catch (e) { console.warn('[almatarid]', e);}
-  toast('تعذّر التحقق — تأكد من الاتصال وحاول مجدداً');
+  toast('تعذر التحقق — تأكد من الاتصال وحاول مجدداً');
 }
 
 function show2faPrompt(onSuccess) {
@@ -2499,7 +2499,7 @@ function show2faPrompt(onSuccess) {
     if (!val) { errEl.textContent = 'أدخل رمز التحقق.'; errEl.hidden = false; return; }
     let r; busy = true;
     try { r = await rpc('secure_verify_owner_2fa', { p_passcode: S.code, p_pin: val }); }
-    catch (e) { errEl.textContent = 'تعذّر الاتصال بالخادم، حاول مجدداً.'; errEl.hidden = false; return; }
+    catch (e) { errEl.textContent = 'تعذر الاتصال بالخادم، حاول مجدداً.'; errEl.hidden = false; return; }
     finally { busy = false; }
     if (!inp.isConnected || !$('#profile').open) return; /* ألغى أثناء التحقق */
     if (r && (r.success || r.ok) && r.token) {
@@ -2539,7 +2539,7 @@ $('#m-settings').onclick = () => {
     const secParts = _officeNameParts(sec.name || '');
     const secCur = secParts.length ? secMembers.find(m => { const p = _officeNameParts(cardLongName(m)); return secParts.every((w, i) => p[i] === w); }) : null;
     openForm('إعدادات الوصول وحساب المالك (2FA)', [
-      { k: 'women', label: 'أسماء النساء لبقية الزوار (المالك والمحرر ومسؤول الفرع داخل فرعه يرونها دائمًا)', val: S.womenVisible ? '1' : '0', type: 'select', opts: [['1', 'ظاهرة'], ['0', 'مخفية — تظهر «ابنة/زوجة فلان»']] },
+      { k: 'women', label: 'أسماء النساء لبقية الزوار (المالك والمحرر ومسؤول الفرع داخل فرعه يرونها دائماً)', val: S.womenVisible ? '1' : '0', type: 'select', opts: [['1', 'ظاهرة'], ['0', 'مخفية — تظهر «ابنة/زوجة فلان»']] },
       { k: 'pin2fa', label: hasPin ? 'رمز المصادقة الثنائية 2FA الجديد (6-8 أرقام، فارغ = بلا تغيير)' : 'رمز المصادقة الثنائية 2FA الجديد (6-8 أرقام — لم يُعيَّن بعد، أدخله لتفعيله؛ مطلوب لحفظ الإعدادات الحساسة)', val: '', type: 'password' },
       { k: 'fam', label: 'رمز عائلة جديد (فارغ = بلا تغيير، 8 خانات فأكثر غير متسلسلة)', type: 'password' },
       { k: 'ed', label: 'رمز محرر جديد (فارغ = بلا تغيير، 8 خانات فأكثر غير متسلسلة)', type: 'password' },
@@ -2575,7 +2575,7 @@ $('#m-settings').onclick = () => {
           d.pin2fa = ''; /* حُفظ أعلاه — لا يُعاد حفظه في كتلة 2FA الأخيرة */
         } catch (e) {
           if (_fnMissing(e)) { toast('رمز 2FA لم يُحفظ: ملف الحماية الخادمية (03_security_hardening.sql) لم يُشغَّل بعد — شغّله في سوبابيس أولاً ثم أعد تعيين الرمز.'); d.pin2fa = ''; /* تابع حفظ باقي الإعدادات بالنسخ القديمة */ }
-          else throw new Error(e.message || 'تعذّر حفظ رمز 2FA');
+          else throw new Error(e.message || 'تعذر حفظ رمز 2FA');
         }
       }
       await op('secure_set_access_mode', { p_mode: 'family_code', p_passcode: S.code }, () => {}); /* لا وضع مفتوح — أمر المالك */
@@ -2593,7 +2593,7 @@ $('#m-settings').onclick = () => {
           });
         } catch (e) {
           if (_fnMissing(e)) { toast('تم حفظ باقي الإعدادات، لكن أمين الأسرة لم يُحفظ خادمياً: ملف (06_family_secretary.sql) لم يُشغَّل بعد — شغّله في سوبابيس أولاً ثم أعد تعيينه.'); return; }
-          throw new Error(e.message || 'تعذّر حفظ أمين الأسرة');
+          throw new Error(e.message || 'تعذر حفظ أمين الأسرة');
         }
       }
       /* A-01: حفظ رمز 2FA خادمياً أخيراً — تغييره يبطل كل الرموز السابقة،
@@ -2605,7 +2605,7 @@ $('#m-settings').onclick = () => {
           _owner2faToken = null; _owner2faTokenAt = null; /* تغيير الرمز يبطل كل الرموز السابقة */
         } catch (e) {
           if (_fnMissing(e)) return toast('تم حفظ باقي الإعدادات، لكن رمز 2FA لم يُحفظ: ملف الحماية الخادمية (03_security_hardening.sql) لم يُشغَّل بعد — شغّله في سوبابيس أولاً ثم أعد تعيين الرمز.');
-          throw new Error('حُفظت بقية الإعدادات، وتعذّر حفظ رمز 2FA: ' + (e.message || ''));
+          throw new Error('حُفظت بقية الإعدادات، وتعذر حفظ رمز 2FA: ' + (e.message || ''));
         }
       }
       toast('تم الحفظ وتحديث إعدادات المصادقة الثنائية بنجاح');
@@ -3114,7 +3114,7 @@ function suggestForm(targetId) {
     { k: 'newval', label: 'القيمة الجديدة' },
     { k: 'newgender', label: 'القيمة الجديدة', type: 'select', opts: [['male', 'ذكر'], ['female', 'أنثى']] },
     { k: 'newalive', label: 'القيمة الجديدة', type: 'select', opts: [['1', 'حي'], ['0', 'متوفى']] },
-    { k: 'newbkind', label: 'القيمة الجديدة', type: 'select', opts: [['badge', 'شارة (تميّز/تكريم)'], ['job', 'وظيفة']] },
+    { k: 'newbkind', label: 'القيمة الجديدة', type: 'select', opts: [['badge', 'شارة (تميز/تكريم)'], ['job', 'وظيفة']] },
     { k: 'note', label: 'التفاصيل (نص الرسالة، أو سبب التعديل)', type: 'area' },
     { k: 'frommember', label: 'هل اسمك موجود بالشجرة؟ اختره لتوثيق هويتك (اختياري)', type: 'select', opts: [['', '—'], ...memOpts] },
     { k: 'from', label: 'اسمك الكامل (إلزامي — لا تُقبل الرسائل مجهولة الاسم)', req: true }], async d => {
@@ -3138,7 +3138,7 @@ function suggestForm(targetId) {
     }
     await op('submit_suggestion', { p_code: S.code || null, p_target_member_id: target, p_request_type: type, p_proposed_data: data },
       () => { (S.demoSug ||= []).push({ id: 's' + Date.now(), target_member_id: target, request_type: type, proposed_data: data, created_at: new Date().toISOString() }); });
-    toast('شكرًا لك، وصلت رسالتك وسيراجعها المسؤول.');
+    toast('شكراً لك، وصلت رسالتك وسيراجعها المسؤول.');
   });
   const F = n => document.querySelector(`#form-fields [name=${n}]`);
   const row = n => F(n)?.closest('.fl');
@@ -3193,7 +3193,7 @@ async function inbox() {
     return `<div class="evrow"><div><b>${REQ_TYPES[s.request_type] || '💡 مقترح'}${m ? ' — ' + esc(m.full_name) : ''}</b>${detail}</div><span>${btns}</span></div>`;
   };
   const pend = items.filter(x => (x.status || 'pending') === 'pending').length;
-  showInfo(`<h2>📥 صندوق الاقتراحات والشكاوى — للمالك فقط</h2><p class="sub">الكل: ${items.length} · جديدة: ${pend} · مؤرشفة: ${items.length - pend} — لا يُحذف أي طلب أبدًا</p>${items.map(rowHtml).join('') || '<p class="sub">لا توجد رسائل بعد.</p>'}`);
+  showInfo(`<h2>📥 صندوق الاقتراحات والشكاوى — للمالك فقط</h2><p class="sub">الكل: ${items.length} · جديدة: ${pend} · مؤرشفة: ${items.length - pend} — لا يُحذف أي طلب أبداً</p>${items.map(rowHtml).join('') || '<p class="sub">لا توجد رسائل بعد.</p>'}`);
 }
 async function applySuggestion(id) {
   if (!await confirmDlg('اعتماد هذا التعديل وتطبيقه مباشرة على بيانات العضو؟')) return;
@@ -3208,7 +3208,7 @@ async function applySuggestion(id) {
   } catch (err) { toast(err.message); }
 }
 async function delSuggestion(id) {
-  if (!await confirmDlg('أرشفة هذا الطلب؟ سيبقى محفوظًا في الصندوق نهائيًا ولن يُحذف.')) return;
+  if (!await confirmDlg('أرشفة هذا الطلب؟ سيبقى محفوظاً في الصندوق نهائياً ولن يُحذف.')) return;
   try { await op('secure_reject_suggestion', { p_suggestion_id: id, p_passcode: S.code }, () => { const x = (S.demoSug || []).find(z => String(z.id) === String(id)); if (x) x.status = 'rejected'; }); await inbox(); inboxBadge(); }
   catch (err) { toast(err.message); }
 }
@@ -3809,7 +3809,7 @@ function kinView() {
 const kinLabel = m => m.name_masked ? 'ابنة الأسرة' + (S.byId.get(m.father_id) ? ' — بنت ' + cardName(S.byId.get(m.father_id)) : '') : m.full_name; /* تقرير 18 ديسمبر — البند 14: تمييز المقنّعات باسم الأب دون كشف الاسم */
 $('#m-kin').onclick = menuClose(() => {
   const opt = S.members.slice().sort(byName).map(m => `<option value="${esc(m.id)}">${esc(kinLabel(m))} (${T('genWord')} ${gen(m)}${S.byId.get(S.byId.get(m.father_id)?.father_id) ? ' · ' + esc(S.byId.get(S.byId.get(m.father_id).father_id).full_name) : ''})</option>`).join('');
-  showInfo(`<h2>🧭 مستكشف القرابة</h2><p class="sub">تُحسب من النسب المسجّل في الشجرة، وهي تقريبية.</p>
+  showInfo(`<h2>🧭 مستكشف القرابة</h2><p class="sub">تُحسب من النسب المسجل في الشجرة، وهي تقريبية.</p>
     <label>الشخص الأول<div class="selrow"><input class="selfilter" type="search" placeholder="🔍 ابحث بالاسم…" data-tg="kin-a"><select id="kin-a"><option value="">اختر…</option>${opt}</select></div></label>
     <label>الشخص الثاني<div class="selrow"><input class="selfilter" type="search" placeholder="🔍 ابحث بالاسم…" data-tg="kin-b"><select id="kin-b"><option value="">اختر…</option>${opt}</select></div></label><div id="kin-out"></div>`); kinView();
   bindSelectSearch($('#kin-a'), document.querySelector('[data-tg="kin-a"]')); bindSelectSearch($('#kin-b'), document.querySelector('[data-tg="kin-b"]'));
@@ -5085,13 +5085,13 @@ function openBranchPerms(rootId) {
 $('#m-branch-perms').onclick = () => { $('.more').open = false; openBranchPerms(); };
 function readCodeForm(root) {
   openForm(`رمز قراءة فرع «${S.byId.get(root)?.full_name || ''}»`, [
-    { k: 'code', label: 'رمز قراءة جديد (6 خانات فأكثر) — للقراءة فقط، يوزّعه المسؤول على أهل الفرع، وتغييره يبطل القديم فورًا', type: 'password', req: true }], async d => {
+    { k: 'code', label: 'رمز قراءة جديد (6 خانات فأكثر) — للقراءة فقط، يوزّعه المسؤول على أهل الفرع، وتغييره يبطل القديم فوراً', type: 'password', req: true }], async d => {
     await op('secure_set_branch_read_code', { p_root: root, p_code: d.code, p_passcode: S.code }, () => { const b = S.branches.find(x => x.root_id === root); if (b) b.reader_set = true; });
     if (!CFG.DEMO) await refresh(); branchesList();
   });
 }
 async function clearReadCode(root) {
-  if (!await confirmDlg('إلغاء رمز قراءة هذا الفرع؟ من يدخل به سيفقد الوصول فورًا.')) return;
+  if (!await confirmDlg('إلغاء رمز قراءة هذا الفرع؟ من يدخل به سيفقد الوصول فوراً.')) return;
   try { await op('secure_set_branch_read_code', { p_root: root, p_code: null, p_passcode: S.code }, () => { const b = S.branches.find(x => x.root_id === root); if (b) b.reader_set = false; }); if (!CFG.DEMO) await refresh(); branchesList(); }
   catch (err) { toast(err.message); }
 }
@@ -5099,7 +5099,7 @@ const underRoot = (m, root) => { for (let p = m, i = 0; p && i < 60; p = S.byId.
 function branchForm(rootId) {
   if (!rootId) {  // الخطوة 1: اختيار رأس الفرع من أسماء الشجرة
     const opts = [['', 'اختر…'], ...S.members.filter(m => (S.kids.get(m.id) || []).length && !S.branches.some(b => b.root_id === m.id)).sort(byName).map(m => [m.id, `${m.full_name} · ${S.kids.get(m.id).length} أبناء`])];
-    return openForm('تعيين مسؤول: اختر رأس الفرع', [{ k: 'root', label: 'رأس الفرع (جدّ الأسرة)', type: 'select', opts, val: '' }],
+    return openForm('تعيين مسؤول: اختر رأس الفرع', [{ k: 'root', label: 'رأس الفرع (جد الأسرة)', type: 'select', opts, val: '' }],
       async d => { if (!d.root) throw new Error('اختر رأس الفرع'); setTimeout(() => branchForm(d.root), 0); });
   }
   // الخطوة 2: اختيار المسؤول من أفراد الفرع نفسه (قائمة، وليس كتابة)
@@ -5116,7 +5116,7 @@ function branchForm(rootId) {
   });
 }
 async function delBranch(root) {
-  if (!await confirmDlg(`إلغاء تفويض مسؤول فرع «${S.byId.get(root)?.full_name || ''}»؟ سيفقد دخوله فورًا.`)) return;
+  if (!await confirmDlg(`إلغاء تفويض مسؤول فرع «${S.byId.get(root)?.full_name || ''}»؟ سيفقد دخوله فوراً.`)) return;
   try { await op('secure_clear_branch_editor', { p_branch_root: root, p_passcode: S.code }, () => { S.branches = S.branches.filter(b => b.root_id !== root); }); if (!CFG.DEMO) await refresh(); branchesList(); }
   catch (err) { toast(err.message); }
 }
@@ -5144,7 +5144,7 @@ $('#m-log').onclick = async () => {
     showInfo(`<h2>📜 سجل التغييرات</h2>${r.items.map(c => {
       const ch = c.action === 'update' ? Object.entries(c.changes || {}).map(([k, v]) => Array.isArray(v) ? `${FLD[k] || k}: ${fmtV(k, v[0])} ← ${fmtV(k, v[1])}` : `${FLD[k] || k}: ${v}`).join('، ') : '';
       return `<div class="evrow"><div><b>${esc(ACT[c.action] || c.action)} ${esc(TBL[c.table] || c.table)}: ${esc(c.label || '')}</b><small>${esc(c.actor)} · ${esc(new Date(c.at).toLocaleString('ar-SA-u-ca-gregory', { dateStyle: 'short', timeStyle: 'short' }))}${ch ? '<br>' + esc(ch) : ''}</small></div></div>`;
-    }).join('') || '<p class="sub">لا توجد تغييرات مسجّلة بعد.</p>'}`);
+    }).join('') || '<p class="sub">لا توجد تغييرات مسجلة بعد.</p>'}`);
   } catch (err) { toast(err.message); }
 };
 
@@ -5210,7 +5210,7 @@ async function openActivityReports() {
     { key: 'editor', name: 'المحرر', title: 'محرر العائلة' },
     ...(S.branches || []).map(b => ({ key: 'branch:' + delegateName(b), name: delegateName(b) || 'مسؤول فرع', title: 'مسؤول فرع ' + (S.byId.get(b.root_id)?.full_name || ''), branch: b.root_id })),
     ...appUsers.map(u => ({ key: 'app:' + u.name, name: u.name, title: u.title || 'مستخدم صلاحيات', appUser: true, active: u.active !== false })),
-    { key: 'unknown', name: 'فاعل غير مسمّى في السجل', title: 'أفعال مستخدمي الصلاحيات تُسجل «غير معروف» خادمياً حتى يوسَّع السجل' },
+    { key: 'unknown', name: 'فاعل غير مسمى في السجل', title: 'أفعال مستخدمي الصلاحيات تُسجل «غير معروف» خادمياً حتى يوسَّع السجل' },
     { key: 'system', name: 'النظام', title: 'عمليات تلقائية' },
   ];
   _brepState.denied = denied;
@@ -5286,15 +5286,15 @@ async function openSnapshots() {
     if (!r.success) return toast(r.message);
     items = r.items || [];
   } catch (e) { console.warn('[almatarid]', e); if (/تعذر الاتصال|انتهت مهلة/.test((e && e.message) || '')) return toast(e.message); rpcMissing = true; } /* fix26: انقطاع الشبكة ليس نقصاً في القاعدة */
-  const row = s => `<div class="evrow"><div><b>لقطة رقم ${esc(s.id)} — ${esc(s.label || '')}</b><small>${esc(new Date(s.created_at).toLocaleString('ar-SA-u-ca-gregory', { dateStyle: 'medium', timeStyle: 'short' }))} · ${s.members} فردًا · ${s.wives} زوجة · ${s.events} مناسبة</small></div><button class="ghost" data-restore="${esc(s.id)}" data-label="${esc(s.label || '')}">↩ استعادة</button></div>`;
-  showInfo(`<h2>📸 اللقطات الاحتياطية</h2><p class="sub">يأخذ الخادم لقطة كل ليلة إن تغيّر شيء، حتى لو لم يفتح أحد الموقع. تبقى آخر 20 لقطة تلقائية، واليدوية تبقى دائمًا.</p>
+  const row = s => `<div class="evrow"><div><b>لقطة رقم ${esc(s.id)} — ${esc(s.label || '')}</b><small>${esc(new Date(s.created_at).toLocaleString('ar-SA-u-ca-gregory', { dateStyle: 'medium', timeStyle: 'short' }))} · ${s.members} فرداً · ${s.wives} زوجة · ${s.events} مناسبة</small></div><button class="ghost" data-restore="${esc(s.id)}" data-label="${esc(s.label || '')}">↩ استعادة</button></div>`;
+  showInfo(`<h2>📸 اللقطات الاحتياطية</h2><p class="sub">يأخذ الخادم لقطة كل ليلة إن تغيّر شيء، حتى لو لم يفتح أحد الموقع. تبقى آخر 20 لقطة تلقائية، واليدوية تبقى دائماً.</p>
     ${rpcMissing ? '<p class="sub">قائمة اللقطات تحتاج تشغيل SQL التجريبي (02_trial_additions.sql) — يمكنك أخذ لقطة جديدة فقط الآن.</p>' : ''}
     <div class="row"><button id="snap-new">📸 لقطة جديدة الآن</button></div>
     ${items ? (items.map(row).join('') || '<p class="sub">لا توجد لقطات بعد.</p>') : ''}`);
   $('#snap-new').onclick = async () => { try { const r = await rpc('secure_snapshot', { p_passcode: S.code }); toast(r.success ? (r.duplicate ? `لا تغيير منذ اللقطة ${r.id} — لم تُنشأ نسخة مكررة` : `تم حفظ لقطة رقم ${r.id}`) : r.message); if (r.success) openSnapshots(); } catch (err) { toast(err.message); } };
   document.querySelectorAll('#profile-body [data-restore]').forEach(b => b.onclick = async () => {
     const id = +b.dataset.restore;
-    if (!await confirmDlg(`استعادة اللقطة رقم ${id} (${b.dataset.label})؟\nستُلغى كل التغييرات بعدها، وتُحفظ لقطة «قبل الاستعادة» تلقائيًا.\nاللقطات الجديدة تشمل المجلس وردود الحضور أيضًا، وبقية الأقسام ما عدا الصندوق.`)) return;
+    if (!await confirmDlg(`استعادة اللقطة رقم ${id} (${b.dataset.label})؟\nستُلغى كل التغييرات بعدها، وتُحفظ لقطة «قبل الاستعادة» تلقائياً.\nاللقطات الجديدة تشمل المجلس وردود الحضور أيضاً، وبقية الأقسام ما عدا الصندوق.`)) return;
     if (!await confirmDlg('تأكيد أخير: متابعة الاستعادة؟')) return;
     /* A-01: الاستعادة إجراء حساس — لا تتم إلا بعد تحقق خادمي ناجح */
     verifyOwner2FA(async () => {
@@ -5314,16 +5314,16 @@ async function openSnapshots() {
 const CARDS = {
   birth: { celeb: 1, h: '💌 بطاقة تهنئة', nb: '💌 تهنئة', title: 'بُشرى سارّة', sub: f => f ? 'مولودة جديدة' : 'مولود جديد', lines: f => ['بارك الله لكم في الموهوب وشكرتم الواهب', (f ? 'جعلها' : 'جعله') + ' الله من مواليد السعادة وقرة عين لوالديه'] },
   condolence: { celeb: 0, h: '🕊️ بطاقة تعزية', nb: '🕊️ تعزية', title: 'إنا لله وإنا إليه راجعون', sub: f => f ? 'فقيدتنا الغالية' : 'فقيدنا الغالي', lines: f => [f ? 'رحمها الله وغفر لها وأسكنها فسيح جناته' : 'رحمه الله وغفر له وأسكنه فسيح جناته', 'وألهم أهله وذويه الصبر والسلوان'] },
-  wedding: { celeb: 1, h: '💍 بطاقة تهنئة بالزواج', nb: '💍 زفاف', title: 'بُشرى سارّة', sub: f => f ? 'عروستنا الغالية' : 'عريسنا الغالي', lines: () => ['بارك الله لهما وبارك عليهما وجمع بينهما في خير', 'جعلها الله زواجًا مباركًا وحياة ملؤها السعادة والذرية الصالحة'] },
+  wedding: { celeb: 1, h: '💍 بطاقة تهنئة بالزواج', nb: '💍 زفاف', title: 'بُشرى سارّة', sub: f => f ? 'عروستنا الغالية' : 'عريسنا الغالي', lines: () => ['بارك الله لهما وبارك عليهما وجمع بينهما في خير', 'جعلها الله زواجاً مباركاً وحياة ملؤها السعادة والذرية الصالحة'] },
   engagement: { celeb: 1, h: '💍 بطاقة تهنئة بالخطبة', nb: '💍 خطبة', title: 'بُشرى سارّة', sub: () => 'خطوبة مباركة', lines: f => ['بقلوب يملؤها الفرح نبارك ' + (f ? 'لها خطوبتها' : 'له خطوبته') + ' المباركة', 'سائلين الله أن يتمم لهما بخير، وأن يجعلها بداية حياة عامرة بالمودة والرحمة'] },
   aqd: { celeb: 1, h: '📜 بطاقة تهنئة بعقد القران', nb: '📜 عقد قران', title: 'بُشرى سارّة', sub: () => 'عقد قران مبارك', lines: f => ['ببالغ السعادة والسرور، نرفع أسمى آيات التهاني والتبريكات بمناسبة عقد ' + (f ? 'قرانها' : 'قرانه') + ' المبارك', f ? 'بارك الله لها وعليها، وجمع بينها وبين أهلها في خير، وجعل أيامها عامرة بالأفراح والمسرات' : 'بارك الله له وعليه، وجمع بينه وبين أهله في خير، وجعل أيامه عامرة بالأفراح والمسرات'] },
-  graduation: { celeb: 1, h: '🎓 بطاقة تهنئة بالتخرج', nb: '🎓 تخرج', title: 'بُشرى سارّة', sub: f => f ? 'خريجتنا الغالية' : 'خريجنا الغالي', lines: f => ['بكل فخر واعتزاز نبارك ' + (f ? 'لها تخرجها ونيلها' : 'له تخرجه ونيله') + ' ثمرة ' + (f ? 'جهدها واجتهادها' : 'جهده واجتهاده'), 'سائلين الله أن يجعل ' + (f ? 'علمها' : 'علمه') + ' نافعًا وأن يفتح ' + (f ? 'لها' : 'له') + ' أبواب التوفيق في قابل ' + (f ? 'أيامها' : 'أيامه')] },
+  graduation: { celeb: 1, h: '🎓 بطاقة تهنئة بالتخرج', nb: '🎓 تخرج', title: 'بُشرى سارّة', sub: f => f ? 'خريجتنا الغالية' : 'خريجنا الغالي', lines: f => ['بكل فخر واعتزاز نبارك ' + (f ? 'لها تخرجها ونيلها' : 'له تخرجه ونيله') + ' ثمرة ' + (f ? 'جهدها واجتهادها' : 'جهده واجتهاده'), 'سائلين الله أن يجعل ' + (f ? 'علمها' : 'علمه') + ' نافعاً وأن يفتح ' + (f ? 'لها' : 'له') + ' أبواب التوفيق في قابل ' + (f ? 'أيامها' : 'أيامه')] },
   job: { celeb: 1, h: '💼 بطاقة تهنئة بالوظيفة', nb: '💼 وظيفة', title: 'بُشرى سارّة', sub: () => 'وظيفة جديدة', lines: f => ['أسمى التهاني وأصدق التبريكات بمناسبة ' + (f ? 'تعيينها في وظيفتها' : 'تعيينه في وظيفته') + ' الجديدة', 'سائلين الله أن يجعلها بداية خير وبركة، وأن ' + (f ? 'يوفقها' : 'يوفقه') + ' لما فيه رفعة ونجاح'] },
   promotion: { celeb: 1, h: '⭐ بطاقة تهنئة بالترقية', nb: '⭐ ترقية', title: 'بُشرى سارّة', sub: () => 'ترقية مستحقة', lines: f => ['نبارك ' + (f ? 'لها ترقيتها' : 'له ترقيته') + ' المستحقة، ثمرة ' + (f ? 'إخلاصها وتميزها' : 'إخلاصه وتميزه'), 'وإلى مزيد من التقدم والرفعة بإذن الله'] },
   success: { celeb: 1, h: '🏆 بطاقة تهنئة بالنجاح', nb: '🏆 نجاح', title: 'بُشرى سارّة', sub: () => 'نجاح وتفوق', lines: f => ['بكل سرور نبارك ' + (f ? 'لها نجاحها وتفوقها' : 'له نجاحه وتفوقه') + ' الباهر', 'جعلها الله بداية لمسيرة حافلة بالإنجاز والتميز'] },
-  recovery: { celeb: 1, h: '🌿 بطاقة سلامة', nb: '🌿 سلامة', title: 'حمدًا لله على السلامة', sub: () => 'سلامة وعافية', lines: f => ['نحمد الله على ' + (f ? 'سلامتها وتمام عافيتها' : 'سلامته وتمام عافيته'), (f ? 'حفظها الله ورعاها' : 'حفظه الله ورعاه') + '، وأدام ' + (f ? 'عليها' : 'عليه') + ' نعمة الصحة والعافية'] },
-  newhome: { celeb: 1, h: '🏡 بطاقة تهنئة بالمنزل الجديد', nb: '🏡 منزل جديد', title: 'بُشرى سارّة', sub: () => 'منزل جديد', lines: f => ['نبارك ' + (f ? 'لها منزلها' : 'له منزله') + ' الجديد، جعله الله منزل خير وبركة', 'عامرًا بالأفراح والمسرات، وملتقى للأحبة على طاعة الله'] },
-  thanks: { celeb: 1, h: '🙏 بطاقة شكر', nb: '🙏 شكر', title: 'شكر وعرفان', sub: () => 'كلمة شكر وتقدير', phoneLabel: 'للتواصل مع صاحب المناسبة', lines: () => ['من القلب: شكرًا لكل من شاركنا فرحتنا وحضر وهنّأ وبارك ودعا لنا بخير', 'حضوركم أبهج قلوبنا وزاد مناسبتنا نورًا — أدام الله عليكم الأفراح وجمعنا بكم على الخير دائمًا'] }
+  recovery: { celeb: 1, h: '🌿 بطاقة سلامة', nb: '🌿 سلامة', title: 'حمداً لله على السلامة', sub: () => 'سلامة وعافية', lines: f => ['نحمد الله على ' + (f ? 'سلامتها وتمام عافيتها' : 'سلامته وتمام عافيته'), (f ? 'حفظها الله ورعاها' : 'حفظه الله ورعاه') + '، وأدام ' + (f ? 'عليها' : 'عليه') + ' نعمة الصحة والعافية'] },
+  newhome: { celeb: 1, h: '🏡 بطاقة تهنئة بالمنزل الجديد', nb: '🏡 منزل جديد', title: 'بُشرى سارّة', sub: () => 'منزل جديد', lines: f => ['نبارك ' + (f ? 'لها منزلها' : 'له منزله') + ' الجديد، جعله الله منزل خير وبركة', 'عامراً بالأفراح والمسرات، وملتقى للأحبة على طاعة الله'] },
+  thanks: { celeb: 1, h: '🙏 بطاقة شكر', nb: '🙏 شكر', title: 'شكر وعرفان', sub: () => 'كلمة شكر وتقدير', phoneLabel: 'للتواصل مع صاحب المناسبة', lines: () => ['من القلب: شكراً لكل من شاركنا فرحتنا وحضر وهنّأ وبارك ودعا لنا بخير', 'حضوركم أبهج قلوبنا وزاد مناسبتنا نوراً — أدام الله عليكم الأفراح وجمعنا بكم على الخير دائماً'] }
 };
 /* fix27 (طلب المالك): التهاني والتعازي قسمان منفصلان. القسم يحدد أنواعه ونصوصه، والنوع يحدد كل ما في البطاقة — فلا تخرج تعزية بنص شكر أو زر تهنئة */
 const CARD_SECS = {
@@ -5387,7 +5387,7 @@ async function openCard(data, kind, waitClose = false) {
     showInfo(`<h2>${C.h}</h2><img class="cardimg" src="${url}" alt="البطاقة">${phoneHtml}<div class="row adm"><button id="card-dl">⬇️ تنزيل البطاقة</button></div>`);
     $('#card-dl').onclick = () => { const a = Object.assign(document.createElement('a'), { href: url, download: 'al-matarid-card.png' }); a.click(); };
     if (waitClose) await infoClosed();
-  } catch (e) { console.warn('[almatarid]', e); toast(`تعذر إنشاء البطاقة تلقائيًا — تقدر تنشئها من قسم «${kind === 'condolence' ? 'بطاقات التعازي' : 'بطاقات التهاني'}»`); }
+  } catch (e) { console.warn('[almatarid]', e); toast(`تعذر إنشاء البطاقة تلقائياً — تقدر تنشئها من قسم «${kind === 'condolence' ? 'بطاقات التعازي' : 'بطاقات التهاني'}»`); }
 }
 /* ann31: نشر إعلان عام بنص حر (مالك/محرر) */
 $('#m-annpost').onclick = menuClose(() => {
@@ -5395,7 +5395,7 @@ $('#m-annpost').onclick = menuClose(() => {
   openForm('نشر إعلان عام للزوار', [
     { k: 'title', label: 'عنوان الإعلان', req: 1 },
     { k: 'text', label: 'نص الإعلان', type: 'area', req: 1 }], async d => {
-    if (CFG.DEMO) { toast('الوضع التجريبي: لن يُنشر فعليًا'); return; }
+    if (CFG.DEMO) { toast('الوضع التجريبي: لن يُنشر فعلياً'); return; }
     try {
       const r = await rpc('secure_post_announcement', { p_passcode: S.code, p_kind: 'general', p_member_id: null, p_member_name: d.title.trim(), p_gender: 'male', p_body: d.text.trim() });
       if (!r || !r.ok) throw new Error();
@@ -5409,11 +5409,11 @@ function openCardForm(sec) {
   const G = CARD_SECS[sec], cond = sec === 'condolences', dead = m => m.is_alive === false;
   const who = S.members.filter(m => !m.name_masked && (cond || !dead(m))).sort((a, b) => (cond ? dead(b) - dead(a) : 0) || byName(a, b));
   openForm(G.title, [
-    { k: 'who', label: cond ? 'اسم الفقيد أو الفقيدة' : 'اسم صاحب المناسبة', type: 'select', opts: who.map(m => [m.id, cardLongName(m) + (cond ? (dead(m) ? ' — ' + ripText(m) : (isFemale(m) ? ' — مسجّلة حيّة' : ' — مسجّل حيّاً')) : '')]) },
+    { k: 'who', label: cond ? 'اسم الفقيد أو الفقيدة' : 'اسم صاحب المناسبة', type: 'select', opts: who.map(m => [m.id, cardLongName(m) + (cond ? (dead(m) ? ' — ' + ripText(m) : (isFemale(m) ? ' — مسجلة حية' : ' — مسجل حياً')) : '')]) },
     ...(cond ? [] : [{ k: 'kind', label: 'نوع التهنئة', type: 'select', opts: G.kinds },
-      { k: 'txt', label: 'نص الشكر (اختياري — اتركه فارغًا ويظهر النص الثابت)', type: 'area' }])], async d => {
+      { k: 'txt', label: 'نص الشكر (اختياري — اتركه فارغاً ويظهر النص الثابت)', type: 'area' }])], async d => {
     const mm = S.byId.get(d.who), kind = cond ? 'condolence' : d.kind; if (!mm || !G.kinds.some(([k]) => k === kind)) return;
-    if (cond && !dead(mm) && !await confirmDlg(`«${cardLongName(mm)}» مسجّل${isFemale(mm) ? 'ة حيّة' : ' حيّاً'} في الشجرة.\nإصدار بطاقة تعزية ${isFemale(mm) ? 'فيها' : 'فيه'}؟`)) throw new Error('لم تصدر البطاقة — اختر اسم الفقيد');
+    if (cond && !dead(mm) && !await confirmDlg(`«${cardLongName(mm)}» مسجل${isFemale(mm) ? 'ة حية' : ' حياً'} في الشجرة.\nإصدار بطاقة تعزية ${isFemale(mm) ? 'فيها' : 'فيه'}؟`)) throw new Error('لم تصدر البطاقة — اختر اسم الفقيد');
     const ln = cardLongName(mm), body = kind === 'thanks' ? (d.txt || '').trim() : '';
     openCard({ full_name: ln, gender: mm.gender, father_id: mm.father_id, phone: mm.phone, body: body || undefined }, kind);
     postAnnouncement(kind, { ...mm, full_name: ln, body: body || null });
@@ -5495,7 +5495,7 @@ async function renderNewsbar() {
   bar.querySelectorAll('[data-ann]').forEach(b => b.onclick = () => { const a = items.find(z => z.id === b.dataset.ann); if (!a) return; markSeenAnn(a.id); if (!annCard(a)) showAnnouncementDetail(a); else openCard({ full_name: a.member_name, gender: a.gender, phone: a.phone, body: a.body || undefined }, a.kind); });
   bar.querySelectorAll('[data-andel]').forEach(x => x.onclick = async e => {
     e.stopPropagation();
-    if (!await confirmDlg('حذف هذا الإعلان نهائيًا؟')) return;
+    if (!await confirmDlg('حذف هذا الإعلان نهائياً؟')) return;
     const id = x.dataset.andel;
     try {
       if (!CFG.DEMO) { const r = await rpc('secure_delete_announcement', { p_passcode: S.code, p_id: id }); if (!r || !r.ok) throw new Error('delete failed'); }
@@ -5725,7 +5725,7 @@ function familyEditor(fid) {
       if (/\s(بنت|أنثى)$/.test(name)) { gender = 'female'; name = name.replace(/\s(بنت|أنثى)$/, '').trim(); }
       try { await op('secure_save_member', { p_id: null, p_full_name: name, p_nickname: null, p_gender: gender, p_father_id: fid, p_wife_mother_id: mom, p_birth_order: ++order, p_phone: null, p_is_alive: true, p_birth_year_text: null, p_death_year_text: null, p_biography_story: null, p_passcode: S.code }, () => S.members.push({ id: 'n' + Date.now() + order, full_name: name, gender, father_id: fid, wife_mother_id: mom, birth_order: order, is_alive: true, created_at: Date.now() })); done++; } catch (e) { console.warn('[almatarid]', e); fail++; left.push(line); }
     }
-    const note = `تم حفظ ${done} تغيير${fail ? ` — وتعذّر ${fail}${left.length ? ' (بقيت أسماؤهم في الحقل لإعادة المحاولة)' : ' (راجعها من ملف كل فرد)'}` : ''}.`;
+    const note = `تم حفظ ${done} تغيير${fail ? ` — وتعذر ${fail}${left.length ? ' (بقيت أسماؤهم في الحقل لإعادة المحاولة)' : ' (راجعها من ملف كل فرد)'}` : ''}.`;
     $('#fe-new') && ($('#fe-new').value = left.join('\n')); msg.textContent = note; btn.disabled = false;
     try { if (!CFG.DEMO) await refresh(); else render(); } catch (e) { console.warn('[almatarid]', e); return; }
     if (msg.isConnected && $('#profile').open) { familyEditor(fid); $('#fe-new').value = left.join('\n'); $('#fe-msg').textContent = note; }
@@ -5818,7 +5818,7 @@ async function toggleFeat(key) {
   try {
     await op('secure_set_featured_sections', { p_passcode: S.code, p_sections: S.featured }, () => {});
     toast('تم حفظ الأقسام المُبرزة');
-  } catch (e) { console.warn('[almatarid]', e); toast('تعذر الحفظ — شغّل قسم 10 في SQL أولًا إن لم تفعل'); }
+  } catch (e) { console.warn('[almatarid]', e); toast('تعذر الحفظ — شغّل قسم 10 في SQL أولاً إن لم تفعل'); }
 }
 function initFeatToggles() {
   if (!canEdit()) return;
@@ -5849,13 +5849,13 @@ const FEATURES = [
   { key: 'living-privacy', btn: null, cat: 'privacy', kind: 'setting', def: true, /* fix25: مفعّلة ما لم يوقفها المالك صراحة ('-key') — كانت تتوقف إن غاب المفتاح عن قائمة الخادم */ name: 'إخفاء الأحياء عن الزوار', desc: 'بيانات الأحياء (المدينة والكنية والنبذة والصورة) مخفية عن الزوار — مفعّلة افتراضياً' },
   { key: 'approx-dates', btn: null, cat: 'privacy', kind: 'setting', name: '📅 التواريخ التقريبية', desc: '«نحو 1320 هـ» و«بين عامين» للأجداد القدامى في نموذج العضو' },
   { key: 'this-is-me', btn: '#m-this-is-me', cat: 'privacy', def: true, /* fix11: كان زره في أزرار التكبير ظاهراً للجميع — انتقل إلى «ملفي» فيبقى ظاهراً افتراضياً */ name: '👤 زر «هذا أنا»', desc: 'حدّد موقعك في الشجرة لعرض أقاربك وتوسيطها عليك' },
-  { key: 'photo-album', btn: null, cat: 'privacy', kind: 'profile', name: '🖼️ ألبوم صور لكل عضو', desc: 'صور كل عضو مجمّعة في ألبومه (يُفتح من ملف العضو)' },
+  { key: 'photo-album', btn: null, cat: 'privacy', kind: 'profile', name: '🖼️ ألبوم صور لكل عضو', desc: 'صور كل عضو مجمعة في ألبومه (يُفتح من ملف العضو)' },
   /* الجولة 14 (مقترح 3): الأقسام الأساسية الستة دخلت السجل ليتحكم المالك بإظهارها/إخفائها من جدول
      الميزات، وهي ظاهرة افتراضياً (def) كما كانت قبل الدمج — لا تختفي عن العائلة بعد التحديث،
      وبوابات أدوارها كما هي (إكسل والاقتراحات للمالك، البطاقات للمالك/المحرر/مسؤول الفرع). */
   { key: 'names', btn: '#m-names', cat: 'charts', def: true, always: true, name: '📋 جميع الأسماء', desc: 'قسم أساسي: بحث وقائمة بجميع أسماء أعضاء الأسرة' },
   { key: 'honor', btn: '#m-honor', cat: 'heritage', def: true, name: '🏅 لوحة الشرف', desc: 'قسم أساسي: شارات التميز — المؤسس وحفظة كتاب الله والشاعر' },
-  { key: 'kin', btn: '#m-kin', cat: 'charts', def: true, always: true, name: '🧭 مستكشف القرابة', desc: 'قسم أساسي: صلة القرابة بين عضوين من النسب المسجّل' },
+  { key: 'kin', btn: '#m-kin', cat: 'charts', def: true, always: true, name: '🧭 مستكشف القرابة', desc: 'قسم أساسي: صلة القرابة بين عضوين من النسب المسجل' },
   { key: 'inbox', btn: '#m-inbox', cat: 'share', def: true, role: 'owner', perm: 'settings.inbox', name: '📥 صندوق الاقتراحات', desc: 'قسم أساسي للمالك فقط: الاقتراحات والتصحيحات الواردة — لا يُحذف أي طلب' },
   { key: 'csv', btn: '#m-csv', cat: 'data', def: true, role: 'owner', perm: 'backup.export', name: '📊 تصدير إكسل', desc: 'قسم أساسي للمالك فقط: تصدير بيانات الأعضاء إلى ملف إكسل' },
   { key: 'cards', btn: '#m-cards', cat: 'share', def: true, roles: ['owner', 'editor', 'branch', 'family'], perm: 'events.cards', name: '💌 بطاقات التهاني', desc: 'مولود وخطبة وعقد قران وزواج وتخرج ووظيفة وترقية ونجاح وسلامة ومنزل، وبطاقة الشكر' },
@@ -5879,7 +5879,7 @@ const FEATURES = [
   { key: '3d-view', btn: '#m-3d-view', cat: 'charts', name: '🌌 العرض السينمائي ثلاثي الأبعاد', desc: 'المشجر السينمائي ثلاثي الأبعاد' },
   { key: 'family-display', btn: '#m-kiosk', cat: 'charts', ownerOpen: true, name: '📺 وضع العرض العائلي', desc: 'عرض تلقائي للشاشات والاجتماعات' },
   { key: 'kin-quiz', btn: '#m-game', cat: 'charts', name: '🎮 لعبة «اعرف قريبك»', desc: 'لعبة أسئلة عن أقاربك' },
-  { key: 'kids-mode', btn: '#m-kids-mode', cat: 'charts', name: '🧒 وضع الأطفال', desc: 'عرض مبسّط للأطفال' },
+  { key: 'kids-mode', btn: '#m-kids-mode', cat: 'charts', name: '🧒 وضع الأطفال', desc: 'عرض مبسط للأطفال' },
   /* البحث واللغات */
   { key: 'lang-toggle', btn: '#m-lang-toggle', cat: 'search', name: '🌐 واجهة عربي / إنجليزي', desc: 'تبديل لغة الواجهة' },
   { key: 'adv-search', btn: '#m-adv-search', cat: 'search', def: true, always: true, name: '🔎 بحث متقدم بفلاتر', desc: 'بحث بالجيل والمدينة والحالة مع بدائل إملائية' },
@@ -6712,7 +6712,7 @@ const archFields = it => [
   { k: 'type', label: 'النوع', type: 'select', opts: [['doc', '📜 صك ومخطوط'], ['photo', '📷 صورة تاريخية'], ['letter', '✉️ رسالة ومراسلة']], val: it.type || 'doc' },
   { k: 'year_hijri', label: 'السنة الهجرية', type: 'select', opts: yearOpts(true, 1000, '— غير معروفة —'), val: it.year_hijri || '' },
   { k: 'description', label: 'وصف موجز للوثيقة', type: 'area', val: it.description || '' },
-  { k: 'transcription', label: 'نص الوثيقة المفرّغ', type: 'area', val: it.transcription || '' },
+  { k: 'transcription', label: 'نص الوثيقة المفرغ', type: 'area', val: it.transcription || '' },
   { k: 'source', label: 'المصدر أو الحافظ', val: it.source || '' }];
 function archValues(d, it) {
   const y = parseInt(d.year_hijri, 10), [era, eraLabel] = isNaN(y) ? ['post1410', 'غير محددة'] : y < 1350 ? ['pre1350', 'ما قبل 1350 هـ'] : y < 1380 ? ['1350_1380', '1350 - 1380 هـ'] : y < 1410 ? ['1380_1410', '1380 - 1410 هـ'] : ['post1410', '1410 هـ فصاعداً'];
@@ -6752,7 +6752,7 @@ function openArchiveItemDetail(item) {
       </div>
 
       <div class="arch-transcription">
-        <b style="color:var(--gold);display:block;margin-bottom:6px">📖 نص الوثيقة المفرّغ للقراءة:</b>
+        <b style="color:var(--gold);display:block;margin-bottom:6px">📖 نص الوثيقة المفرغ للقراءة:</b>
         «${esc(item.transcription)}»
       </div>
 
@@ -6976,9 +6976,9 @@ function initVoiceSearch() {
       voiceRecognizer.onstart = () => {
         isVoiceListening = true;
         btnVoice.classList.add('listening');
-        btnVoice.setAttribute('title', 'جاري الاستماع... انقر للإيقاف');
-        qInp.placeholder = '🎙️ جاري الاستماع... تحدّث باسم القريب';
-        toast('🎙️ تحدّث الآن بالاسم...');
+        btnVoice.setAttribute('title', 'جارٍ الاستماع... انقر للإيقاف');
+        qInp.placeholder = '🎙️ جارٍ الاستماع... تحدث باسم القريب';
+        toast('🎙️ تحدث الآن بالاسم...');
       };
 
       voiceRecognizer.onresult = event => {
@@ -7354,7 +7354,7 @@ function openFamilyBook(activeTab = 'births') {
       </div>
 
       <div style="display:flex;gap:8px;align-items:center;margin:4px 0">
-        <input type="search" id="fbook-q" placeholder="🔍 تصفية وبحث في السجل الحالى…" style="flex:1;padding:6px 10px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.82rem">
+        <input type="search" id="fbook-q" placeholder="🔍 تصفية وبحث في السجل الحالي…" style="flex:1;padding:6px 10px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.82rem">
       </div>
 
       <div id="fbook-content"></div>
@@ -7979,7 +7979,7 @@ function openWaAnnouncements(activeTplKey = 'meeting') {
         { id: 'f_status', label: 'المولود', val: 'مولود ذكر' }
       ],
       generate: (d) =>
-        `👶 *بشرى مولود جديد في أسرة آل مطارد* 👶\n\n` +
+        `👶 *بُشرى مولود جديد في أسرة آل مطارد* 👶\n\n` +
         `«بُورِكَ لَكَ فِي المَوْهُوبِ، وَشَكَرْتَ الوَاهِبَ، وَبَلَغَ أَشُدَّهُ، وَرُزِقْتَ بِرَّهُ»\n\n` +
         `رزق ابن العم: *${d.f_parent}*\n` +
         `بـ *${d.f_baby}*\n\n` +
@@ -8169,7 +8169,7 @@ function showWomenDirectory() {
 
       ${(canEdit() || S.role === 'branch' || hasPerm('women.requests')) && !CFG.DEMO ? `<details id="women-codes-box" style="margin:6px 0;border:1px solid rgba(236,72,153,.3);border-radius:8px;padding:8px 12px">
         <summary style="cursor:pointer;font-size:.85rem;font-weight:700;color:#fbcfe8">🔑 الأكواد الصادرة (للمالك والمحرر ومسؤول الفرع — القائمة لا تعرض قيمة الكود أبداً)</summary>
-        <div id="women-codes-list" style="margin-top:8px;font-size:.8rem;color:#e2e8f0">جاري التحميل…</div>
+        <div id="women-codes-list" style="margin-top:8px;font-size:.8rem;color:#e2e8f0">جارٍ التحميل…</div>
       </details>` : ''}
 
       <div class="women-grid" id="women-grid-target"></div>
@@ -8578,7 +8578,7 @@ function openBackupsManager() {
       </div>
 
       <div style="display:flex;gap:8px;align-items:center;margin:4px 0;padding:10px;border:1px solid var(--gold);border-radius:10px">
-        <span style="flex:1;font-size:.82rem;line-height:1.6">📸 <b>لقطات القاعدة</b> — استعادة دائمة تُحفظ في القاعدة (مع لقطة «قبل الاستعادة» تلقائيًا).</span>
+        <span style="flex:1;font-size:.82rem;line-height:1.6">📸 <b>لقطات القاعدة</b> — استعادة دائمة تُحفظ في القاعدة (مع لقطة «قبل الاستعادة» تلقائياً).</span>
         <button type="button" class="btn" id="btn-db-snaps" style="font-size:.78rem;padding:6px 12px">فتح لقطات القاعدة</button>
       </div>
       ${!local ? '' : `
@@ -8696,7 +8696,7 @@ function auditFamilyDataQuality() {
         type: 'broken_father',
         typeName: 'رابط أب مفقود',
         icon: '🔗',
-        desc: `العضو «${m.full_name}» مربوط بمعرف أب غير موجود (#${m.father_id})`,
+        desc: `العضو «${m.full_name}» مربوط بمعرّف أب غير موجود (#${m.father_id})`,
         fixLabel: 'ربط بالفرع الرئيسي',
         action: () => {
           m.father_id = S.roots[0] ? S.roots[0].id : null;
@@ -8714,7 +8714,7 @@ function auditFamilyDataQuality() {
         type: 'broken_husband',
         typeName: 'زواج متعارض',
         icon: '💍',
-        desc: `الزوجة «${w.full_name}» مربوطة بمعرف زوج غير موجود (#${w.husband_id})`,
+        desc: `الزوجة «${w.full_name}» مربوطة بمعرّف زوج غير موجود (#${w.husband_id})`,
         fixLabel: 'تصحيح وحذف الربط المكسور',
         action: () => {
           S.wives = S.wives.filter(x => x.id !== w.id);
@@ -8898,7 +8898,7 @@ $('#m-data-quality').onclick = menuClose(() => openDataQualityDashboard());
 
 /* ---------- 64) تلميحات واقتراحات إكمال الشجرة (فرع تجربة) ---------- */
 /* fix27 (طلب المالك): بطاقة واحدة لكل شخص بعدد نواقصه وقائمتها — كان لكل ناقص بطاقة، فيتكرر الشخص نفسه مرتين وثلاثاً */
-const HINT_KINDS = { photo: ['📷', 'الصورة الشخصية', 'بلا صورة'], birth: ['🎂', 'سنة الميلاد', 'بلا سنة ميلاد'], city: ['📍', 'المدينة', 'بلا مدينة'], kids: ['👶', 'الأبناء — له زوجة مسجّلة بلا أبناء', 'بلا أبناء مسجّلين'] };
+const HINT_KINDS = { photo: ['📷', 'الصورة الشخصية', 'بلا صورة'], birth: ['🎂', 'سنة الميلاد', 'بلا سنة ميلاد'], city: ['📍', 'المدينة', 'بلا مدينة'], kids: ['👶', 'الأبناء — له زوجة مسجلة بلا أبناء', 'بلا أبناء مسجلين'] };
 function getTreeCompletionHints() {
   const wed = new Set((S.wives || []).map(w => w.husband_id)), out = [], photosIn = CFG.DEMO || S.photosOk; /* قبل وصول الصور لا يُقال عن أحد «بلا صورة» */
   for (const m of S.members) {
@@ -9035,7 +9035,7 @@ function openCsvImportModal() {
           📄 تحميل قالب CSV النموذجي
         </button>
         <button type="button" class="btn ghost" id="btn-paste-csv" style="font-size:.75rem;padding:4px 10px">
-          📋 لصق نص CSV يدويًا
+          📋 لصق نص CSV يدوياً
         </button>
       </div>
 
@@ -9439,7 +9439,7 @@ let _netReset = null, _netAbort = null;
 function showNetError(msg) {
   if (_netAnimId) { cancelAnimationFrame(_netAnimId); _netAnimId = null; }
   const box = $('#net-box');
-  if (box) box.innerHTML = `<div style="padding:28px 16px;text-align:center;color:var(--gold);font-size:.92rem;line-height:1.9">⚠️ تعذّر رسم شبكة العلاقات<br><span style="font-size:.78rem;color:var(--mut)">${esc(String(msg || 'خطأ غير معروف'))}</span><br><span style="font-size:.74rem;color:var(--mut)">أغلق اللوحة وأعد فتحها، أو أبلغ المالك بالرسالة أعلاه.</span></div>`;
+  if (box) box.innerHTML = `<div style="padding:28px 16px;text-align:center;color:var(--gold);font-size:.92rem;line-height:1.9">⚠️ تعذر رسم شبكة العلاقات<br><span style="font-size:.78rem;color:var(--mut)">${esc(String(msg || 'خطأ غير معروف'))}</span><br><span style="font-size:.74rem;color:var(--mut)">أغلق اللوحة وأعد فتحها، أو أبلغ المالك بالرسالة أعلاه.</span></div>`;
 }
 function initNetworkCanvas(focalId, _retried) {
   const box = $('#net-box');
@@ -9851,7 +9851,7 @@ function openNetworkGraph(focalId) {
     <div class="net-wrap">
       <div class="fstats-head" style="margin-bottom:0">
         <h2>🕸️ شبكة العلاقات الشاملة</h2>
-        <p class="sub">عرض جميع الروابط العائلية (النسب، المصاهرة، الأخوة) في فضاء تفاعلي موحّد</p>
+        <p class="sub">عرض جميع الروابط العائلية (النسب، المصاهرة، الأخوة) في فضاء تفاعلي موحد</p>
       </div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -9877,7 +9877,7 @@ function openNetworkGraph(focalId) {
             <input type="checkbox" id="net-chk-spouse" checked> <span style="color:#ec4899">🔴 زواج ومصاهرة</span>
           </label>
           <label style="display:flex;align-items:center;gap:3px;cursor:pointer">
-            <input type="checkbox" id="net-chk-sibling" checked> <span style="color:#38bdf8">🔵 أخوة وأشقاء</span>
+            <input type="checkbox" id="net-chk-sibling" checked> <span style="color:#38bdf8">🔵 إخوة وأشقاء</span>
           </label>
           <button id="net-export-btn" class="fstats-btn" style="padding:4px 8px;font-size:.75rem">📸 حفظ صورة</button>
         </div>
@@ -12527,11 +12527,11 @@ async function enablePush() {
     let r = null;
     try { r = await savePush(subscription); }
     finally { if (!r || r.success === false) await subscription.unsubscribe().catch(() => {}); } /* fix30: لا تظهر «مفعّلة» والخادم لم يحفظ */
-    if (!r || r.success === false) throw new Error((r && r.message) || 'تعذّر حفظ الاشتراك');
+    if (!r || r.success === false) throw new Error((r && r.message) || 'تعذر حفظ الاشتراك');
     toast('🔔 تم تفعيل الإشعارات على هذا الجهاز');
     $('#profile').close();
     return true;
-  } catch (e) { toast((e && e.message) || 'تعذّر تفعيل الإشعارات'); return false; }
+  } catch (e) { toast((e && e.message) || 'تعذر تفعيل الإشعارات'); return false; }
 }
 function pushEnv() {
   const supported = ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
@@ -12579,7 +12579,7 @@ async function testPush(btn, msg) {
   btn.disabled = true; say('جارٍ إرسال التجربة إلى هذا الجهاز…');
   try {
     const sub = await getPushSubscription(); if (!sub) throw new Error('هذا الجهاز غير مشترك، فعّل الإشعارات أولاً');
-    const saved = await savePush(sub); if (!saved || saved.success === false) throw new Error((saved && saved.message) || 'تعذّر حفظ الاشتراك');
+    const saved = await savePush(sub); if (!saved || saved.success === false) throw new Error((saved && saved.message) || 'تعذر حفظ الاشتراك');
     const a = { p_passcode: S.code, p_endpoint: sub.endpoint }, r = await rpc('secure_test_push', a);
     if (!r || !r.success) throw new Error((r && r.message) || 'رفض الخادم');
     let x = null;
@@ -12595,7 +12595,7 @@ async function testPush(btn, msg) {
       : st === 'rejected' ? `⚠️ رفضته خدمة الإشعارات (${x.code || 'بلا رد'}). ألغِ الاشتراك من هنا ثم فعّله من جديد.`
       : st === 'accepted' ? '⏳ قبلته خدمة الإشعارات ولم يصل إلى هذا الجهاز بعد. ' + pushHelp()
       : '⚠️ لم يصل رد دالة الإرسال. أعد المحاولة بعد دقيقة.');
-  } catch (e) { say('⚠️ ' + (_fnMissing(e) ? 'التجربة تحتاج تحديث الخادم أولاً' : (e && e.message) || 'تعذّرت التجربة')); }
+  } catch (e) { say('⚠️ ' + (_fnMissing(e) ? 'التجربة تحتاج تحديث الخادم أولاً' : (e && e.message) || 'تعذرت التجربة')); }
   btn.disabled = false;
 }
 async function openWebPushModal() {
@@ -12632,7 +12632,7 @@ async function openWebPushModal() {
       }
       toast('تم إلغاء اشتراك الإشعارات');
       $('#profile').close();
-    } catch (e) { console.warn('[almatarid]', e); toast('تعذّر إلغاء الاشتراك'); }
+    } catch (e) { console.warn('[almatarid]', e); toast('تعذر إلغاء الاشتراك'); }
   };
 }
 /* fix33: إرسال إشعار من المالك. المتصفح يرسل العنوان والنص فقط، والمفاتيح في خزنة الخادم (ملف 32) */
@@ -12640,8 +12640,8 @@ async function openPushSend(toRem) {
   if (S.role !== 'owner') return;
   let info;
   try { info = CFG.DEMO ? { success: true, total: 3 } : await rpc('secure_push_info', { p_passcode: S.code }); }
-  catch (e) { toast(_fnMissing(e) ? 'زر الإرسال يحتاج تشغيل ملفه في الخادم أولاً' : (e.message || 'تعذّر الاتصال بالخادم')); return; }
-  if (!info || !info.success) { toast((info && info.message) || 'تعذّر جلب عدد المشتركين'); return; }
+  catch (e) { toast(_fnMissing(e) ? 'زر الإرسال يحتاج تشغيل ملفه في الخادم أولاً' : (e.message || 'تعذر الاتصال بالخادم')); return; }
+  if (!info || !info.success) { toast((info && info.message) || 'تعذر جلب عدد المشتركين'); return; }
   const dev = n => n === 1 ? 'جهاز واحد' : n === 2 ? 'جهازين' : n >= 3 && n <= 10 ? `${n} أجهزة` : `${n} جهازاً`;
   const none = !info.total;
   showInfo(`<h2>📣 إرسال إشعار</h2>
@@ -12651,7 +12651,7 @@ async function openPushSend(toRem) {
     <p id="ps-msg" role="status" style="font-size:.86rem;line-height:1.7;min-height:1.7em"></p>
     <div class="row adm"><button type="button" id="ps-go"${none ? ' disabled' : ''}>📣 إرسال</button></div>
     <div id="ps-rem" class="ps-rem" hidden></div>`);
-  pushReminderBox().then(() => { const b = $('#ps-rem'); if (toRem === true && b) { if (b.hidden) toast('تعذّر فتح بطاقة التذكير. حدّث الصفحة ثم أعد المحاولة'); else b.scrollIntoView({ block: 'end' }); } });
+  pushReminderBox().then(() => { const b = $('#ps-rem'); if (toRem === true && b) { if (b.hidden) toast('تعذر فتح بطاقة التذكير. حدّث الصفحة ثم أعد المحاولة'); else b.scrollIntoView({ block: 'end' }); } });
   const go = $('#ps-go'), msg = $('#ps-msg'), say = t => { if (msg.isConnected) msg.textContent = t; else toast(t); };
   go.onclick = async () => {
     const title = $('#ps-title').value.trim(), body = $('#ps-body').value.trim();
@@ -12671,16 +12671,16 @@ async function openPushSend(toRem) {
       if (!r || !r.success || r.state === 'pending') continue;
       if (r.state === 'done') {
         const miss = (r.failed || 0) + (r.skipped || 0), gone = r.expired || 0;
-        const base = `${r.sent ? `✅ أُرسل إلى ${dev(r.sent)}.` : '⚠️ لم يصل إلى أي جهاز.'}${gone ? ` ألغى ${dev(gone)} الاشتراك.` : ''}${miss ? ` تعذّر الإرسال إلى ${dev(miss)}.` : ''}`;
+        const base = `${r.sent ? `✅ أُرسل إلى ${dev(r.sent)}.` : '⚠️ لم يصل إلى أي جهاز.'}${gone ? ` ألغى ${dev(gone)} الاشتراك.` : ''}${miss ? ` تعذر الإرسال إلى ${dev(miss)}.` : ''}`;
         say(base);
         /* fix45: «أُرسل» تعني قبول خدمة الإشعارات. وما بعدها إيصال الأجهزة نفسها */
         let x = r;
         for (let k = 0; r.sent && r.tracked && k < 8 && msg.isConnected; k++) {
-          say(base + (x.shown ? ` تأكّد وصوله إلى ${dev(x.shown)}.` : ' بانتظار تأكيد الأجهزة…'));
+          say(base + (x.shown ? ` تأكد وصوله إلى ${dev(x.shown)}.` : ' بانتظار تأكيد الأجهزة…'));
           if (x.shown >= r.sent) break;
           await new Promise(ok => setTimeout(ok, 2000));
           const y = await rpc('secure_push_info', { p_passcode: S.code, p_send_id: id }).catch(() => null); if (y && y.state === 'done') x = y;
-          if (k === 7) say(base + (x.shown ? ` تأكّد وصوله إلى ${dev(x.shown)} حتى الآن.` : ' لم يؤكد أي جهاز وصوله بعد. قد يكون الجهاز مغلقاً، أو لم يفتح الموقع بعد آخر تحديث.'));
+          if (k === 7) say(base + (x.shown ? ` تأكد وصوله إلى ${dev(x.shown)} حتى الآن.` : ' لم يؤكد أي جهاز وصوله بعد. قد يكون الجهاز مغلقاً، أو لم يفتح الموقع بعد آخر تحديث.'));
         }
       } else say(r.state === 'failed' ? '⚠️ لم يُرسل: رفضت دالة الإرسال الطلب.' : '⚠️ لم تصل نتيجة الإرسال. انظر جهازك قبل الإعادة.');
       return; /* يبقى الزر معطلاً حتى تُفتح النافذة من جديد، منعاً للتكرار */
@@ -12693,7 +12693,7 @@ async function pushReminderBox() {
   const box = $('#ps-rem'); if (!box) return;
   let r;
   try { r = CFG.DEMO ? { success: true, enabled: false, next: { title: '🔔 غداً: اجتماع الأسرة', body: 'الخميس 29 يوليو، الساعة 9:00 صباحاً', send_at: '2027-07-28T15:00:00Z' } } : await rpc('secure_get_event_reminder', { p_passcode: S.code }); }
-  catch (e) { if (!_fnMissing(e) && box.isConnected) { box.hidden = false; box.textContent = '⚠️ تعذّر جلب حالة التذكير التلقائي.'; } return; } /* قبل تشغيل ملفه: لا يظهر شيء */
+  catch (e) { if (!_fnMissing(e) && box.isConnected) { box.hidden = false; box.textContent = '⚠️ تعذر جلب حالة التذكير التلقائي.'; } return; } /* قبل تشغيل ملفه: لا يظهر شيء */
   if (!r || !r.success || !box.isConnected) return;
   const when = x => new Date(x).toLocaleString('ar-u-ca-gregory-nu-latn', { timeZone: 'Asia/Riyadh', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
   const draw = () => {
@@ -12752,11 +12752,11 @@ function openSurnameOriginPage() {
           استقر لقب <b>«آل مطارد»</b> علماً على هذا البيت العريق المتفرع من قبيلة <b>بني عمرو</b> (من الحِجر بن الهِنو بن الأزد بن الغوث بن نبت بن مالك بن زيد بن كهلان بن سبأ بن يشجب بن يعرب بن قحطان).
         </p>
         <p style="font-size:.84rem;color:var(--txt);margin:6px 0">
-          أول من عُرف به وحمله هو الجد الجامع لفروع الأسرة: <b>«${esc(rootName)}»</b>، والذي اشتهر بين قبائل السراة وبني عمرو بالشجاعة وصدق النصرة وحماية الجار، فلقّبته العشائر بـ «المُطارد» لفروسيته وعلو همته، وتوارث أبناؤه وأحفاده هذا اللقب فخراً وشرفاً.
+          أول من عُرف به وحمله هو الجد الجامع لفروع الأسرة: <b>«${esc(rootName)}»</b>، والذي اشتهر بين قبائل السراة وبني عمرو بالشجاعة وصدق النصرة وحماية الجار، فلقّبته العشائر بـ «المُطارِد» لفروسيته وعلو همته، وتوارث أبناؤه وأحفاده هذا اللقب فخراً وشرفاً.
         </p>
         <div class="origin-chain">
           <span style="color:var(--gold);font-weight:700">سلسلة النسب:</span>
-          <span>آل مطارد ← بني عمرو ← رجال الحِجر ← الأزد ← قحطان</span>
+          <span>آل مطارد ← بنو عمرو ← رجال الحِجر ← الأزد ← قحطان</span>
         </div>
       </div>
 
@@ -12788,7 +12788,7 @@ function openSurnameOriginPage() {
 
   showInfo(html);
 
-  const textToShare = `📜 أصل لقب «آل مطارد»:\n\nلغةً: مشتق من «المطاردة»، وهو الفارس الكرار الشجاع الذي يطارد الأقران ثباتاً وفروسية في ميادين الدفاع.\n\nتاريخياً: ينتسب آل مطارد إلى قبيلة بني عمرو العريقة (من الأزد من قحطان)، وموطنهم التاريخي سراة بني عمرو والنماص، وتوارثوا اللقب عن جدهم الجامع فخراً وشرفاً.\n\nمنصة شجرة آل مطارد: ${location.href}`;
+  const textToShare = `📜 أصل لقب «آل مطارد»:\n\nلغةً: مشتق من «المُطارَدَة»، وهو الفارس الكرّار الشجاع الذي يُطارد الأقران ثباتاً وفروسية في ميادين الدفاع.\n\nتاريخياً: ينتسب آل مطارد إلى قبيلة بني عمرو العريقة (من الأزد من قحطان)، وموطنهم التاريخي سراة بني عمرو والنماص، وتوارثوا اللقب عن جدهم الجامع فخراً وشرفاً.\n\nمنصة شجرة آل مطارد: ${location.href}`;
 
   const shareBtn = $('#origin-share-btn');
   if (shareBtn) {
@@ -13277,7 +13277,7 @@ function photoTools() {
     document.head.appendChild(s);
   }));
 }
-const photoToolsFailed = e => { console.warn('[almatarid]', e); toast('تعذّر تحميل أداة الصور — تأكد من الاتصال وأعد المحاولة'); };
+const photoToolsFailed = e => { console.warn('[almatarid]', e); toast('تعذر تحميل أداة الصور — تأكد من الاتصال وأعد المحاولة'); };
 function openAiPhotoRestoreModal(url, memberId) { photoTools().then(() => photoRestoreModal(url, memberId), photoToolsFailed); }
 function openPhotoAnalysisModal(url, memberId) { photoTools().then(() => photoMeasureModal(url, memberId), photoToolsFailed); }
 
@@ -13563,8 +13563,8 @@ function openPhotoExifMapModal() {
                 city: photoCity,
                 x: coords ? coords.x : null,
                 y: coords ? coords.y : null,
-                dateTaken: exif?.dateTaken || 'غير مسجَّل في الصورة',
-                camera: [exif?.make, exif?.model].filter(Boolean).join(' ') || 'غير مسجَّل في الصورة',
+                dateTaken: exif?.dateTaken || 'غير مسجل في الصورة',
+                camera: [exif?.make, exif?.model].filter(Boolean).join(' ') || 'غير مسجل في الصورة',
                 lat: photoLat,
                 lng: photoLng,
                 isExifLive: isLive
@@ -13780,7 +13780,7 @@ function openTranscribeModal(initialTab = 'docs') {
         a.href = URL.createObjectURL(blob);
         a.download = `${String(activeItem.title || 'نص').replace(/[\\/:*?"<>|]/g, '_')}.txt`;
         a.click();
-        toast('💾 جاري تنزيل الملف النصي...');
+        toast('💾 جارٍ تنزيل الملف النصي...');
       };
     }
 
@@ -13937,7 +13937,7 @@ function openCemeteriesModal() {
 
                 ${relatedDeceased.length ? `
                   <div style="border-top:1px dashed var(--line);padding-top:6px;margin-top:2px">
-                    <div style="font-size:.74rem;color:var(--mut);margin-bottom:4px">من المتوفين المسجَّلة مدينتهم هنا (رحمهم الله) — لا يعني الدفن في هذه المقبرة:</div>
+                    <div style="font-size:.74rem;color:var(--mut);margin-bottom:4px">من المتوفين المسجلة مدينتهم هنا (رحمهم الله) — لا يعني الدفن في هذه المقبرة:</div>
                     <div style="display:flex;flex-wrap:wrap;gap:6px">
                       ${relatedDeceased.map(m => `
                         <button type="button" class="x" style="font-size:.76rem;color:var(--gold);font-weight:700;background:rgba(245,158,11,.08);padding:2px 8px;border-radius:4px" data-m04="profile" data-m04-id="${esc(m.id)}">
@@ -14265,7 +14265,7 @@ function openQrShareModal(targetMemberId = null) {
         a.download = `almatarid-qr-${activeMid || 'family'}-${Date.now()}.png`;
         a.href = canvas.toDataURL('image/png');
         a.click();
-        toast('💾 جاري تنزيل رمز QR...');
+        toast('💾 جارٍ تنزيل رمز QR...');
       };
     }
 
@@ -14542,7 +14542,7 @@ function openFamilyNewsModal(filterCat = 'all') {
   const POST_CATS = { grad: '🎓 إنجازات وتخرج', baby: '👶 مواليد', wedding: '💍 أفراح وزواجات', meet: '🤝 اجتماعات' }, COND = 'condolence', COND_LABEL = '🕊️ تعزية';
   /* fix27 (طلب المالك): الأخبار والتهاني قسم، والتعازي قسم — التصنيف وحده يحدد القسم، والقسم يحدد أزرار التفاعل والنصوص، فلا تظهر تعزية تحت «تهنئة وتبريك» */
   const SECS = {
-    news: { tab: '🎉 الأخبار والتهاني', intro: 'المساحة الاجتماعية المشتركة لأفراد أسرة آل مطارد لمشاركة الأخبار السارة، وتبريكات التخرج والمواليد والأفراح، وتغطيات الاجتماعات العائلية مع تفاعل مباشر من الأقارب.',
+    news: { tab: '🎉 الأخبار والتهاني', intro: 'المساحة الاجتماعية المشتركة لأفراد أسرة آل مطارد لمشاركة الأخبار السارّة، وتبريكات التخرج والمواليد والأفراح، وتغطيات الاجتماعات العائلية مع تفاعل مباشر من الأقارب.',
       add: '✍️ إضافة خبر أو منشور جديد', edit: '✏️ تعديل الخبر', posted: '✅ تم نشر الخبر على لوحة أخبار العائلة بنجاح!', edited: '✅ تم تعديل الخبر', empty: ['📰', 'لا توجد أخبار منشورة بعد — انشر أول خبر عائلي من زر «إضافة خبر أو منشور جديد».'],
       react: [['congrats', '❤️ تهنئة وتبريك'], ['proud', '👏 فخر واعتزاز'], ['dua', '🤲 دعاء بالبركة']], reacted: '❤️ تم تسجيل تفاعلك ومباركتك!',
       comments: 'تبريكات وتهاني الأقارب', ph: 'اكتب تهنئتك أو مباركتك...', aria: 'تهنئة على: ', ask: 'اكتب اسمك ليظهر مع التهنئة:', sent: '✅ تم نشر تهنئتك ومباركتك بنجاح!', wa: ['📰', 'منشور عبر لوحة أخبار عائلة آل مطارد'] },
@@ -14791,7 +14791,7 @@ function openFamilyVoteModal() {
       const code = S.code; await familyChain;
       if (!spGet('f:family_polls')) try { /* استطلاع لم يصل الخادم بعد: يبقى صوته معه في الطابور */
         const r = await rpc('secure_cast_vote', { p_passcode: code, p_poll_id: pid, p_option_id: opt, p_ballot_id: id, p_was: was || null, p_text: (extra && extra.text) || null, p_name: (extra && extra.name) || null });
-        if (!r || r.success === false) { toast('⚠️ لم يُسجَّل صوتك: ' + ((r && r.message) || 'حاول مرة أخرى')); return 'no'; }
+        if (!r || r.success === false) { toast('⚠️ لم يُسجل صوتك: ' + ((r && r.message) || 'حاول مرة أخرى')); return 'no'; }
         if (S.code !== code) return 'no';
         if (r.ballot_id && r.ballot_id !== id) { acct = { code, ids: { ...(acct.code === code ? acct.ids : {}), [pid]: r.ballot_id } }; if (userVotes[pid]) { delete userVotes[pid]; localStorage.setItem('almatarid_user_votes', JSON.stringify(userVotes)); } } /* الصوت القديم صار داخل صوت الحساب (was) */
         await syncLock('f:' + kind, async () => { spSet('f:' + kind, null); familyBase[kind] = famSig(r.items || []); familyWriteLocal(kind, r.items || []); });
@@ -15186,7 +15186,7 @@ function openCareersDirectoryModal() {
           }).join('') : `
             <div style="grid-column:1/-1;text-align:center;padding:40px 10px;color:var(--mut)">
               <div style="font-size:2rem;margin-bottom:8px">💼</div>
-              <div>لا توجد نتائج مطابقة لبحثك، جرب البحث بكلمة أخرى أو أضف تخصصك أعلاه!</div>
+              <div>لا توجد نتائج مطابقة لبحثك، جرّب البحث بكلمة أخرى أو أضف تخصصك أعلاه!</div>
             </div>
           `}
         </div>
@@ -15467,7 +15467,7 @@ function lifeStoryMilestones(m, d) {
 
   // Career/bio — only the recorded text, and never for living members shown to visitors
   if ((m.biography_story || m.bio) && !d.lh) {
-    list.push({ icon: '💼', title: 'السيرة والمسيرة كما دوّنت', periodText: 'من السيرة المدونة', location: loc, desc: m.biography_story || m.bio });
+    list.push({ icon: '💼', title: 'السيرة والمسيرة كما دُوّنت', periodText: 'من السيرة المدونة', location: loc, desc: m.biography_story || m.bio });
   }
 
   // Death / alive — conventional wording only, gender-aware
@@ -15793,7 +15793,7 @@ function openMemberStoriesModal(filterMemberId = null) {
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px">
-          <span style="font-size:.74rem;color:var(--mut)">القصص المدوّنة: <b>${allStories.length} قصة</b></span>
+          <span style="font-size:.74rem;color:var(--mut)">القصص المدونة: <b>${allStories.length} قصة</b></span>
         </div>
       </div>
     `;
@@ -16418,7 +16418,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                   <span style="display:flex;gap:6px;flex-wrap:wrap"><span class="fnews-tag" style="background:rgba(148,163,184,.12);color:${stColor};border:1px solid ${stColor}">${esc(meta.status)}</span>${meta.hidden ? '<span class="fnews-tag" style="background:rgba(248,113,113,.12);color:#f87171;border:1px solid #f87171">مخفية عن العائلة</span>' : ''}</span>
                 </div>
                 <div style="font-size:.8rem;color:var(--txt);line-height:1.7;margin-top:6px"><b>مهامها:</b> ${linkNames(meta.tasks)}</div>
-                <div style="font-size:.74rem;color:var(--mut);margin-top:2px">تاريخ التشكيل: ${meta.formedDate ? esc(dateShow(meta.formedDate)) : 'لم يُسجَّل بعد'} · الأعضاء الحاليون: ${commCur(c.key).length}</div>
+                <div style="font-size:.74rem;color:var(--mut);margin-top:2px">تاريخ التشكيل: ${meta.formedDate ? esc(dateShow(meta.formedDate)) : 'لم يُسجل بعد'} · الأعضاء الحاليون: ${commCur(c.key).length}</div>
                 ${canManageComm() ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
                   <button type="button" class="fstats-btn" data-comm-pres="${esc(c.key)}" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.74rem;padding:5px 10px">${pres ? 'تغيير الرئيس' : 'تعيين الرئيس'}</button>
                   <button type="button" class="fstats-btn" data-comm-add="${esc(c.key)}" style="font-size:.74rem;padding:5px 10px">➕ إضافة عضو</button>
@@ -16854,9 +16854,9 @@ function openFamilyFundModal() {
             <div style="font-size:.74rem;color:var(--mut);margin-top:2px">النسبة المحصلة إجمالاً من أهداف المبادرات</div>
           </div>
         </div>
-        <p style="font-size:.74rem;color:var(--mut);margin:2px 0 0">تفاصيل الصندوق (المبالغ والحساب) خاصة بالمالك وأمين الصندوق والمطلعين المعيّنين.</p>`}
+        <p style="font-size:.74rem;color:var(--mut);margin:2px 0 0">تفاصيل الصندوق (المبالغ والحساب) خاصة بالمالك وأمين الصندوق والمطّلعين المعيّنين.</p>`}
 
-        ${ctl ? fundTrustHtml(ctl) : (S.role === 'owner' ? `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:4px"><span style="font-size:.78rem;color:var(--mut)">👁️ المطلعون على التفاصيل: ${esc(fundViewerNames())}</span><button type="button" class="fstats-btn" id="btn-fund-viewers" style="padding:4px 10px;font-size:.74rem">👁️ إدارة المطلعين على التفاصيل</button></div>` : '')}
+        ${ctl ? fundTrustHtml(ctl) : (S.role === 'owner' ? `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:4px"><span style="font-size:.78rem;color:var(--mut)">👁️ المطّلعون على التفاصيل: ${esc(fundViewerNames())}</span><button type="button" class="fstats-btn" id="btn-fund-viewers" style="padding:4px 10px;font-size:.74rem">👁️ إدارة المطّلعين على التفاصيل</button></div>` : '')}
         ${qView ? `<button type="button" class="fstats-btn" id="btn-qatiya" style="background:var(--gold);color:#0f172a;font-weight:700;padding:8px 12px;font-size:.84rem">📅 القطّية السنوية</button>` : ''}
 
         <!-- Bank Account Card — يظهر فقط بعد أن يحدد المالك/المحرر الحساب البنكي الحقيقي للصندوق (ولا يظهر للعموم أصلاً) -->
@@ -16878,7 +16878,7 @@ function openFamilyFundModal() {
         </div>
         ` : `
         <div class="fund-bank-card" style="text-align:center;color:var(--mut);font-size:.84rem">
-          لم يُحدَّد حساب الصندوق البنكي بعد — ${ctl && ctl.has_treasurer ? 'يحدده أمين الصندوق' : 'يحدده المالك أو المحرر'} من هنا.
+          لم يُحدد حساب الصندوق البنكي بعد — ${ctl && ctl.has_treasurer ? 'يحدده أمين الصندوق' : 'يحدده المالك أو المحرر'} من هنا.
           ${familyPrivateWriteOk('fund_account') ? `<button type="button" class="fstats-btn" id="btn-set-account" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.78rem">🏛️ تحديد حساب الصندوق</button>` : ''}
         </div>
         `) : ''}
@@ -16905,7 +16905,7 @@ function openFamilyFundModal() {
                     </div>
 
                     <span class="fnews-tag" style="background:${isComp ? 'rgba(34,197,94,.15)' : 'rgba(245,158,11,.15)'};color:${isComp ? '#22c55e' : 'var(--gold)'};border:1px solid ${isComp ? '#22c55e' : 'var(--gold)'}">
-                      ${isComp ? '✅ مكتمل' : '⏳ جاري جمع المساهمات'}
+                      ${isComp ? '✅ مكتمل' : '⏳ جارٍ جمع المساهمات'}
                     </span>
                   </div>
 
@@ -16965,14 +16965,14 @@ function openFamilyFundModal() {
       viewersBtn.onclick = () => {
         const v = readFundViewers();
         const memOpts = [['', '— اختر من أفراد الشجرة —'], ...[...S.members].sort(byName).map(m => [m.id, cardLongName(m)])];
-        openForm('👁️ إدارة المطلعين على تفاصيل الصندوق', [
+        openForm('👁️ إدارة المطّلعين على تفاصيل الصندوق', [
           { k: 'treasurerId', label: 'أمين الصندوق (يرى التفاصيل)', type: 'select', opts: memOpts, val: v.treasurerId || '' },
           { k: 'viewer2', label: 'مطّلع إضافي (اختياري)', type: 'select', opts: memOpts, val: (v.extraIds || [])[0] || '' },
           { k: 'viewer3', label: 'مطّلع إضافي ثانٍ (اختياري)', type: 'select', opts: memOpts, val: (v.extraIds || [])[1] || '' }
         ], async d => {
           const extraIds = [d.viewer2, d.viewer3].filter(x => x && x !== d.treasurerId);
           localStorage.setItem('almatarid_fund_viewers', JSON.stringify({ treasurerId: d.treasurerId || '', extraIds }));
-          toast('✅ تم حفظ المطلعين على تفاصيل الصندوق');
+          toast('✅ تم حفظ المطّلعين على تفاصيل الصندوق');
           renderModal();
         });
       };
@@ -17059,7 +17059,7 @@ function openFamilyFundModal() {
         await familyPull('fund_campaigns');
         const cur = famDo(() => famEdit(CAMPS, cid, x => { x.raisedAmount = (Number(x.raisedAmount) || 0) + amt; }, allCampaigns));
         if (!cur) return;
-        toast(`جزاك الله خيراً يا ${donator}، سُجّلت ${amt.toLocaleString('ar-SA')} ر.س (المجموع ${cur.raisedAmount.toLocaleString('ar-SA')}) — تقبل الله مساهمتك المباركة! 🤲`);
+        toast(`جزاك الله خيراً يا ${donator}، سُجّلت ${amt.toLocaleString('ar-SA')} ر.س (المجموع ${cur.raisedAmount.toLocaleString('ar-SA')}) — تقبّل الله مساهمتك المباركة! 🤲`);
         renderModal();
       };
     });
@@ -17115,7 +17115,7 @@ function bindFundTrust(c, rerender) {
     ], async d => {
       const ids = [...new Set([d.v1, d.v2, d.v3].filter(Boolean))];
       const r = await rpc('secure_set_fund_access', { p_passcode: S.code, p_viewer_ids: ids, p_owner_view: d.ov === '1' });
-      if (!r || r.success === false) throw new Error((r && r.message) || 'تعذّر الحفظ');
+      if (!r || r.success === false) throw new Error((r && r.message) || 'تعذر الحفظ');
       toast('✅ حُفظت صلاحيات الاطلاع'); await after();
     });
   };
@@ -17124,12 +17124,12 @@ function bindFundTrust(c, rerender) {
     if (!d.u) throw new Error('اختر الأمين الجديد');
     if (!(await confirmDlg('بعد النقل لن ترى الصندوق ولا القطّية إلا إن أضافك الأمين الجديد مطّلعاً. متابعة؟'))) throw new Error('لم تُنقل الأمانة'); /* fix26: كان النموذج يُغلق بلا رسالة */
     const r = await rpc('secure_set_fund_treasurer', { p_passcode: S.code, p_user_id: d.u });
-    if (!r || r.success === false) throw new Error((r && r.message) || 'تعذّر النقل');
+    if (!r || r.success === false) throw new Error((r && r.message) || 'تعذر النقل');
     toast('✅ نُقلت الأمانة'); await after();
   });
   const as = $('#btn-fund-assign');
   if (as) as.onclick = () => verifyOwner2FA(() => openForm(c.has_treasurer ? '⚠️ تعيين أمين بدل الحساب المعطّل' : '🔐 تعيين أمين الصندوق', [
-    { k: 'raw', type: 'raw', html: `<p style="font-size:.78rem;color:var(--mut);line-height:1.6;margin:0">بعد التعيين يصبح الصندوق والقطّية بيد الأمين وحده، ولا ترى التفاصيل إلا إن سمح لك. التعيين يُسجَّل ويراه كل أفراد الأسرة.</p>` },
+    { k: 'raw', type: 'raw', html: `<p style="font-size:.78rem;color:var(--mut);line-height:1.6;margin:0">بعد التعيين يصبح الصندوق والقطّية بيد الأمين وحده، ولا ترى التفاصيل إلا إن سمح لك. التعيين يُسجل ويراه كل أفراد الأسرة.</p>` },
     { k: 'u', label: 'الأمين (حساب مستخدم مفعّل)', type: 'select', opts: [['', '— اختر —'], ...users], val: '' }
   ], async d => {
     if (!d.u) throw new Error('اختر الأمين');
@@ -17145,7 +17145,7 @@ const qatiyaRead = () => {
   qatiyaSeen.set(o, famObjSig({ ...o, amount: o.amount || null })); return o;
 };
 const qatiyaSeen = new WeakMap(); /* fix25: بصمة ما قرأته النافذة — نافذة مفتوحة منذ مدة تكتب ما غيّرته هي فقط، لا نسختها القديمة كاملة */
-const qatiyaSave = q => { try { localStorage.setItem(QATIYA_KEY, JSON.stringify(famMergeQatiya(qatiyaSeen.get(q), { ...q, updatedAt: Date.now() }, familyRead(QATIYA_KEY, null)))); qatiyaSeen.set(q, famObjSig({ ...q, amount: q.amount || null })); return true; } catch (e) { console.warn('[almatarid]', e); toast('⚠️ تعذّر الحفظ — مساحة الجهاز ممتلئة'); return false; } };
+const qatiyaSave = q => { try { localStorage.setItem(QATIYA_KEY, JSON.stringify(famMergeQatiya(qatiyaSeen.get(q), { ...q, updatedAt: Date.now() }, familyRead(QATIYA_KEY, null)))); qatiyaSeen.set(q, famObjSig({ ...q, amount: q.amount || null })); return true; } catch (e) { console.warn('[almatarid]', e); toast('⚠️ تعذر الحفظ — مساحة الجهاز ممتلئة'); return false; } };
 /* جوال سعودي → 9665xxxxxxxx (وإلا '') */
 const saPhone = s => { let p = String(s || '').replace(/\D/g, ''); if (p.startsWith('00')) p = p.slice(2); if (/^05\d{8}$/.test(p)) p = '966' + p.slice(1); else if (/^5\d{8}$/.test(p)) p = '966' + p; return /^9665\d{8}$/.test(p) ? p : ''; };
 const qatiyaDuePassed = q => { if (!q.due) return false; const d = new Date(q.due + 'T23:59:59'); return !isNaN(d) && Date.now() > d.getTime(); };
@@ -17183,13 +17183,13 @@ function openQatiyaModal(filter = 'all') {
         ${b('id="q-back"', '↩ الصندوق')}
       </div>
       <div class="fund-bank-card" style="display:flex;flex-direction:column;gap:4px;font-size:.8rem">
-        <div>المبلغ المعتاد: <b>${n(q.amount)} ريال</b> · موعد السداد: <b>${esc(q.due ? dateShow(q.due) : 'لم يُحدَّد')}</b>${qatiyaDuePassed(q) ? ' <span style="color:#ef4444">(انقضى)</span>' : ''}</div>
-        <div>المستلم: <b>${esc(q.receiver.name || 'لم يُحدَّد')}</b>${q.receiver.phone ? ` · <span dir="ltr">${esc(q.receiver.phone)}</span>` : ''}${q.receiver.iban ? ` · <span dir="ltr" style="font-family:monospace">${esc(q.receiver.iban)}</span>` : ''}</div>
+        <div>المبلغ المعتاد: <b>${n(q.amount)} ريال</b> · موعد السداد: <b>${esc(q.due ? dateShow(q.due) : 'لم يُحدد')}</b>${qatiyaDuePassed(q) ? ' <span style="color:#ef4444">(انقضى)</span>' : ''}</div>
+        <div>المستلم: <b>${esc(q.receiver.name || 'لم يُحدد')}</b>${q.receiver.phone ? ` · <span dir="ltr">${esc(q.receiver.phone)}</span>` : ''}${q.receiver.iban ? ` · <span dir="ltr" style="font-family:monospace">${esc(q.receiver.iban)}</span>` : ''}</div>
         ${W ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${b('id="q-settings"', '✏️ تعديل الإعدادات')}${b('id="q-cycle"', '🔄 دورة جديدة')}</div>` : ''}
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px">
         ${['paid', 'late', 'exempt', 'due'].map(s => `<div class="fund-stat-box"><div style="font-size:1.1rem;font-weight:700;color:${QST[s][1]}">${cnt(s)}</div><div style="font-size:.72rem;color:var(--mut)">${QST[s][0]}</div></div>`).join('')}
-        <div class="fund-stat-box"><div style="font-size:1rem;font-weight:700;color:var(--gold)">${n(collected)} / ${n(expected)}</div><div style="font-size:.72rem;color:var(--mut)">المحصّل من المستحق (ريال)</div></div>
+        <div class="fund-stat-box"><div style="font-size:1rem;font-weight:700;color:var(--gold)">${n(collected)} / ${n(expected)}</div><div style="font-size:.72rem;color:var(--mut)">المحصل من المستحق (ريال)</div></div>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         ${[['all', 'الكل'], ['late', 'المتأخرون'], ['due', 'لم يُسدَّد'], ['paid', 'المسدِّدون'], ['exempt', 'المعفون']].map(([k, l]) => b(`data-qf="${k}"`, l, filter === k ? 'background:var(--gold);color:#0f172a;font-weight:700' : '')).join('')}
@@ -17559,7 +17559,7 @@ function openBlankTreeModal() {
       a.href = URL.createObjectURL(blob);
       a.download = `almatarid-blank-tree-${depth}gen.svg`;
       a.click();
-      toast('📄 جاري تنزيل ملف SVG المتجهي للطباعة...');
+      toast('📄 جارٍ تنزيل ملف SVG المتجهي للطباعة...');
     };
 
     // Download PNG
@@ -17580,7 +17580,7 @@ function openBlankTreeModal() {
         a.href = canvas.toDataURL('image/png');
         a.download = `almatarid-blank-tree-${depth}gen.png`;
         a.click();
-        toast('💾 جاري تنزيل الصورة عالية الدقة للطباعة...');
+        toast('💾 جارٍ تنزيل الصورة عالية الدقة للطباعة...');
       };
       img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
     };
@@ -17999,7 +17999,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
       a.href = URL.createObjectURL(blob);
       a.download = `almatarid-report-${reportType}-${Date.now()}.csv`;
       a.click();
-      toast('📊 جاري تنزيل ملف الإكسل (CSV)...');
+      toast('📊 جارٍ تنزيل ملف الإكسل (CSV)...');
     };
 
     // WhatsApp share
@@ -18401,7 +18401,7 @@ function openExportTreeMediaModal() {
       a.href = URL.createObjectURL(blob);
       a.download = `almatarid-tree-${activeScope}-${activeTheme}.svg`;
       a.click();
-      toast('📄 جاري تنزيل ملف SVG المتجهي للشجرة...');
+      toast('📄 جارٍ تنزيل ملف SVG المتجهي للشجرة...');
     };
 
     // Download PNG — مع حماية من فشل التحويل عند صور بعيدة (canvas ملوث) وبديل تنزيل SVG
@@ -18409,7 +18409,7 @@ function openExportTreeMediaModal() {
       const code = buildTreeExportSvg(activeScope, activeTheme, showPhotos);
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.onerror = () => { toast('تعذّر تحويل الصورة إلى PNG — جرّب تنزيل ملف SVG بدلاً منه'); };
+      img.onerror = () => { toast('تعذر تحويل الصورة إلى PNG — جرّب تنزيل ملف SVG بدلاً منه'); };
       img.onload = () => {
         try {
           /* fix26: للمتصفحات حدٌّ لأبعاد الصورة (أضيق على الجوال)، وتجاوزه كان ينزّل ملفاً فارغاً مع رسالة نجاح */
@@ -18423,10 +18423,10 @@ function openExportTreeMediaModal() {
           canvas.toBlob(blob => {
             if (!blob || blob.size < 100) { toast('⚠️ الشجرة أكبر من حد الصورة في هذا المتصفح — نزّل ملف SVG أو اختر فرعاً واحداً'); return; }
             const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-            toast(k < 0.7 ? '💾 نُزّلت الصورة مصغّرة لعرض الشجرة الكبير — للوضوح نزّل ملف SVG أو اختر فرعاً واحداً' : '💾 جاري تنزيل صورة PNG عالية الدقة للشجرة...');
+            toast(k < 0.7 ? '💾 نُزّلت الصورة مصغّرة لعرض الشجرة الكبير — للوضوح نزّل ملف SVG أو اختر فرعاً واحداً' : '💾 جارٍ تنزيل صورة PNG عالية الدقة للشجرة...');
           }, 'image/png');
         } catch (e) { console.warn('[almatarid]', e);
-          toast('تعذّر تحويل الصورة إلى PNG (صور بعيدة بلا إذن مشاركة) — جرّب تنزيل ملف SVG بدلاً منه');
+          toast('تعذر تحويل الصورة إلى PNG (صور بعيدة بلا إذن مشاركة) — جرّب تنزيل ملف SVG بدلاً منه');
         }
       };
       img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(code)));
@@ -18441,8 +18441,8 @@ function openExportTreeMediaModal() {
         a.href = URL.createObjectURL(blob);
         a.download = `almatarid-tree-${activeScope}.ged`;
         a.click();
-        toast('📜 جاري تنزيل ملف GEDCOM...');
-      } catch (e) { console.warn('[almatarid]', e); toast('تعذّر إنشاء ملف GEDCOM'); }
+        toast('📜 جارٍ تنزيل ملف GEDCOM...');
+      } catch (e) { console.warn('[almatarid]', e); toast('تعذر إنشاء ملف GEDCOM'); }
     };
 
     // WhatsApp share
@@ -18538,7 +18538,7 @@ const EN_PHRASES = [
   ['جميع الأسماء','All Names'],['ابحث في الأسماء','Search names'],['لوحة الشرف','Honor Board'],
   ['مستكشف القرابة','Kinship Explorer'],['الشخص الأول','First person'],['الشخص الثاني','Second person'],
   ['اختر شخصين لمعرفة صلة القرابة بينهما','Choose two people to see their relationship'],
-  ['تُحسب من النسب المسجّل في الشجرة، وهي تقريبية','Calculated from the recorded lineage; approximate'],
+  ['تُحسب من النسب المسجل في الشجرة، وهي تقريبية','Calculated from the recorded lineage; approximate'],
   ['الجد المشترك','Common ancestor'],['نفس الشخص','Same person'],['لا يوجد جد مشترك في الشجرة','No common ancestor in the tree'],
   ['البحث المتقدم وتصفية شجرة العائلة','Advanced Search & Filtering'],['فرع العائلة','Family branch'],
   ['جميع الفروع','All branches'],['المدينة / الإقامة','City / Residence'],['جميع المدن','All cities'],
@@ -18599,7 +18599,7 @@ const EN_PHRASES = [
   ['شبكة العلاقات الشاملة','Relationship Network'],['المخططات البديلة لشجرة العائلة','Alternative Charts'],
   ['استيراد الأعضاء دفعة واحدة','Bulk Member Import'],['تصدير إكسل','Export Excel'],
   ['بطاقات التهاني والتعازي','Greeting & Condolence Cards'],['بطاقات التهاني','Congratulation Cards'],['بطاقات التعازي','Condolence Cards'],['افتح سجله في الشجرة','Open their record in the tree'],['لوحة جودة البيانات وتصحيحها التلقائي','Data Quality Board'],
-  ['تلميحات واقتراحات إكمال الشجرة','Tree Completion Hints'],['كل الأشخاص','Everyone'],['بلا صورة','No photo'],['بلا سنة ميلاد','No birth year'],['بلا مدينة','No city'],['بلا أبناء مسجّلين','No children recorded'],
+  ['تلميحات واقتراحات إكمال الشجرة','Tree Completion Hints'],['كل الأشخاص','Everyone'],['بلا صورة','No photo'],['بلا سنة ميلاد','No birth year'],['بلا مدينة','No city'],['بلا أبناء مسجلين','No children recorded'],
   ['الصورة الشخصية','Personal photo'],['ينقصه','Missing'],['ينقصها','Missing'],['إكمال البيانات','Complete the record'],['رفع صورة','Upload photo'],['عرض في الشجرة','Show in tree'],['عرض المزيد','Show more'],
   ['اختر التاريخ من التقويم','Pick a date from the calendar'],['اختر اليوم والوقت','Pick the day and time'],['أو اختر اليوم من التقويم (هجري أو ميلادي)','Or pick the day from the calendar (Hijri or Gregorian)'],
   ['هجري','Hijri'],['ميلادي','Gregorian'],['مسح التاريخ','Clear date'],['صباحاً','AM'],['مساءً','PM'],['تقرير النواقص لكل فرع','Per-Branch Gaps Report'],
