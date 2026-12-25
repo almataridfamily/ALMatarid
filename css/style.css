@@ -1650,3 +1650,7 @@ button.tv-card{cursor:pointer}
 /* 105) fix43: سؤال تفعيل الإشعارات بعد التعريف بالنفس */
 .push-ask p{line-height:1.8;margin:6px 0}
 .push-ask .row{margin:14px 0 8px}
+
+/* 106) fix45: نتيجة تجربة الإشعار على الجهاز نفسه */
+.wp-help{font-size:.86rem;line-height:1.8;margin:6px 0;color:var(--txt)}
+#wp-msg:empty{display:none}

@@ -12201,6 +12201,36 @@ function pushKeyIsCurrent(sub) {
   const now = urlBase64ToUint8Array(VAPID_PUBLIC_KEY), had = new Uint8Array(k);
   return had.length === now.length && had.every((x, i) => x === now[i]);
 }
+/* fix45: نوع الجهاز يُحفظ مع اشتراكه، فيُعرف أي جهاز سُجّل. تابلت أندرويد في وضع سطح المكتب يعرّف نفسه «لينكس» */
+function pushDevice() {
+  const ua = navigator.userAgent, touch = navigator.maxTouchPoints > 1;
+  const os = /iPhone/.test(ua) ? 'آيفون' : /iPad/.test(ua) || (navigator.platform === 'MacIntel' && touch) ? 'آيباد' : /Android/.test(ua) ? 'أندرويد'
+    : /Linux/.test(ua) ? (touch ? 'أندرويد (وضع سطح المكتب)' : 'لينكس') : /Windows/.test(ua) ? 'ويندوز' : /Mac/.test(ua) ? 'ماك' : 'جهاز آخر';
+  return os + (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true ? '، من أيقونة التطبيق' : '');
+}
+const PUSH_ON = 'almatarid_push_on', PUSH_SYNC = 'almatarid_push_synced';
+const pushMark = sub => [new Date().toDateString(), codeTag(S.code), localStorage.getItem('almatarid_me_id') || '', sub.endpoint.slice(-24)].join('|');
+async function savePush(sub) {
+  const meId = (() => { try { return localStorage.getItem('almatarid_me_id'); } catch (e) { console.warn('[almatarid]', e); return null; } })();
+  const meName = meId && S.byId.get(meId) ? S.byId.get(meId).full_name : null;
+  const r = await rpc('secure_save_push_subscription', { p_passcode: S.code, p_subscription: { ...sub.toJSON(), device: pushDevice() }, p_name: meName });
+  if (r && r.success !== false) try { localStorage.setItem(PUSH_ON, '1'); localStorage.setItem(PUSH_SYNC, pushMark(sub)); } catch (e) { console.warn('[almatarid]', e); }
+  return r;
+}
+/* fix45: مرة في اليوم لكل جهاز مشترك: يُحدَّث اسمه ونوعه في الخادم، ويُعاد الاشتراك إن أسقطه المتصفح والإذن قائم.
+   كان يبقى «مفعّلة» على الشاشة والخادم لا يعرف الجهاز. من ألغى الإشعارات بنفسه لا يُعاد */
+async function syncPush() {
+  try {
+    if (CFG.DEMO || !S.code || !S.role || S.role === 'visitor' || S.offline || !pushEnv().supported || Notification.permission !== 'granted') return;
+    const code = S.code, on = localStorage.getItem(PUSH_ON) === '1';
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(() => r(null), 5000))]); if (!reg) return;
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && !pushKeyIsCurrent(sub)) { if (!on) return; await sub.unsubscribe(); sub = null; }
+    if (!sub) { if (!on) return; sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) }); }
+    if (S.code !== code || localStorage.getItem(PUSH_SYNC) === pushMark(sub)) return;
+    await savePush(sub);
+  } catch (e) { console.warn('[almatarid]', e); }
+}
 async function enablePush() {
   if (CFG.DEMO) { toast('إشعارات Push تعمل مع القاعدة الحقيقية فقط.'); return false; }
   try {
@@ -12209,10 +12239,8 @@ async function enablePush() {
     const reg = await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(() => r(null), 5000))]); if (!reg) throw new Error('تعذر تجهيز الإشعارات — أعد تحميل الصفحة ثم أعد المحاولة');
     const old = await reg.pushManager.getSubscription(); if (old && !pushKeyIsCurrent(old)) await old.unsubscribe(); /* fix30: اشتراك بمفتاح سابق لا يصله شيء */
     const subscription = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) });
-    const meId = (() => { try { return localStorage.getItem('almatarid_me_id'); } catch (e) { console.warn('[almatarid]', e); return null; } })();
-    const meName = meId && S.byId.get(meId) ? S.byId.get(meId).full_name : null;
     let r = null;
-    try { r = await rpc('secure_save_push_subscription', { p_passcode: S.code, p_subscription: subscription.toJSON(), p_name: meName }); }
+    try { r = await savePush(subscription); }
     finally { if (!r || r.success === false) await subscription.unsubscribe().catch(() => {}); } /* fix30: لا تظهر «مفعّلة» والخادم لم يحفظ */
     if (!r || r.success === false) throw new Error((r && r.message) || 'تعذّر حفظ الاشتراك');
     toast('🔔 تم تفعيل الإشعارات على هذا الجهاز');
@@ -12231,6 +12259,7 @@ let _pushAskT = null;
 function schedulePushAsk(tries = 0) {
   clearTimeout(_pushAskT);
   const code = S.code;
+  if (!tries) syncPush();
   _pushAskT = setTimeout(async () => {
     try { if (localStorage.getItem('almatarid_push_asked')) return; } catch (e) { return; }
     const { supported, iosTab } = pushEnv(), stop = () => !S.code || S.code !== code || !S.role || S.role === 'visitor' || S.offline;
@@ -12252,22 +12281,58 @@ function schedulePushAsk(tries = 0) {
     yes.onclick = async () => { if (iosTab) { openWebPushModal(); return; } yes.disabled = true; if (!await enablePush() && yes.isConnected) $('#profile').close(); };
   }, tries ? 1500 : 2500);
 }
+/* fix45: أين يُسمح بظهور الإشعار على هذا الجهاز، فالموقع لا يستطيع تجاوز منع الجهاز */
+function pushHelp() {
+  const d = pushDevice();
+  return /آيفون|آيباد/.test(d) ? 'افتح: الإعدادات، ثم الإشعارات، ثم «آل مطارد»، واسمح بالإشعارات واللافتات. وأوقف وضع التركيز.'
+    : /أندرويد/.test(d) ? `افتح: الإعدادات، ثم التطبيقات، ثم ${/أيقونة/.test(d) ? '«آل مطارد» (وإن لم تجده فالمتصفح)' : 'المتصفح (Chrome)'}، ثم الإشعارات، وفعّلها كلها. وأوقف «عدم الإزعاج»، واجعل بطارية المتصفح «غير مقيّدة».`
+    : 'اسمح بإشعارات المتصفح من إعدادات النظام، وأوقف «عدم الإزعاج».';
+}
+/* fix45: تجربة على الجهاز الذي بيد المالك وحده. تفرّق بين قبول الخدمة، ووصول الإشعار إلى الجهاز، ومنع الجهاز لظهوره */
+async function testPush(btn, msg) {
+  const say = t => { if (msg.isConnected) msg.textContent = t; };
+  btn.disabled = true; say('جارٍ إرسال التجربة إلى هذا الجهاز…');
+  try {
+    const sub = await getPushSubscription(); if (!sub) throw new Error('هذا الجهاز غير مشترك، فعّل الإشعارات أولاً');
+    const saved = await savePush(sub); if (!saved || saved.success === false) throw new Error((saved && saved.message) || 'تعذّر حفظ الاشتراك');
+    const a = { p_passcode: S.code, p_endpoint: sub.endpoint }, r = await rpc('secure_test_push', a);
+    if (!r || !r.success) throw new Error((r && r.message) || 'رفض الخادم');
+    let x = null;
+    for (let i = 0; i < 20 && msg.isConnected; i++) {
+      await new Promise(ok => setTimeout(ok, 1500));
+      x = await rpc('secure_test_push', { ...a, p_ref: r.ref }).catch(() => x);
+      if (x && x.state === 'accepted') say('قبلته خدمة الإشعارات، وبانتظار تأكيد هذا الجهاز…');
+      if (x && ['shown', 'error', 'rejected'].includes(x.state)) break;
+    }
+    const st = x && x.state;
+    say(st === 'shown' ? '✅ وصل الإشعار إلى هذا الجهاز وسلّمه لنظام الإشعارات. إن لم تره فالجهاز يمنع ظهوره. ' + pushHelp()
+      : st === 'error' ? '⚠️ وصل الإشعار ومنع الجهاز عرضه. ' + pushHelp()
+      : st === 'rejected' ? `⚠️ رفضته خدمة الإشعارات (${x.code || 'بلا رد'}). ألغِ الاشتراك من هنا ثم فعّله من جديد.`
+      : st === 'accepted' ? '⏳ قبلته خدمة الإشعارات ولم يصل إلى هذا الجهاز بعد. ' + pushHelp()
+      : '⚠️ لم يصل رد دالة الإرسال. أعد المحاولة بعد دقيقة.');
+  } catch (e) { say('⚠️ ' + (_fnMissing(e) ? 'التجربة تحتاج تحديث الخادم أولاً' : (e && e.message) || 'تعذّرت التجربة')); }
+  btn.disabled = false;
+}
 async function openWebPushModal() {
   const { supported, iosTab } = pushEnv();
   const found = supported ? await getPushSubscription() : null;
   const sub = found && pushKeyIsCurrent(found) ? found : null;
+  const denied = supported && Notification.permission === 'denied';
   const status = iosTab ? 'تحتاج فتح الموقع من الشاشة الرئيسية' : !supported ? 'متصفحك لا يدعم إشعارات الويب'
-    : sub ? 'مفعّلة على هذا الجهاز ✅' : 'غير مفعّلة على هذا الجهاز';
+    : denied ? 'ممنوعة من إعدادات هذا الجهاز ⚠️' : sub ? 'مفعّلة على هذا الجهاز ✅' : 'غير مفعّلة على هذا الجهاز';
   showInfo(`<h2>📲 إشعارات المتصفح</h2>
     <p class="sub">الحالة: <b>${esc(status)}</b></p>
     ${iosTab ? '<p style="font-size:.86rem;color:var(--txt);line-height:1.8">على الآيفون والآيباد: اضغط زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية»، ثم افتح الموقع من أيقونته وفعّل الإشعارات من هنا. يلزم الإصدار 16.4 أو أحدث.</p>' : ''}
     <p style="font-size:.82rem;color:var(--txt);line-height:1.7">عند تفعيلها تصلك الإشعارات التي ترسلها إدارة الموقع على هذا الجهاز حتى والموقع مغلق. الإذن يُطلب من المتصفح، ويمكن إلغاؤه في أي وقت من إعدادات المتصفح أو من هنا.</p>
+    ${denied ? `<p class="wp-help">${pushHelp()}</p>` : ''}
+    ${sub && !denied && S.role === 'owner' ? '<div class="row adm"><button type="button" id="wp-test">🧪 جرّب على هذا الجهاز</button></div><p id="wp-msg" class="wp-help" role="status"></p>' : ''}
     ${!supported ? '' : `<div class="row adm">
       ${sub ? '<button type="button" class="danger" id="wp-off">🔕 إلغاء الاشتراك</button>' : '<button type="button" id="wp-on">🔔 تفعيل الإشعارات</button>'}
       <button type="button" class="ghost" id="wp-close">إغلاق</button>
     </div>`}
     ${S.role === 'owner' ? '<div class="row adm"><button type="button" class="ghost" id="wp-send">📣 إرسال إشعار للمشتركين</button></div>' : ''}`);
   const sendBtn = $('#wp-send'); if (sendBtn) sendBtn.onclick = () => verifyOwner2FA(openPushSend);
+  const testBtn = $('#wp-test'); if (testBtn) testBtn.onclick = () => testPush(testBtn, $('#wp-msg'));
   const closeBtn = $('#wp-close'); if (closeBtn) closeBtn.onclick = () => $('#profile').close();
   const onBtn = $('#wp-on');
   if (onBtn) onBtn.onclick = enablePush;
@@ -12275,6 +12340,7 @@ async function openWebPushModal() {
   if (offBtn) offBtn.onclick = async () => {
     try {
       const s = await getPushSubscription();
+      try { localStorage.removeItem(PUSH_ON); localStorage.removeItem(PUSH_SYNC); } catch (e) { console.warn('[almatarid]', e); }
       if (s) {
         await s.unsubscribe();
         try { await rpc('secure_delete_push_subscription', { p_passcode: S.code, p_endpoint: s.endpoint }); } catch (e) { console.warn('[almatarid]', e); /* يبقى السجل ويُحذف عند أول إرسال فاشل */ }
@@ -12320,7 +12386,17 @@ async function openPushSend(toRem) {
       if (!r || !r.success || r.state === 'pending') continue;
       if (r.state === 'done') {
         const miss = (r.failed || 0) + (r.skipped || 0), gone = r.expired || 0;
-        say(`${r.sent ? `✅ أُرسل إلى ${dev(r.sent)}.` : '⚠️ لم يصل إلى أي جهاز.'}${gone ? ` ألغى ${dev(gone)} الاشتراك.` : ''}${miss ? ` تعذّر الإرسال إلى ${dev(miss)}.` : ''}`);
+        const base = `${r.sent ? `✅ أُرسل إلى ${dev(r.sent)}.` : '⚠️ لم يصل إلى أي جهاز.'}${gone ? ` ألغى ${dev(gone)} الاشتراك.` : ''}${miss ? ` تعذّر الإرسال إلى ${dev(miss)}.` : ''}`;
+        say(base);
+        /* fix45: «أُرسل» تعني قبول خدمة الإشعارات. وما بعدها إيصال الأجهزة نفسها */
+        let x = r;
+        for (let k = 0; r.sent && r.tracked && k < 8 && msg.isConnected; k++) {
+          say(base + (x.shown ? ` تأكّد وصوله إلى ${dev(x.shown)}.` : ' بانتظار تأكيد الأجهزة…'));
+          if (x.shown >= r.sent) break;
+          await new Promise(ok => setTimeout(ok, 2000));
+          const y = await rpc('secure_push_info', { p_passcode: S.code, p_send_id: id }).catch(() => null); if (y && y.state === 'done') x = y;
+          if (k === 7) say(base + (x.shown ? ` تأكّد وصوله إلى ${dev(x.shown)} حتى الآن.` : ' لم يؤكد أي جهاز وصوله بعد. قد يكون الجهاز مغلقاً، أو لم يفتح الموقع بعد آخر تحديث.'));
+        }
       } else say(r.state === 'failed' ? '⚠️ لم يُرسل: رفضت دالة الإرسال الطلب.' : '⚠️ لم تصل نتيجة الإرسال. انظر جهازك قبل الإعادة.');
       return; /* يبقى الزر معطلاً حتى تُفتح النافذة من جديد، منعاً للتكرار */
     }
