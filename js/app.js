@@ -10447,6 +10447,41 @@ function getMajorBranches() {
   return list;
 }
 
+/* fix48 (فكرة المالك): تفرّع الفروع — إذا بقي في المستوى فرع واحد ظاهر وله أبناء، ثبت في الشريط وخرجت منه فروع أبنائه، وهكذا جيلاً بعد جيل.
+   عرضٌ على هذا الجهاز فقط: لا يُحفظ ولا يُرسل شيء. path = الفروع الثابتة، وall = مستويات الشريط من أبناء المؤسس فنازلاً. */
+const branchKids = m => (S.kids.get(m.id) || []).flatMap(c => c.name_masked ? branchKids(c) : [c]); /* كما تعرضهم الشجرة */
+function branchLevels() {
+  const path = [], all = [getMajorBranches().map(b => b.root)];
+  while (path.length < 40) {
+    const vis = all[all.length - 1].filter(k => !S.hiddenBranches.has(k.id)), kids = vis.length === 1 ? branchKids(vis[0]) : [];
+    if (!kids.length) break;
+    path.push(vis[0]); all.push(kids);
+  }
+  return { path, all };
+}
+/* إلى أي مستوى يرجع الضغط على فرع ثابت: أقرب مستوى عنده أو فوقه فيه إخوة مخفيون، و-1 إن لم يوجد */
+const branchBackLevel = ({ all }, i) => { while (i >= 0 && !all[i].some(k => S.hiddenBranches.has(k.id))) i--; return i; };
+const branchLabel = m => gen(m) <= 2 ? `فرع ${m.full_name}` : cardName(m);
+
+/* بعد كل ضغطة: يُرسم الشريط، وإن ثبت فرع جديد فُتحت بطاقته وصارت وسط العرض وأبناؤه تحتها */
+function applyBranches(msg) {
+  const bar = $('#branch-visibility-bar'), before = S._branchDepth || 0;
+  updateBranchVisibilityBar();
+  const { path } = branchLevels(), last = path[path.length - 1];
+  path.forEach(p => S.open.add(p.id));
+  render(true);
+  if (bar && path.length !== before) bar.scrollLeft = $('#branch-chips-list').scrollLeft = 0;
+  if (last) focusBranch(last.id);
+  toast(last && path.length > before ? `🌿 بقي «${branchLabel(last)}» وحده، وظهرت فروع أبنائه` : msg);
+}
+function focusBranch(id) {
+  if (S.view !== 'graph') { document.querySelector(`#tree [data-p="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' }); return; }
+  const p = S._pos?.get(id), vp = $('#vp'), st = $('#stage'); if (!p || !S._X) return;
+  const w = vp.clientWidth, h = vp.clientHeight, sw = st.offsetWidth * V.k, top = 12 + 40 * V.k;
+  V.x = w / 2 - (S._X(p.x) + W / 2) * V.k; if (sw <= w) V.x = Math.min(w - sw, Math.max(0, V.x));
+  V.y = Math.min(Math.max(top, (h - st.offsetHeight * V.k) / 2), Math.max(top - p.y * V.k, h - 24 - (p.y + 2 * H + GY) * V.k)); setT();
+}
+
 function updateBranchVisibilityBar() {
   const bar = $('#branch-visibility-bar');
   const chipsList = $('#branch-chips-list');
@@ -10459,36 +10494,42 @@ function updateBranchVisibilityBar() {
   }
 
   bar.style.display = 'flex';
-  chipsList.innerHTML = branches.map(b => {
-    const isHidden = S.hiddenBranches.has(b.id);
-    return `
-      <button type="button" class="branch-chip ${isHidden ? 'hidden-branch' : 'active'}" data-branch-toggle="${esc(b.id)}" title="${isHidden ? 'انقر لإظهار هذا الفرع' : 'انقر لإخفاء هذا الفرع'}">
+  const lv = branchLevels(), { path, all } = lv, last = all[all.length - 1];
+  const inBar = new Set(all.flat().map(k => k.id)); /* لا يبقى مخفياً من لا زر له في الشريط */
+  S.hiddenBranches.forEach(id => { if (!inBar.has(id)) S.hiddenBranches.delete(id); });
+  S._branchDepth = path.length; bar.classList.toggle('deep', path.length > 0);
+  const act = document.activeElement, d = chipsList.contains(act) ? act.dataset : null, refocus = d && (d.branchToggle || d.branchOnly || d.branchUp);
+  chipsList.innerHTML = path.map((p, i) => `
+      <button type="button" class="branch-stay" data-branch-up="${esc(p.id)}" ${branchBackLevel(lv, i) < 0 ? 'disabled' : `title="انقر للرجوع وإظهار إخوته"`}>${branchBackLevel(lv, i) < 0 ? '' : '<span aria-hidden="true">↩</span> '}${esc(branchLabel(p))}</button><span class="branch-sep" aria-hidden="true">‹</span>`).join('') + last.map(k => {
+    const isHidden = S.hiddenBranches.has(k.id), chip = `
+      <button type="button" class="branch-chip ${isHidden ? 'hidden-branch' : 'active'}" data-branch-toggle="${esc(k.id)}" title="${isHidden ? 'انقر لإظهار هذا الفرع' : 'انقر لإخفاء هذا الفرع'}">
         <span>${isHidden ? '👁️‍🗨️' : '👁️'}</span>
-        <span>${esc(b.name)}</span>
-      </button>
-    `;
+        <span>${esc(branchLabel(k))}</span>
+      </button>`;
+    return last.length > 3 && !isHidden ? `<span class="branch-duo">${chip}<button type="button" class="branch-only" data-branch-only="${esc(k.id)}" title="${esc(isEn() ? 'Show only this branch' : `إظهار ${branchLabel(k)} وحده وإخفاء إخوته`)}">${isEn() ? 'Only' : 'وحده'}</button></span>` : chip;
   }).join('');
+  if (refocus) { const q = CSS.escape(refocus); (chipsList.querySelector(`[data-branch-toggle="${q}"],[data-branch-up="${q}"]:not(:disabled)`) || chipsList.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true }); }
 }
 
 function toggleBranch(branchId) {
-  if (S.hiddenBranches.has(branchId)) {
-    S.hiddenBranches.delete(branchId);
-    toast('تم إظهار الفرع');
-  } else {
-    S.hiddenBranches.add(branchId);
-    toast('تم إخفاء الفرع من الشجرة');
-  }
-  updateBranchVisibilityBar();
-  render(true);
+  const show = S.hiddenBranches.delete(branchId);
+  if (!show) S.hiddenBranches.add(branchId);
+  applyBranches(show ? 'تم إظهار الفرع' : 'تم إخفاء الفرع من الشجرة');
 }
 
 function isolateBranch(branchId) {
-  const branches = getMajorBranches();
-  S.hiddenBranches = new Set(branches.filter(b => b.id !== branchId).map(b => b.id));
-  updateBranchVisibilityBar();
-  render(true);
-  const target = branches.find(b => b.id === branchId);
-  toast(`🌿 تم عزل وعرض «${target ? target.name : ''}» فقط`);
+  const { all } = branchLevels(), i = Math.max(0, all.findIndex(L => L.some(k => k.id === branchId))), target = S.byId.get(branchId);
+  all.slice(i).flat().forEach(k => S.hiddenBranches.delete(k.id));
+  all[i].forEach(k => { if (k.id !== branchId) S.hiddenBranches.add(k.id); });
+  applyBranches(`🌿 تم عزل وعرض «${target ? branchLabel(target) : ''}» فقط`);
+}
+
+/* الضغط على فرع ثابت: يرجع إلى مستواه ويُظهر إخوته */
+function branchUp(branchId) {
+  const lv = branchLevels(), i = branchBackLevel(lv, lv.path.findIndex(p => p.id === branchId));
+  if (i < 0) return;
+  lv.all.slice(i).flat().forEach(k => S.hiddenBranches.delete(k.id));
+  applyBranches('رجعت إلى الفروع السابقة');
 }
 
 function showAllBranches() {
@@ -10571,9 +10612,10 @@ function openBranchTreesModal() {
 }
 
 document.addEventListener('click', e => {
-  const chip = e.target.closest('[data-branch-toggle]');
+  const chip = e.target.closest('[data-branch-toggle],[data-branch-only],[data-branch-up]');
   if (chip) {
-    toggleBranch(chip.dataset.branchToggle);
+    const d = chip.dataset;
+    if (d.branchOnly) isolateBranch(d.branchOnly); else if (d.branchUp) branchUp(d.branchUp); else toggleBranch(d.branchToggle);
     return;
   }
 });
@@ -11637,6 +11679,7 @@ function applyLanguage(lang) {
   if (branchTitle) branchTitle.textContent = t.branchTrees;
   const branchVisAll = $('#branch-vis-all');
   if (branchVisAll) branchVisAll.textContent = t.showAll;
+  updateBranchVisibilityBar();
 
   if (typeof stats === 'function' && S.members) stats();
   if (typeof syncToggles === 'function') syncToggles();

@@ -1496,7 +1496,7 @@ header.has-more .ttl p{width:0;min-width:100%;white-space:nowrap;overflow:hidden
   header .ttl{flex:1 0 auto}
   header .ttl h1{white-space:nowrap}
   header .ttl p{width:0;min-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  header .verse-banner{flex:0 1 110px;min-width:0}
+  header .verse-banner{flex:999 1 0;min-width:0;max-width:110px} /* fix48: تأخذ الباقي فقط، فلا تُنزل زر الدخول سطراً (تابلت 641–717) */
   header #feat{order:9;flex:1 0 100%;justify-content:center}
 }
 
@@ -1694,3 +1694,18 @@ button.tv-card{cursor:pointer}
   .zoom button,.zoom button.zfit,.zoom button.zme{width:auto!important;height:40px;min-height:40px;line-height:1.1;font-size:.7rem}
   #toast{bottom:calc(66px + env(safe-area-inset-bottom))}
 }
+
+/* 107) fix48: تفرّع الفروع — الفرع الثابت ذهبي، وبعده فروع أبنائه، و«وحده» لصيقة باسم الفرع */
+.branch-vis-bar>*,.branch-chips-list>*{flex:none}
+.branch-stay{background:var(--gold);border:1px solid var(--gold);color:#1c1204;font-weight:800;border-radius:16px;padding:3px 12px;font-size:.78rem;cursor:pointer}
+.branch-stay:disabled{opacity:1;cursor:default}
+.branch-sep{color:var(--gold);font-size:1.1rem;line-height:1}
+.branch-duo{display:inline-flex;border:1px solid var(--gold);border-radius:16px;background:rgba(245,158,11,.15);overflow:hidden}
+.branch-duo .branch-chip{border:0;border-radius:0;background:transparent}
+.branch-duo button{min-height:34px}
+.branch-only{border:0;border-radius:0;border-inline-start:1px solid rgba(245,158,11,.45);background:transparent;color:var(--txt);font-size:.74rem;padding:3px 10px;cursor:pointer}
+@media(pointer:coarse){.branch-vis-bar{padding-block:2px}.branch-vis-bar button{min-height:44px;border-radius:22px}.branch-vis-bar .branch-duo{border-radius:22px}.branch-vis-bar .branch-duo button{min-height:42px;border-radius:0}} /* لمس 44 بارتفاع الشريط نفسه */
+.branch-stay:focus-visible,.branch-duo button:focus-visible{outline:3px solid #fde68a;outline-offset:-3px}
+/* الأسماء وحدها تتمرّر والزر بجانبها — لا position:sticky: في محرك Safari يبقى الزر اللاصق في موضعه القديم حين تقل الفروع فيغطي فرعاً */
+@media(min-width:641px){.branch-vis-bar.deep{overflow:hidden}.branch-vis-bar.deep .branch-chips-list{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:thin}.branch-vis-bar.deep .branch-chip:focus-visible{outline-offset:-3px}}
+@media(max-width:640px){.branch-vis-bar.deep .branch-vis-title{display:none}}
