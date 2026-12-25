@@ -1754,6 +1754,7 @@ function syncToggles() {
   const mg = $('#m-genstep'); if (mg) mg.textContent = prefHidden('alm_genstep') ? '👁️ إظهار عداد الأجيال' : '🙈 إخفاء عداد الأجيال';
   const ms = $('#m-stats'); if (ms) ms.textContent = prefHidden('alm_stats') ? '👁️ إظهار الإحصائيات' : '🙈 إخفاء الإحصائيات';
   const mc = $('#m-ctl'); if (mc) mc.textContent = prefHidden('alm_ctl') ? '👁️ إظهار أزرار الفتح والطي' : '🙈 إخفاء أزرار الفتح والطي';
+  const mb = $('#m-branchbar'); if (mb) mb.textContent = prefHidden('alm_branchbar') ? '👁️ إظهار شريط الفروع' : '🙈 إخفاء شريط الفروع';
 }
 $('#btn-gen-plus').onclick = () => setGenCap(visibleMaxGen(true) + 1);
 $('#btn-gen-minus').onclick = () => setGenCap(visibleMaxGen(true) - 1);
@@ -3167,6 +3168,7 @@ $('#m-names').onclick = menuClose(() => { $('#profile-body').innerHTML = ''; nam
 $('#m-genstep').onclick = menuClose(() => { setPrefHidden('alm_genstep', !prefHidden('alm_genstep')); syncToggles(); });
 $('#m-stats').onclick = menuClose(() => { setPrefHidden('alm_stats', !prefHidden('alm_stats')); syncToggles(); });
 $('#m-ctl').onclick = menuClose(() => { setPrefHidden('alm_ctl', !prefHidden('alm_ctl')); syncToggles(); });
+$('#m-branchbar').onclick = menuClose(() => toggleBranchBar());
 
 /* ---------- خريطة انتشار العائلة والمدن (فرع تجربة) ---------- */
 const CITY_COORDS = {
@@ -5756,6 +5758,7 @@ const FEATURES = [
   { key: 'network-graph', btn: '#m-network-graph', cat: 'charts', name: '🕸️ مخطط شبكة علاقات', desc: 'شبكة القرابة الكاملة في مخطط واحد' },
   { key: 'anc-desc-filter', btn: '#m-anc-desc', cat: 'charts', name: '🎯 عرض أسلاف فقط / نسل فقط', desc: 'تصفية الشجرة على أسلاف شخص أو نسله' },
   { key: 'member-directory', btn: '#m-member-directory', cat: 'charts', name: '📖 دليل أعضاء كامل', desc: 'قائمة كل الأعضاء مرتبة بالجيل والأبجدية' },
+  { key: 'branch-bar', btn: null, cat: 'charts', kind: 'setting', def: true, /* fix50: إخفاؤه من الجدول يخفيه عن الجميع؛ وزر «إخفاء شريط الفروع» في الإدارة لجهاز صاحبه وحده */ name: '🌿 شريط فروع الشجرة', desc: 'الشريط فوق الشجرة لإظهار الفروع وإخفائها — إخفاؤه هنا يخفيه عن العائلة كلها' },
   { key: 'branch-trees', btn: '#m-branch-trees', cat: 'charts', name: '🌿 أشجار منفصلة لكل فرع', desc: 'عرض فرع واحد مع إخفاء/إظهار الفروع' },
   { key: 'reorder-tree', btn: '#m-reorder-tree', cat: 'charts', name: '↕️ إعادة ترتيب بالسحب والإفلات', desc: 'ترتيب الأبناء بالسحب (مالك/محرر/فرع)' },
   { key: 'antique-map', btn: '#m-antique-map', cat: 'charts', name: '🗺️ طبقة خرائط تاريخية', desc: 'خرائط قديمة فوق الخريطة الحالية' },
@@ -5890,7 +5893,7 @@ const MENU_ONLY = {
   '#m-wlink': () => canEdit(), /* ربط الزوجات: مالك/محرر/members.edit */
   '#m-family': () => canEdit() || hasPerm('members.familyEditor'),
   '#m-branch-perms': () => ['owner', 'editor', 'branch'].includes(S.role),
-  '#m-genstep': () => canEdit(), '#m-stats': () => canEdit(), '#m-ctl': () => canEdit() /* مفاتيح عرض داخل قائمة الإدارة */
+  '#m-genstep': () => canEdit(), '#m-stats': () => canEdit(), '#m-ctl': () => canEdit(), '#m-branchbar': () => canEdit() && featOn('branch-bar') /* مفاتيح عرض داخل قائمة الإدارة */
 };
 /* أسطح خارج قائمة الأقسام تتبع ميزتها نفسها: إخفاء الميزة يخفي سطحها معها */
 const FEAT_SURFACES = {
@@ -5915,6 +5918,7 @@ function applyFeatureVisibility() {
   });
   Object.entries(MENU_ONLY).forEach(([sel, ok]) => { const b = $(sel); if (b) b.hidden = !ok(); });
   Object.entries(FEAT_SURFACES).forEach(([sel, key]) => { const b = $(sel); if (b) b.hidden = !(featOn(key) && featRoleOk(featByKey(key))); });
+  syncBranchBar(); /* fix50 */
   const ml = $('#m-lang-toggle'); if (ml) ml.hidden = true; /* تقرير 18 ديسمبر — البند 2: زر اللغة في الشريط العلوي فقط */
   /* قائمة الإدارة تظهر إن ظهر أي بند فيها؛ ومجموعة أقسام كل أزرارها مخفية لا تظهر */
   const adm = $('#adm-menu');
@@ -6004,7 +6008,7 @@ function openFeaturesTable(keepSec) {
     if (fs.length) return fs.filter(f => shown(f) && (core === null || isCore(f) === core)).map(rows).join('');
     return core === false ? '' : menuRow(id);
   };
-  const admIds = ['m-export', 'm-annpost', 'm-push-send', 'm-push-rem', 'm-inbox', 'm-branches', 'm-log', 'm-brep', 'm-snap', 'm-backups', 'm-settings', 'm-users', 'm-wlink', 'm-branch-perms', 'm-genstep', 'm-stats', 'm-ctl'];
+  const admIds = ['m-export', 'm-annpost', 'm-push-send', 'm-push-rem', 'm-inbox', 'm-branches', 'm-log', 'm-brep', 'm-snap', 'm-backups', 'm-settings', 'm-users', 'm-wlink', 'm-branch-perms', 'm-genstep', 'm-stats', 'm-ctl', 'm-branchbar'];
   /* إصلاح 14: قسم الإدارة للمالك والمحرر وأصحاب صلاحيات الإدارة فقط — لا لمسؤول الفرع ولا العائلة */
   const admOk = S.role === 'owner' || canEdit() || (S.role === 'user' && (S.perms || []).length > 0); /* صفوفه نفسها مفلترة بحراس أدوارها */
   const secs = [];
@@ -10493,6 +10497,18 @@ function focusBranch(id) {
   V.y = Math.min(Math.max(top, (h - st.offsetHeight * V.k) / 2), Math.max(top - p.y * V.k, h - 24 - (p.y + 2 * H + GY) * V.k)); setT();
 }
 
+/* fix50 (طلب المالك): إخفاء شريط الفروع — مفتاح الميزات للعائلة كلها، وزر الإدارة أو 🙈 على الشريط لهذا الجهاز وحده.
+   وعند الإخفاء تعود الفروع المخفية ظاهرة، فلا يبقى فرع غائب بلا زر يعيده */
+function branchBarOn() { return featOn('branch-bar') && !prefHidden('alm_branchbar'); }
+function syncBranchBar() {
+  const was = S._branchBarOn, on = S._branchBarOn = branchBarOn();
+  if (was && !on && S.hiddenBranches.size) { S.hiddenBranches.clear(); applyBranches(); } else updateBranchVisibilityBar();
+}
+function toggleBranchBar() {
+  const hide = !prefHidden('alm_branchbar');
+  setPrefHidden('alm_branchbar', hide); syncToggles(); syncBranchBar();
+  toast(hide ? '🙈 أُخفي شريط الفروع على جهازك. لإرجاعه: الأقسام ← الإدارة ← إظهار شريط الفروع' : '👁️ ظهر شريط الفروع');
+}
 function updateBranchVisibilityBar() {
   const bar = $('#branch-visibility-bar'), pathBox = $('#branch-path');
   const chipsList = $('#branch-chips-list');
@@ -10504,7 +10520,8 @@ function updateBranchVisibilityBar() {
     return;
   }
 
-  bar.style.display = 'flex';
+  bar.style.display = branchBarOn() ? 'flex' : 'none';
+  const hideBtn = $('#branch-vis-hide'); if (hideBtn) hideBtn.hidden = !canEdit(); bar.classList.toggle('own', canEdit());
   const lv = branchLevels(), { path, all } = lv, last = all[all.length - 1];
   const inBar = new Set(all.flat().map(k => k.id)); /* لا يبقى مخفياً من لا زر له في الشريط */
   S.hiddenBranches.forEach(id => { if (!inBar.has(id)) S.hiddenBranches.delete(id); });
@@ -10632,6 +10649,7 @@ document.addEventListener('click', e => {
   }
 });
 
+const branchVisHide = $('#branch-vis-hide'); if (branchVisHide) branchVisHide.onclick = () => toggleBranchBar();
 const branchVisAll = $('#branch-vis-all');
 if (branchVisAll) branchVisAll.onclick = showAllBranches;
 
@@ -11410,6 +11428,7 @@ MENU_EN = {
   'm-genstep': '👁️ Generations Counter',
   'm-stats': '👁️ Statistics',
   'm-ctl': '👁️ Expand/Collapse Buttons',
+  'm-branchbar': '👁️ Branches Strip',
   'm-cities': '🗺️ Family Spread & Cities Map',
   'm-fullstats': '📊 Full Family Statistics',
   'm-names': '📋 All Names',
@@ -11514,6 +11533,7 @@ FEATURES_EN = {
   'network-graph': ['🕸️ Relationship Network Chart', 'The full kinship network in one chart'],
   'anc-desc-filter': ['🎯 Ancestors-Only / Descendants-Only View', 'Filter the tree to one person’s ancestors or descendants'],
   'member-directory': ['📖 Full Members Directory', 'List of all members sorted by generation and alphabet'],
+  'branch-bar': ['🌿 Tree Branches Strip', 'The strip above the tree to show or hide branches — hiding it here hides it for the whole family'],
   'branch-trees': ['🌿 Separate Trees per Branch', 'Show one branch with show/hide for family branches'],
   'reorder-tree': ['↕️ Drag-and-Drop Reordering', 'Reorder children by dragging (owner/editor/branch)'],
   'antique-map': ['🗺️ Historical Map Overlay', 'Old maps over the current map'],

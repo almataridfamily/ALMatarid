@@ -1722,3 +1722,10 @@ button.tv-card{cursor:pointer}
 .branch-vis-bar.deep .branch-chips-list{padding-bottom:4px}
 @media(pointer:coarse){.branch-vis-bar.deep button{min-height:40px;border-radius:20px}.branch-vis-bar.deep .branch-duo button{min-height:40px;border-radius:0}.branch-vis-bar.deep .branch-chips-list{padding-bottom:0;scrollbar-width:none}.branch-vis-bar.deep .branch-chips-list::-webkit-scrollbar{display:none}}
 @media(max-width:640px){.branch-vis-bar.deep .branch-vis-title{display:none}}
+/* fix50: زر إخفاء الشريط للمالك — على الجوال يكفي زر الأدوات 🎛️ وقائمة الإدارة، فلا يزاحم الأسماء */
+#branch-vis-hide{min-width:34px;padding-inline:6px;font-size:.95rem;line-height:1}
+@media(pointer:coarse){#branch-vis-hide{min-width:44px}}
+@media(max-width:640px){#branch-vis-hide{display:none}}
+/* والأسماء وحدها تتمرّر إن ضاق السطر، فيبقى «إظهار الكل» و🙈 داخل الشاشة؛ وعلى التابلت الطولي يُفسح العنوان مكانه للزر */
+@media(min-width:641px){.branch-vis-bar:not(.deep) .branch-chips-list{min-width:0;flex-shrink:1;overflow-x:auto;scrollbar-width:none}.branch-vis-bar:not(.deep) .branch-chips-list::-webkit-scrollbar{display:none}}
+@media(min-width:641px) and (max-width:760px){.branch-vis-bar.own:not(.deep) .branch-vis-title{display:none}}
