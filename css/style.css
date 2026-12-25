@@ -1742,3 +1742,7 @@ dialog .bd{white-space:normal;max-width:100%;line-height:1.6;display:inline-bloc
 /* fix58: معاينة تصدير الشجرة تظهر كاملة بعرض النافذة، والسمة المختارة تتميّز */
 #export-preview-container svg{display:block;width:100%;height:auto}
 #btn-exp-dark:not(.active),#btn-exp-light:not(.active){background:transparent!important;color:var(--txt)!important;border:1px solid var(--line)!important}
+/* fix59: مساحة لمس أوسع دون تغيير الشكل (زر طي الفرع على البطاقة وإغلاق تلميح التثبيت وأزرار الترتيب) */
+@media(pointer:coarse){.gn .tg:not(.dot)::after{content:"";position:absolute;inset:-6px -6px -10px}
+  #pwa-hint .ph-x{position:relative}#pwa-hint .ph-x::after{content:"";position:absolute;inset:-10px}
+  .dnd-btn{width:36px;height:36px}}
