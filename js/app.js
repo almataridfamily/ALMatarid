@@ -1869,7 +1869,7 @@ async function getBundle(code) { /* fix26: S.code لا يتغير إلا بعد 
 }
 /* م-1 (الجولة 11): بوابة 2FA تشمل أيضاً حذف عضو، وتعيين/إلغاء مسؤول فرع،
    ورمز قراءة فرع، وأعلام الميزات، وأمين الأسرة. */
-const _TWOFA_GATED = new Set(['secure_set_access_mode', 'secure_set_women_names_visible', 'secure_set_family_code', 'secure_set_editor_code', 'secure_restore_snapshot', 'secure_set_owner_2fa_pin', 'secure_delete_member', 'secure_set_branch_editor', 'secure_clear_branch_editor', 'secure_set_branch_read_code', 'secure_set_feature_flags', 'secure_send_push', 'secure_set_family_secretary', 'secure_merge_members', 'secure_list_app_users', 'secure_save_app_user', 'secure_delete_app_user', 'secure_list_women_codes', 'secure_issue_women_code', 'secure_revoke_women_code', 'secure_set_fund_treasurer']);
+const _TWOFA_GATED = new Set(['secure_set_access_mode', 'secure_set_women_names_visible', 'secure_set_family_code', 'secure_set_editor_code', 'secure_restore_snapshot', 'secure_set_owner_2fa_pin', 'secure_delete_member', 'secure_set_branch_editor', 'secure_clear_branch_editor', 'secure_set_branch_read_code', 'secure_set_feature_flags', 'secure_send_push', 'secure_set_event_reminder', 'secure_set_family_secretary', 'secure_merge_members', 'secure_list_app_users', 'secure_save_app_user', 'secure_delete_app_user', 'secure_list_women_codes', 'secure_issue_women_code', 'secure_revoke_women_code', 'secure_set_fund_treasurer']);
 async function op(name, args, demo) {
   if (CFG.DEMO) { demo(); index(); render(); return { success: true }; }
   const withToken = _TWOFA_GATED.has(name) && _owner2faServerReady;
@@ -5119,7 +5119,7 @@ async function openSnapshots() {
     items = r.items || [];
   } catch (e) { console.warn('[almatarid]', e); if (/تعذر الاتصال|انتهت مهلة/.test((e && e.message) || '')) return toast(e.message); rpcMissing = true; } /* fix26: انقطاع الشبكة ليس نقصاً في القاعدة */
   const row = s => `<div class="evrow"><div><b>لقطة رقم ${esc(s.id)} — ${esc(s.label || '')}</b><small>${esc(new Date(s.created_at).toLocaleString('ar-SA-u-ca-gregory', { dateStyle: 'medium', timeStyle: 'short' }))} · ${s.members} فردًا · ${s.wives} زوجة · ${s.events} مناسبة</small></div><button class="ghost" data-restore="${esc(s.id)}" data-label="${esc(s.label || '')}">↩ استعادة</button></div>`;
-  showInfo(`<h2>📸 اللقطات الاحتياطية</h2><p class="sub">تُحفظ آخر 20 لقطة تلقائيًا في القاعدة.</p>
+  showInfo(`<h2>📸 اللقطات الاحتياطية</h2><p class="sub">تُحفظ آخر 20 لقطة تلقائية في القاعدة. واللقطات اليدوية تبقى دائمًا.</p>
     ${rpcMissing ? '<p class="sub">قائمة اللقطات تحتاج تشغيل SQL التجريبي (02_trial_additions.sql) — يمكنك أخذ لقطة جديدة فقط الآن.</p>' : ''}
     <div class="row"><button id="snap-new">📸 لقطة جديدة الآن</button></div>
     ${items ? (items.map(row).join('') || '<p class="sub">لا توجد لقطات بعد.</p>') : ''}`);
@@ -12249,7 +12249,9 @@ async function openPushSend() {
     <label class="fl">العنوان (حتى 60 حرفاً)<input id="ps-title" type="text" maxlength="60" autocomplete="off" value="🌳 شجرة آل مطارد"></label>
     <label class="fl">النص (حتى 200 حرف)<textarea id="ps-body" rows="4" maxlength="200"></textarea></label>
     <p id="ps-msg" role="status" style="font-size:.86rem;line-height:1.7;min-height:1.7em"></p>
-    <div class="row adm"><button type="button" id="ps-go"${none ? ' disabled' : ''}>📣 إرسال</button></div>`);
+    <div class="row adm"><button type="button" id="ps-go"${none ? ' disabled' : ''}>📣 إرسال</button></div>
+    <div id="ps-rem" class="ps-rem" hidden></div>`);
+  pushReminderBox();
   const go = $('#ps-go'), msg = $('#ps-msg'), say = t => { if (msg.isConnected) msg.textContent = t; else toast(t); };
   go.onclick = async () => {
     const title = $('#ps-title').value.trim(), body = $('#ps-body').value.trim();
@@ -12275,6 +12277,32 @@ async function openPushSend() {
     }
     say('⏳ أُرسل الطلب ولم تصل النتيجة بعد. انظر جهازك قبل الإعادة.');
   };
+}
+/* fix41: التذكير التلقائي قبل المناسبة بيوم. الخادم يرسله (ملف 37)، وهنا التشغيل والإيقاف وحالته فقط */
+async function pushReminderBox() {
+  const box = $('#ps-rem'); if (!box) return;
+  let r;
+  try { r = CFG.DEMO ? { success: true, enabled: false, next: { title: '🔔 غداً: اجتماع الأسرة', body: 'الخميس 29 يوليو، الساعة 9:00 صباحاً', send_at: '2027-07-28T15:00:00Z' } } : await rpc('secure_get_event_reminder', { p_passcode: S.code }); }
+  catch (e) { if (!_fnMissing(e) && box.isConnected) { box.hidden = false; box.textContent = '⚠️ تعذّر جلب حالة التذكير التلقائي.'; } return; } /* قبل تشغيل ملفه: لا يظهر شيء */
+  if (!r || !r.success || !box.isConnected) return;
+  const when = x => new Date(x).toLocaleString('ar-u-ca-gregory-nu-latn', { timeZone: 'Asia/Riyadh', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+  const draw = () => {
+    box.hidden = false;
+    box.innerHTML = `<h3>⏰ التذكير التلقائي <span class="ps-st${r.enabled ? ' on' : ''}">${r.enabled ? 'يعمل' : 'متوقف'}</span></h3>
+      <p class="sub">إشعار لكل المشتركين قبل كل مناسبة بيوم، الساعة 6 مساءً.</p>
+      ${r.hidden ? '<p class="sub">⚠️ قسم المناسبات مخفي عن الأفراد، فلن يُرسل تذكير حتى تُظهره.</p>' : ''}
+      ${r.next ? `<div class="ps-next"><b>${esc(r.next.title)}</b><span>${esc(r.next.body)}</span><small>${r.enabled && !r.hidden ? 'يُرسل' : 'موعده لو كان يعمل'}: ${esc(when(r.next.send_at))}</small></div>` : '<p class="sub">لا توجد مناسبة قادمة.</p>'}
+      ${r.last ? `<p class="sub">آخر تذكير: ${esc(r.last.title)}، ${esc(when(r.last.at))}</p>` : ''}
+      <div class="row adm"><button type="button" class="ghost" id="ps-rem-go">${r.enabled ? '⏸️ إيقاف التذكير' : '▶️ تشغيل التذكير'}</button></div>`;
+    $('#ps-rem-go').onclick = async e => {
+      const b = e.currentTarget, on = !r.enabled; b.disabled = true;
+      if (on && !await confirmDlg('تشغيل التذكير التلقائي؟\nيصل إشعار لكل المشتركين قبل كل مناسبة بيوم دون أن تضغط شيئاً، وتوقفه من هنا متى شئت.')) { b.disabled = false; return; }
+      try { r = CFG.DEMO ? { ...r, enabled: on } : await op('secure_set_event_reminder', { p_passcode: S.code, p_enabled: on }, () => {}); toast(on ? '⏰ التذكير التلقائي يعمل الآن' : 'أُوقف التذكير التلقائي'); }
+      catch (x) { toast('⚠️ لم يُحفظ: ' + (x.message || 'رفض الخادم')); }
+      if (box.isConnected) draw();
+    };
+  };
+  draw();
 }
 const mWebPush = $('#m-web-push');
 if (mWebPush) mWebPush.onclick = menuClose(() => openWebPushModal());
