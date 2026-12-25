@@ -1739,3 +1739,6 @@ dialog .bd{white-space:normal;max-width:100%;line-height:1.6;display:inline-bloc
 /* fix57: على الهاتف الطولي أزرار التكبير وتلميح التثبيت أصغر فلا تغطي البطاقات */
 @media(max-width:640px) and (orientation:portrait){.zoom{gap:6px}.zoom button{width:40px;min-width:40px;min-height:40px}.zoom button.zfit,.zoom button.zme{width:52px;height:46px;min-height:46px;font-size:.64rem;line-height:1.2;padding:2px}
   #pwa-hint{padding:6px 10px;gap:8px;font-size:.76rem}#pwa-hint img{width:32px;height:32px}#pwa-hint .ph-t{line-height:1.35}}
+/* fix58: معاينة تصدير الشجرة تظهر كاملة بعرض النافذة، والسمة المختارة تتميّز */
+#export-preview-container svg{display:block;width:100%;height:auto}
+#btn-exp-dark:not(.active),#btn-exp-light:not(.active){background:transparent!important;color:var(--txt)!important;border:1px solid var(--line)!important}

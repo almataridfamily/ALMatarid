@@ -998,7 +998,7 @@ const gen = m => { if (m._g) return m._g; let n = 1, p = S.byId.get(m.father_id)
 /* getSubtree: كل أفراد فرع تحت جذر (الجذر أولاً ثم النسل بترتيب BFS) — تستخدمها التقارير (43) والتصدير (44) */
 const getSubtree = id => { const root = S.byId.get(id); if (!root) return []; const out = [root]; const q = [root.id]; const seen = new Set([root.id]); while (q.length) { const cur = q.shift(); for (const k of (S.kids.get(cur) || [])) { if (!seen.has(k.id)) { seen.add(k.id); out.push(k); q.push(k.id); } } } return out; };
 /* printHtml: طباعة محتوى نافذة منبثقة عبر نافذة طباعة مخصصة — لأن CSS الطباعة العام يخفي الـ dialog فيخفي محتواها */
-function printHtml(title, bodyHtml, css = '') { const w = window.open('', '_blank'); if (!w) { toast('اسمح بالنوافذ المنبثقة للطباعة'); return; } w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:sans-serif;padding:16px;color:#000;background:#fff}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px 8px;text-align:right;font-size:13px}h1,h2,h3{color:#92400e}svg{max-width:100%;height:auto}${css}</style></head><body>${bodyHtml}</body></html>`); w.document.close(); w.focus(); setTimeout(() => w.print(), 300); }
+function printHtml(title, bodyHtml, css = '') { const w = window.open('', '_blank'); if (!w) { toast('اسمح بالنوافذ المنبثقة للطباعة'); return; } w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:sans-serif;padding:16px;color:#000;background:#fff}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px 8px;text-align:right;font-size:13px}h1,h2,h3{color:#92400e}svg{max-width:100%;height:auto}${css}</style></head><body>${bodyHtml}</body></html>`); w.document.close(); w.focus(); let done; const go = () => { if (!done) { done = 1; w.print(); } }; w.addEventListener('load', () => setTimeout(go, 300)); setTimeout(go, 4000); }
 /* اسم البطاقة: الجيلان الأول والثاني بالاسم الكامل، ومن الثالث فأحدث الاسم الأول فقط (بلا سلسلة الأب) */
 const shortName = m => {
   const f = S.byId.get(m.father_id); if (!f) return m.full_name;
@@ -4851,14 +4851,8 @@ $('#m-3d-view').onclick = menuClose(() => open3dView());
 
 /* ---------- تصدير الشجرة PDF والطباعة ومحرر المشجر الجداري (فرع تجربة) ---------- */
 function openPdfExport() {
-  const roots = S.roots || [];
   const maxGen = Math.max(1, ...S.members.map(gen));
-
-  const branchOpts = [
-    ['all', 'الشجرة كاملة (كافة الفروع والأجيال)'],
-    ...roots.map(r => [r.id, `فرع: ${r.full_name}`])
-  ];
-
+  const branchOpts = [['all', 'الشجرة كاملة (كافة الفروع والأجيال)'], ...exportBranches()];
   const html = `
     <div class="pdf-export-box">
       <div class="fstats-head">
@@ -4915,6 +4909,7 @@ function openPdfExport() {
         </div>
       </div>
 
+      <p class="sub" id="pdf-pages" role="status" style="text-align:center;font-weight:700"></p>
       <div class="pdf-action-row">
         <button type="button" id="btn-do-print" style="background:var(--gold);color:#1c1204;font-weight:700">
           🖨️ طباعة / حفظ كـ PDF
@@ -4935,9 +4930,15 @@ function openPdfExport() {
 
   /* fix26: القوائم الأربع كانت بلا أثر — تُطبع بطاقات الشاشة كما هي، والملف المتجهي خطوط بلا أسماء. كلاهما الآن من مشجر التصدير نفسه */
   const treeSvg = () => buildTreeExportSvg($('#pdf-scope').value, 'light', true, { maxGen: +$('#pdf-gen').value, frame: $('#pdf-theme').value === 'royal' }), scopeName = () => $('#pdf-scope').selectedOptions[0].textContent;
+  /* A4 وA3 تُقسَّم صفحاتٍ مقروءة، وA0 لوحة واحدة — المقاسات بالمليمتر بعد هامش 8 */
+  const PAPER = { A4: ['A4 landscape', 281, 193], A3: ['A3 landscape', 404, 280], A0: ['1189mm 841mm', 1173, 824] };
+  const sheets = () => { const v = $('#pdf-size').value, [, W, H] = PAPER[v]; return buildTreePages($('#pdf-scope').value, { maxGen: +$('#pdf-gen').value, frame: $('#pdf-theme').value === 'royal' }, true, W, H, v !== 'A0'); };
+  const countPages = () => { const n = sheets().length; $('#pdf-pages').textContent = n === 1 ? 'ستُطبع في صفحة واحدة' : `ستُطبع في ${n} صفحات: نظرة عامة ثم صفحة لكل فرع`; };
+  ['#pdf-scope', '#pdf-gen', '#pdf-size'].forEach(q => $(q).addEventListener('change', countPages));
+  countPages();
   $('#btn-do-print').onclick = () => {
-    const size = { A4: 'A4 landscape', A3: 'A3 landscape', A0: '1189mm 841mm' }[$('#pdf-size').value];
-    printHtml('شجرة آل مطارد — ' + scopeName(), treeSvg().replace(/^<\?xml[^>]*>\s*/, ''), `@page{size:${size};margin:8mm}html,body{margin:0;padding:0}svg{display:block;width:100%;height:auto;max-height:100vh}`);
+    const [size, W, H] = PAPER[$('#pdf-size').value];
+    printHtml('شجرة آل مطارد — ' + scopeName(), sheets().map(x => `<div class="pg">${x.replace(/^<\?xml[^>]*>\s*/, '')}</div>`).join(''), `@page{size:${size};margin:8mm}html,body{margin:0;padding:0}.pg{width:${W}mm;height:${H}mm;overflow:hidden;break-after:page}.pg:last-child{break-after:auto}.pg svg{display:block;width:100%;height:100%}`);
   };
   $('#btn-export-svg').onclick = () => {
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([treeSvg()], { type: 'image/svg+xml;charset=utf-8' })), download: `al-matarid-wall-tree-${new Date().toISOString().slice(0, 10)}.svg` });
@@ -18107,128 +18108,185 @@ function buildGedcom(scope = 'all') {
 }
 
 /* ---------- 100) تصدير الشجرة كصورة PNG أو ملف SVG (فرع تجربة) ---------- */
-function buildTreeExportSvg(scope = 'all', theme = 'dark', showPhotos = true, opts = {}) { /* opts: maxGen أقصى جيل، frame=false بلا إطارات */
-  // Determine members to include
-  let membersToInclude = S.members;
-  if (scope !== 'all') {
-    membersToInclude = getSubtree(scope);
+/* fix58: مشجر التصدير متراص — من لا ذرية له يُرصّ عموداً تحت أبيه بدل صف واحد لكل جيل كان عرضه آلاف البكسلات،
+   والطباعة على A4/A3 تُقسَّم صفحةً لكل فرع حتى يبقى الاسم مقروءاً */
+const TREE_W = 150, TREE_GAP = 16, TREE_DROP = 40, TREE_LEAF = 8, TREE_TRUNK = 14;
+let _textCtx;
+const textW = (t, font) => { _textCtx ||= document.createElement('canvas').getContext('2d'); _textCtx.font = font; return _textCtx.measureText(t).width; };
+function wrapName(name, maxW) {
+  const out = []; let line = '';
+  for (const w of String(name).split(/\s+/)) {
+    const next = line ? line + ' ' + w : w;
+    if (line && textW(next, 'bold 13px sans-serif') > maxW) { out.push(line); line = w; } else line = next;
   }
-  if (opts.maxGen) membersToInclude = membersToInclude.filter(m => gen(m) <= opts.maxGen);
-
-  const isDark = (theme === 'dark');
-  const bgColor = isDark ? '#06101e' : '#ffffff';
-  const textColor = isDark ? '#f8fafc' : '#0f172a';
-  const cardBg = isDark ? '#0f172a' : '#fffbeb';
-  const borderColor = '#b45309';
-  const goldColor = '#f59e0b';
-  const lineColor = isDark ? '#d97706' : '#92400e';
-
-  // Calculate layout coordinates
-  // Root members (no father_id in set)
-  const roots = membersToInclude.filter(m => !m.father_id || !membersToInclude.some(x => x.id === m.father_id));
-  const nodeW = 150, nodeH = 55;
-  const colGap = 28, rowGap = 65;
-
-  // Level assignment
-  const levels = new Map();
-  function assignLevel(m, lvl) {
-    if (!levels.has(lvl)) levels.set(lvl, []);
-    levels.get(lvl).push(m);
-    const kids = membersToInclude.filter(k => k.father_id === m.id);
-    kids.forEach(k => assignLevel(k, lvl + 1));
-  }
-  roots.forEach(r => assignLevel(r, 0));
-
-  let maxCols = 1;
-  levels.forEach(list => { if (list.length > maxCols) maxCols = list.length; });
-
-  const totalWidth = Math.max(1200, maxCols * (nodeW + colGap) + 160);
-  const totalHeight = Math.max(700, (levels.size + 1) * (nodeH + rowGap) + 180);
-
-  const coords = new Map();
-  let currentY = 160;
-
-  levels.forEach((list, lvl) => {
-    const totalRowW = list.length * nodeW + (list.length - 1) * colGap;
-    const startX = (totalWidth - totalRowW) / 2;
-    list.forEach((m, idx) => {
-      coords.set(m.id, {
-        x: startX + idx * (nodeW + colGap) + nodeW / 2,
-        y: currentY + nodeH / 2
-      });
-    });
-    currentY += nodeH + rowGap;
-  });
-
-  let svgContent = '';
-
-  // Background & Decorative Borders
-  svgContent += `
-    <rect width="${totalWidth}" height="${totalHeight}" fill="${bgColor}"/>
-    ${opts.frame === false ? '' : `<rect x="15" y="15" width="${totalWidth - 30}" height="${totalHeight - 30}" fill="none" stroke="${goldColor}" stroke-width="3"/>
-    <rect x="23" y="23" width="${totalWidth - 46}" height="${totalHeight - 46}" fill="none" stroke="${borderColor}" stroke-width="1.2" stroke-dasharray="6 3"/>`}
-
-    <!-- Header Banner -->
-    <g transform="translate(${totalWidth / 2}, 65)" text-anchor="middle" font-family="sans-serif">
-      <text y="-14" fill="${goldColor}" font-size="13">بِسْمِ اللَّـهِ الرَّحْمَـٰنِ الرَّحِيمِ</text>
-      <text y="16" fill="${goldColor}" font-size="26" font-weight="bold">شَجَرَةُ نَسَبِ وَتَارِيخِ آلِ مُطَارِدِ المُبَارَكَة</text>
-      <text y="40" fill="${textColor}" font-size="12" opacity="0.8">بَنُو عَمْرٍو · رِجَالُ الحَجْرِ · عَسِير · مَمْلَكَةُ الأَصَالَةِ وَالمَجْدِ (تَصْدِيرٌ ${new Date().toLocaleDateString('ar-SA')})</text>
-      <line x1="-280" y1="52" x2="280" y2="52" stroke="${goldColor}" stroke-width="1.5"/>
-    </g>
-  `;
-
-  // Draw connector lines
-  membersToInclude.forEach(m => {
-    if (m.father_id && coords.has(m.father_id) && coords.has(m.id)) {
-      const p = coords.get(m.father_id);
-      const c = coords.get(m.id);
-      svgContent += `
-        <path d="M ${p.x} ${p.y + nodeH / 2} C ${p.x} ${(p.y + c.y) / 2}, ${c.x} ${(p.y + c.y) / 2}, ${c.x} ${c.y - nodeH / 2}" fill="none" stroke="${lineColor}" stroke-width="2" stroke-opacity="0.8"/>
-      `;
-    }
-  });
-
-  // Draw node boxes
-  membersToInclude.forEach(m => {
-    if (!coords.has(m.id)) return;
-    const pos = coords.get(m.id);
-    const bx = pos.x - nodeW / 2;
-    const by = pos.y - nodeH / 2;
-    const isAlive = m.is_alive !== false;
-    const hidden = livingHidden(m); /* الزائر لا يصدّر صور الأحياء ولا مدنهم ولا سنوات ميلادهم */
-    const pUrl = S.photos.get(m.id);
-
-    svgContent += `
-      <g transform="translate(${bx}, ${by})">
-        <rect width="${nodeW}" height="${nodeH}" rx="8" fill="${cardBg}" stroke="${borderColor}" stroke-width="1.5"/>
-        <rect width="6" height="${nodeH}" rx="4" fill="${isAlive ? '#22c55e' : '#64748b'}"/>
-        
-        ${showPhotos && pUrl && !hidden ? `
-          <image href="${esc(pUrl)}" x="8" y="8" width="38" height="38" clip-path="circle(19px at 19px 19px)"/>
-          <text x="54" y="24" fill="${goldColor}" font-size="11" font-weight="bold" font-family="sans-serif">${esc(m.full_name)}</text>
-          <text x="54" y="40" fill="${textColor}" font-size="9" opacity="0.8" font-family="sans-serif">📍 ${esc(m.city || 'غير محددة')}${m.birth_year_text ? ' · ' + esc(m.birth_year_text) : ''}</text>
-        ` : `
-          <text x="${nodeW / 2 + 3}" y="25" fill="${goldColor}" font-size="12" font-weight="bold" font-family="sans-serif" text-anchor="middle">${esc(m.full_name)}</text>
-          ${hidden ? '' : `<text x="${nodeW / 2 + 3}" y="42" fill="${textColor}" font-size="9.5" opacity="0.8" font-family="sans-serif" text-anchor="middle">📍 ${esc(m.city || 'غير محددة')}${m.birth_year_text ? ' · ' + esc(m.birth_year_text) : ''}</text>`}
-        `}
-      </g>
-    `;
-  });
-
-  // Footer block
-  svgContent += `
-    <g transform="translate(40, ${totalHeight - 35})" font-family="sans-serif" font-size="11" fill="${goldColor}">
-      <text x="0" y="0">© شجرة آل مطارد التفاعلية · جرى التصدير بدقة عالية</text>
-      <text x="${totalWidth - 300}" y="0" text-anchor="end">عدد الأفراد المشمولين في هذا المخطط: ${membersToInclude.length} ${fardW(membersToInclude.length)}</text>
-    </g>
-  `;
-
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${totalWidth} ${totalHeight}" width="${totalWidth}" height="${totalHeight}">
-  ${svgContent}
-</svg>`;
+  if (line) out.push(line);
+  return out;
 }
-
+/* نسب قصير للعناوين: الأسماء الأولى وحدها، فاسم المؤسس المسجَّل سلسلة طويلة */
+const treeName = (m, k) => { const first = x => shortName(x).split(/ (?:بن|بنت) /)[0]; let out = first(m), cur = m, p = S.byId.get(m.father_id), n = 1; while (p && n < k) { out += (isFemale(cur) ? ' بنت ' : ' بن ') + first(p); cur = p; p = S.byId.get(p.father_id); n++; } return out; };
+/* فروع التصدير: فروع المالك المعرَّفة، ثم أبناء المؤسس وأحفاده ممن تحتهم عشرة فأكثر */
+function exportBranches() {
+  const out = [], seen = new Set();
+  for (const b of S.branches || []) if (S.byId.has(b.root_id) && !seen.has(b.root_id)) { seen.add(b.root_id); out.push([b.root_id, `🌿 فرع ${b.name || S.byId.get(b.root_id).full_name}`]); }
+  const walk = (m, d) => (S.kids.get(m.id) || []).forEach(k => {
+    const n = getSubtree(k.id).length;
+    if (n >= 10 && !seen.has(k.id)) { seen.add(k.id); out.push([k.id, `${d ? '— ' : ''}🌿 فرع ${treeName(k, d + 2)} (${n} ${fardW(n)})`]); }
+    if (d < 1) walk(k, d + 1);
+  });
+  (S.roots || []).forEach(r => walk(r, 0));
+  return out;
+}
+/* سياق التخطيط: من يدخل المشجر، ومن طُوي منه إلى صفحة مستقلة */
+function treeContext(scope, opts, showPhotos) {
+  let list = scope === 'all' ? S.members : getSubtree(scope);
+  if (opts.maxGen) list = list.filter(m => gen(m) <= opts.maxGen);
+  const inc = new Set(list.map(m => m.id));
+  const kids = m => (S.kids.get(m.id) || []).filter(k => inc.has(k.id));
+  return { list, kids, roots: list.filter(m => !m.father_id || !inc.has(m.father_id)), cut: new Set(), rows: 8, wrap: Infinity, photos: showPhotos, ref: null, cache: new Map() };
+}
+function treeCard(m, t, top) {
+  const cut = !top && t.cut.has(m.id), ref = cut ? (t.ref ? t.ref(m) : '…') : '', key = m.id + (top ? 't' : '') + ref;
+  if (t.cache.has(key)) return t.cache.get(key);
+  const w = top ? TREE_W * 2 + TREE_GAP : TREE_W, hidden = livingHidden(m); /* الزائر لا يصدّر صور الأحياء ولا مدنهم ولا سنوات ميلادهم */
+  const photo = t.photos && !hidden ? S.photos.get(m.id) : '';
+  const room = w - 18 - (photo ? 40 : 0);
+  const lines = wrapName(top && m.father_id ? treeName(m, 3) : shortName(m), room);
+  /* المدينة وسنة الميلاد: سطر واحد إن وسعهما، وإلا سطران يُقصّ منهما ما يزيد */
+  const fitInfo = x => { if (textW(x, '10px sans-serif') <= room) return x; x = x.replace(/\s*\(.*$/, ''); while (x.length > 3 && textW(x + '…', '10px sans-serif') > room) x = x.slice(0, -1); return textW(x, '10px sans-serif') <= room ? x : x + '…'; };
+  const bits = hidden ? [] : [m.city ? '📍 ' + m.city : '', m.birth_year_text || ''].filter(Boolean), both = bits.join(' · ');
+  const info = !both ? [] : textW(both, '10px sans-serif') <= room ? [both] : bits.map(fitInfo);
+  const h = Math.max(photo ? 50 : 34, 12 + lines.length * 17 + info.length * 14 + (cut ? 15 : 0));
+  const c = { m, w, h, lines, info, photo, ref, cut };
+  t.cache.set(key, c); return c;
+}
+/* الكتلة: بطاقات وخطوط بإحداثيات محلية، وax موضع وصلها من أعلى */
+function treeLeaves(list, t) {
+  const cards = [], segs = [], tx = TREE_W + TREE_TRUNK / 2; let y = 0;
+  for (const m of list) { const c = treeCard(m, t); cards.push({ c, x: 0, y }); segs.push([tx, y + c.h / 2, TREE_W, y + c.h / 2]); y += c.h + TREE_LEAF; }
+  const last = cards[cards.length - 1];
+  segs.push([tx, 0, tx, last.y + last.c.h / 2]);
+  return { w: TREE_W + TREE_TRUNK, h: y - TREE_LEAF, ax: tx, cards, segs };
+}
+function treeBlock(m, t, top) {
+  const card = treeCard(m, t, top), kids = !top && t.cut.has(m.id) ? [] : t.kids(m);
+  if (!kids.length) return { w: card.w, h: card.h, ax: card.w / 2, cards: [{ c: card, x: 0, y: 0 }], segs: [] };
+  const parts = []; let run = null;
+  for (const k of kids) {
+    if (t.cut.has(k.id) || !t.kids(k).length) { if (!run) parts.push(run = []); run.push(k); }
+    else { run = null; parts.push(k); }
+  }
+  const blocks = [];
+  for (const p of parts) {
+    if (!Array.isArray(p)) blocks.push(treeBlock(p, t));
+    else if (p.length === 1) blocks.push(treeBlock(p[0], t));
+    else for (let i = 0; i < p.length; i += t.rows) blocks.push(treeLeaves(p.slice(i, i + t.rows), t));
+  }
+  return treeJoin(card, blocks, t.wrap);
+}
+/* الابن الأكبر في اليمين كما في الشاشة، وما ضاق عنه العرض ينزل سطراً ثانياً يتصل بجذع جانبي */
+function treeJoin(card, blocks, wrap) {
+  const shelves = []; let used = 0;
+  for (const b of blocks) {
+    if (shelves.length && used + TREE_GAP + b.w <= wrap) { shelves[shelves.length - 1].push(b); used += TREE_GAP + b.w; }
+    else { shelves.push([b]); used = b.w; }
+  }
+  const width = list => list.reduce((s, b) => s + b.w, 0) + TREE_GAP * (list.length - 1);
+  const inner = Math.max(...shelves.map(width)), gutter = card && shelves.length > 1 ? TREE_TRUNK * 2 : 0;
+  const w = Math.max(card ? card.w : 0, inner + gutter), tx = (w + inner + gutter) / 2 - TREE_TRUNK / 2;
+  const cards = [], segs = [], rows = [];
+  let y = card ? card.h + TREE_DROP : 0;
+  for (const list of shelves) {
+    let x = gutter ? tx - TREE_TRUNK * 1.5 : (w + width(list)) / 2, h = 0;
+    const anchors = [];
+    for (const b of list) {
+      x -= b.w; anchors.push(x + b.ax);
+      for (const k of b.cards) cards.push({ c: k.c, x: x + k.x, y: y + k.y });
+      for (const [x1, y1, x2, y2] of b.segs) segs.push([x1 + x, y1 + y, x2 + x, y2 + y]);
+      h = Math.max(h, b.h); x -= TREE_GAP;
+    }
+    rows.push({ y, anchors }); y += h + TREE_DROP;
+  }
+  let ax = w / 2;
+  if (card) {
+    const first = rows[0].anchors, last = rows[rows.length - 1].y - TREE_DROP / 2;
+    if (!gutter) ax = Math.min(w - card.w / 2, Math.max(card.w / 2, (Math.min(...first) + Math.max(...first)) / 2));
+    cards.unshift({ c: card, x: ax - card.w / 2, y: 0 });
+    segs.push([ax, card.h, ax, card.h + TREE_DROP / 2]);
+    for (const { y: top, anchors } of rows) {
+      const busY = top - TREE_DROP / 2, ends = gutter ? [...anchors, tx, ...(top === rows[0].y ? [ax] : [])] : [...anchors, ax];
+      segs.push([Math.min(...ends), busY, Math.max(...ends), busY], ...anchors.map(a => [a, busY, a, top]));
+    }
+    if (gutter) segs.push([tx, card.h + TREE_DROP / 2, tx, last]);
+  }
+  return { w, h: y - TREE_DROP, ax, cards, segs };
+}
+/* أنسب عدد صفوف لأعمدة الأوراق وأنسب عرض للسطر حتى يملأ المشجر الورقة بأكبر خط */
+function treeFit(roots, t, W, H) {
+  let best;
+  for (const rows of [4, 6, 8, 12, 16]) for (const wrap of [Infinity, 9000, 6500, 4800, 3600, 2700, 2000, 1500, 1100, 700, 360]) {
+    t.rows = rows; t.wrap = wrap;
+    const L = roots.length === 1 ? treeBlock(roots[0], t, true) : treeJoin(null, roots.map(r => treeBlock(r, t, true)), wrap);
+    const s = Math.min(W / Math.max(L.w + 80, 720), H / (L.h + 170));
+    if (!best || s > best.s * 1.001) best = { L, s };
+  }
+  return best;
+}
+function treeSheet(L, theme, o) { /* o: frame، sub، note */
+  const isDark = theme === 'dark', bg = isDark ? '#06101e' : '#ffffff', text = isDark ? '#f8fafc' : '#0f172a', cardBg = isDark ? '#0f172a' : '#fffbeb';
+  const border = '#b45309', gold = isDark ? '#f59e0b' : '#92400e', line = isDark ? '#d97706' : '#92400e';
+  const head = 120, W = Math.ceil(Math.max(L.w + 80, 720)), H = Math.ceil(L.h + 170), dx = (W - L.w) / 2, r = v => Math.round(v * 10) / 10;
+  const t = (x, y, size, fill, value, bold) => `<text x="${r(x)}" y="${r(y)}" text-anchor="middle" direction="rtl" font-family="sans-serif" font-size="${size}" fill="${fill}"${bold ? ' font-weight="bold"' : ''}>${esc(value)}</text>`;
+  let body = `<rect width="${W}" height="${H}" fill="${bg}"/>${o.frame === false ? '' : `<rect x="10" y="10" width="${W - 20}" height="${H - 20}" fill="none" stroke="#f59e0b" stroke-width="3"/><rect x="17" y="17" width="${W - 34}" height="${H - 34}" fill="none" stroke="${border}" stroke-width="1.2" stroke-dasharray="6 3"/>`}`;
+  body += t(W / 2, 36, 13, gold, 'بِسْمِ اللَّـهِ الرَّحْمَـٰنِ الرَّحِيمِ') + t(W / 2, 65, 24, gold, 'شَجَرَةُ نَسَبِ وَتَارِيخِ آلِ مُطَارِدِ المُبَارَكَة', true) + t(W / 2, 88, 13, text, o.sub);
+  body += `<line x1="${W / 2 - 280}" y1="102" x2="${W / 2 + 280}" y2="102" stroke="#f59e0b" stroke-width="1.5"/>`;
+  body += `<path d="${L.segs.map(([x1, y1, x2, y2]) => `M${r(x1 + dx)} ${r(y1 + head)}L${r(x2 + dx)} ${r(y2 + head)}`).join('')}" fill="none" stroke="${line}" stroke-width="1.6" stroke-opacity="0.8"/>`;
+  for (const { c, x, y } of L.cards) {
+    const cx = (c.w + (c.photo ? 40 : 0)) / 2 + 2;
+    let ty = (c.h - (c.lines.length * 17 + c.info.length * 14 + (c.cut ? 15 : 0))) / 2 + 13;
+    let g = `<rect width="${c.w}" height="${c.h}" rx="8" fill="${cardBg}" stroke="${border}" stroke-width="1.4"${c.cut ? ' stroke-dasharray="5 3"' : ''}/><rect width="6" height="${c.h}" rx="3" fill="${c.m.is_alive !== false ? '#22c55e' : '#64748b'}"/>`;
+    if (c.photo) g += `<image href="${esc(c.photo)}" x="10" y="${r((c.h - 38) / 2)}" width="38" height="38" clip-path="circle(19px at 19px 19px)"/>`;
+    for (const l of c.lines) { g += t(cx, ty, 13, gold, l, true); ty += 17; }
+    for (const l of c.info) { g += t(cx, ty - 2, 10, text, l); ty += 14; }
+    if (c.cut) g += t(cx, ty - 1, 10.5, line, c.ref, true);
+    body += `<g transform="translate(${r(x + dx)},${r(y + head)})">${g}</g>`;
+  }
+  body += t(W / 2, H - 24, 11, gold, o.note);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${body}</svg>`;
+}
+const treeStamp = () => `بَنُو عَمْرٍو · رِجَالُ الحَجْرِ · عَسِير (تَصْدِيرٌ ${new Date().toLocaleDateString('ar-SA')})`;
+/* صورة واحدة للنطاق كله */
+function buildTreeExportSvg(scope = 'all', theme = 'dark', showPhotos = true, opts = {}) { /* opts: maxGen أقصى جيل، frame=false بلا إطارات */
+  const t = treeContext(scope, opts, showPhotos), L = treeFit(t.roots, t, 16, 10).L, n = t.list.length, root = scope !== 'all' && S.byId.get(scope);
+  return treeSheet(L, theme, { frame: opts.frame, sub: root ? `فرع ${treeName(root, 4)} · ${treeStamp()}` : treeStamp(), note: `© شجرة آل مطارد التفاعلية · عدد الأفراد في المخطط: ${n} ${fardW(n)}` });
+}
+/* صفحات الطباعة: ما لا يُقرأ في ورقة واحدة تُطوى أكبر فروعه إلى صفحات تالية */
+function buildTreePages(scope, opts, showPhotos, W, H, split = true) {
+  const t = treeContext(scope, opts, showPhotos), pages = [], queue = t.roots.slice(), MIN = 2.1 / 13; /* اسم لا يصغر عن 2.1 مم */
+  const size = (m, cut) => cut.has(m.id) ? 1 : 1 + t.kids(m).reduce((s, k) => s + size(k, cut), 0);
+  while (queue.length && pages.length < 80) {
+    const root = queue.shift(), cut = new Set();
+    t.cut = cut; t.cache.clear();
+    let fit = treeFit([root], t, W, H);
+    while (split && fit.s < MIN) {
+      const cands = [];
+      (function walk(m, d) { for (const k of t.kids(m)) if (!cut.has(k.id) && t.kids(k).length) { cands.push({ k, d, n: size(k, cut) }); walk(k, d + 1); } })(root, 1);
+      if (!cands.length) break;
+      const big = a => a.sort((x, y) => y.n - x.n || x.d - y.d)[0];
+      cut.add((big(cands.filter(c => c.d === 1 && c.n >= 12)) || big(cands)).k.id);
+      t.cache.clear(); fit = treeFit([root], t, W, H);
+    }
+    pages.push({ root, cut });
+    (function walk(m) { for (const k of t.kids(m)) if (cut.has(k.id)) queue.push(k); else walk(k); })(root);
+  }
+  const pageOf = new Map(pages.map((p, i) => [p.root.id, i + 1])), total = pages.length;
+  const below = m => t.kids(m).reduce((s, k) => s + 1 + below(k), 0);
+  return pages.map((p, i) => {
+    t.cut = p.cut; t.cache.clear();
+    t.ref = m => { const n = below(m); return `↙ صفحة ${pageOf.get(m.id) || '—'} · ${n} ${fardW(n)}`; };
+    const L = treeFit([p.root], t, W, H).L, where = i || scope !== 'all' ? `فرع ${treeName(p.root, 4)}` : treeStamp();
+    return treeSheet(L, 'light', { frame: opts.frame, sub: total > 1 ? `${where} · صفحة ${i + 1} من ${total}` : where, note: `© شجرة آل مطارد التفاعلية · الأفراد في هذه الصفحة: ${L.cards.length}` });
+  });
+}
 function openExportTreeMediaModal() {
   let activeScope = 'all';
   let activeTheme = 'dark'; // 'dark', 'light'
@@ -18255,10 +18313,7 @@ function openExportTreeMediaModal() {
             <span style="font-size:.78rem;color:var(--gold);font-weight:700;white-space:nowrap">النطاق:</span>
             <select id="export-scope-sel" class="fstats-btn" style="flex:1;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.82rem">
               <option value="all" ${activeScope === 'all' ? 'selected' : ''}>🌐 الشجرة بالكامل (${S.members.length} ${fardW(S.members.length)})</option>
-              ${S.branches.map(b => {
-                const rootObj = S.byId.get(b.root_id);
-                return `<option value="${esc(b.root_id)}" ${activeScope === b.root_id ? 'selected' : ''}>🌿 فرع ${esc(b.name || (rootObj ? rootObj.full_name : 'الفرع'))}</option>`;
-              }).join('')}
+              ${exportBranches().map(([v, l]) => `<option value="${esc(v)}" ${activeScope === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}
             </select>
           </div>
 
