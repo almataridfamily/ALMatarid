@@ -1794,10 +1794,10 @@ function syncToggles() {
   if (ctl) ctl.hidden = prefHidden('alm_ctl');
   const statsSec = document.querySelector('.stats'); /* إذا أُخفي الاثنان معًا يختفي الصف كله بدل فراغ */
   if (statsSec) statsSec.hidden = prefHidden('alm_stats') && prefHidden('alm_ctl');
-  const mg = $('#m-genstep'); if (mg) mg.textContent = prefHidden('alm_genstep') ? '👁️ إظهار عداد الأجيال' : '🙈 إخفاء عداد الأجيال';
-  const ms = $('#m-stats'); if (ms) ms.textContent = prefHidden('alm_stats') ? '👁️ إظهار الإحصائيات' : '🙈 إخفاء الإحصائيات';
-  const mc = $('#m-ctl'); if (mc) mc.textContent = prefHidden('alm_ctl') ? '👁️ إظهار أزرار الفتح والطي' : '🙈 إخفاء أزرار الفتح والطي';
-  const mb = $('#m-branchbar'); if (mb) mb.textContent = prefHidden('alm_branchbar') ? '👁️ إظهار شريط الفروع' : '🙈 إخفاء شريط الفروع';
+  const mg = $('#m-genstep'); if (mg) mg.textContent = prefHidden('alm_genstep') ? '👁️ إظهار عداد الأجيال' : 'إخفاء عداد الأجيال';
+  const ms = $('#m-stats'); if (ms) ms.textContent = prefHidden('alm_stats') ? '👁️ إظهار الإحصائيات' : 'إخفاء الإحصائيات';
+  const mc = $('#m-ctl'); if (mc) mc.textContent = prefHidden('alm_ctl') ? '👁️ إظهار أزرار الفتح والطي' : 'إخفاء أزرار الفتح والطي';
+  const mb = $('#m-branchbar'); if (mb) mb.textContent = prefHidden('alm_branchbar') ? '👁️ إظهار شريط الفروع' : 'إخفاء شريط الفروع';
 }
 $('#btn-gen-plus').onclick = () => setGenCap(visibleMaxGen(true) + 1);
 $('#btn-gen-minus').onclick = () => setGenCap(visibleMaxGen(true) - 1);
@@ -5846,7 +5846,7 @@ const FEATURES = [
   { key: 'snapshot-restore', btn: '#m-snap', cat: 'backup', ownerOpen: true, role: 'owner', perm: 'backup.snapshot', name: '📸 استعادة من لقطة', desc: 'استعادة الشجرة من لقطة سابقة مع تأكيد مزدوج' },
   { key: 'owner-2fa', btn: '#m-settings', cat: 'backup', role: 'owner', name: '🔐 المصادقة الثنائية للمالك', desc: 'رمز PIN يحمي الإعدادات الحساسة' },
   /* الخصوصية والأعضاء */
-  { key: 'living-privacy', btn: null, cat: 'privacy', kind: 'setting', def: true, /* fix25: مفعّلة ما لم يوقفها المالك صراحة ('-key') — كانت تتوقف إن غاب المفتاح عن قائمة الخادم */ name: '🙈 إخفاء الأحياء عن الزوار', desc: 'بيانات الأحياء (المدينة والكنية والنبذة والصورة) مخفية عن الزوار — مفعّلة افتراضياً' },
+  { key: 'living-privacy', btn: null, cat: 'privacy', kind: 'setting', def: true, /* fix25: مفعّلة ما لم يوقفها المالك صراحة ('-key') — كانت تتوقف إن غاب المفتاح عن قائمة الخادم */ name: 'إخفاء الأحياء عن الزوار', desc: 'بيانات الأحياء (المدينة والكنية والنبذة والصورة) مخفية عن الزوار — مفعّلة افتراضياً' },
   { key: 'approx-dates', btn: null, cat: 'privacy', kind: 'setting', name: '📅 التواريخ التقريبية', desc: '«نحو 1320 هـ» و«بين عامين» للأجداد القدامى في نموذج العضو' },
   { key: 'this-is-me', btn: '#m-this-is-me', cat: 'privacy', def: true, /* fix11: كان زره في أزرار التكبير ظاهراً للجميع — انتقل إلى «ملفي» فيبقى ظاهراً افتراضياً */ name: '👤 زر «هذا أنا»', desc: 'حدّد موقعك في الشجرة لعرض أقاربك وتوسيطها عليك' },
   { key: 'photo-album', btn: null, cat: 'privacy', kind: 'profile', name: '🖼️ ألبوم صور لكل عضو', desc: 'صور كل عضو مجمّعة في ألبومه (يُفتح من ملف العضو)' },
@@ -10625,7 +10625,7 @@ function toggleBranchBar() {
   const hide = !prefHidden('alm_branchbar');
   setPrefHidden('alm_branchbar', hide); syncToggles(); syncBranchBar();
   const back = $('#branch-vis-show'), onTree = S.view === 'graph' && back && back.getClientRects().length > 0;
-  toast(!hide ? '👁️ ظهر شريط الفروع' : onTree ? '🙈 أُخفي شريط الفروع على جهازك. لإرجاعه اضغط «👁️ الفروع» فوق الشجرة' : '🙈 أُخفي شريط الفروع على جهازك. لإرجاعه: الأقسام ← الإدارة ← إظهار شريط الفروع');
+  toast(!hide ? '👁️ ظهر شريط الفروع' : onTree ? 'أُخفي شريط الفروع على جهازك. لإرجاعه اضغط «👁️ الفروع» فوق الشجرة' : 'أُخفي شريط الفروع على جهازك. لإرجاعه: الأقسام ← الإدارة ← إظهار شريط الفروع');
 }
 function updateBranchVisibilityBar() {
   const bar = $('#branch-visibility-bar'), pathBox = $('#branch-path');
@@ -11631,7 +11631,7 @@ FEATURES_EN = {
   'daily-backup': ['💾 Daily Automatic Backup', 'Daily database backup with a notification to the owner'],
   'snapshot-restore': ['📸 Restore from Snapshot', 'Restore the tree from a previous snapshot with double confirmation'],
   'owner-2fa': ['🔐 Owner Two-Factor Authentication', 'A PIN code protecting sensitive settings'],
-  'living-privacy': ['🙈 Hide Living Members from Visitors', 'Living members’ data (city, nickname, bio, photo) hidden from visitors — on by default'],
+  'living-privacy': ['Hide Living Members from Visitors', 'Living members’ data (city, nickname, bio, photo) hidden from visitors — on by default'],
   'approx-dates': ['📅 Approximate Dates', '“Around 1320H” and “between two years” for old ancestors in the member form'],
   'this-is-me': ['👤 “This Is Me” Button', 'Mark your place in the tree to view your relatives and center it on you'],
   'photo-album': ['🖼️ Photo Album for Each Member', 'Each member’s photos grouped in their album (opens from the member profile)'],
@@ -11826,7 +11826,7 @@ function applyLanguage(lang) {
   const branchTitle = document.querySelector('.branch-vis-title');
   if (branchTitle) branchTitle.textContent = t.branchTrees;
   const branchVisAll = $('#branch-vis-all');
-  if (branchVisAll) { branchVisAll.querySelector('.bv-show').textContent = t.showAll; const h = branchVisAll.querySelector('.bv-hide'); h.textContent = isE ? '🙈 Hide' : '🙈 إخفاء'; h.title = isE ? 'Hide the branches bar' : 'إخفاء شريط الفروع'; }
+  if (branchVisAll) { branchVisAll.querySelector('.bv-show').textContent = t.showAll; const h = branchVisAll.querySelector('.bv-hide'); h.textContent = isE ? 'Hide' : 'إخفاء'; h.title = isE ? 'Hide the branches bar' : 'إخفاء شريط الفروع'; }
   updateBranchVisibilityBar();
 
   if (typeof stats === 'function' && S.members) stats();
@@ -16423,7 +16423,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                   <button type="button" class="fstats-btn" data-comm-pres="${esc(c.key)}" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.74rem;padding:5px 10px">${pres ? 'تغيير الرئيس' : 'تعيين الرئيس'}</button>
                   <button type="button" class="fstats-btn" data-comm-add="${esc(c.key)}" style="font-size:.74rem;padding:5px 10px">➕ إضافة عضو</button>
                   <button type="button" class="fstats-btn" data-comm-edit="${esc(c.key)}" style="font-size:.74rem;padding:5px 10px">✏️ المهام والتشكيل والحالة</button>
-                  <button type="button" class="fstats-btn" data-comm-hide="${esc(c.key)}" style="font-size:.74rem;padding:5px 10px">${meta.hidden ? '👁️ إظهار للعائلة' : '🙈 إخفاء عن العائلة'}</button>
+                  <button type="button" class="fstats-btn" data-comm-hide="${esc(c.key)}" style="font-size:.74rem;padding:5px 10px">${meta.hidden ? '👁️ إظهار للعائلة' : 'إخفاء عن العائلة'}</button>
                 </div>` : ''}
                 <div style="font-size:.8rem;color:var(--mut);font-weight:700;margin:10px 0 6px">رئيس اللجنة</div>
                 ${pres ? `<div class="council-grid">${memberCard({ ...pres, branch: c.name, icon: c.icon }, { manage: canManageComm(), currentBadge: true, endAttr: `data-comm-end="${esc(pres.id)}"`, rejoinAttr: `data-comm-rejoin="${esc(pres.id)}"`, editAttr: `data-comm-editmem="${esc(pres.id)}"` })}</div>` : '<div style="text-align:center;padding:12px;color:var(--mut)">شاغر — لم يُعيَّن رئيس بعد.</div>'}
@@ -16704,7 +16704,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
         const key = btn.dataset.commHide;
         commData.meta[key] = { ...(commData.meta[key] || {}), hidden: !(commData.meta[key] || {}).hidden };
         saveCommittees();
-        toast(commData.meta[key].hidden ? '🙈 أُخفيت اللجنة عن العائلة' : '👁️ أُظهرت اللجنة للعائلة');
+        toast(commData.meta[key].hidden ? 'أُخفيت اللجنة عن العائلة' : '👁️ أُظهرت اللجنة للعائلة');
         renderModal();
       };
     });
