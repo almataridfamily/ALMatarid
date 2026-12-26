@@ -3920,6 +3920,7 @@ $('#m-honor').onclick = menuClose(() => {
 $('#m-rules').onclick = menuClose(() => openFamilyRules());
 $('#m-biographies').onclick = menuClose(() => openNotablesBiographies());
 $('#m-council-decrees').onclick = menuClose(() => openCouncilDecreesModal());
+$('#m-council-summary').onclick = menuClose(() => openCouncilDecreesModal('summary'));
 $('#m-family-fund').onclick = menuClose(() => openFamilyFundModal());
 
 /* مستكشف القرابة: من النسب المسجّل؛ وما مرّ ببنت من بنات الأسرة يُسمّى من جهتها (أم، خال، ابن أخت)
@@ -6154,6 +6155,7 @@ const FEATURES = [
   { key: 'digital-card', btn: '#m-lcard', cat: 'share', name: '📇 بطاقة النسب الرقمية', desc: 'بطاقتك الرقمية في العائلة' },
   /* المجلس والتقارير */
   { key: 'council-decrees', btn: '#m-council-decrees', cat: 'council', name: '🏛️ صفحة مجلس العائلة', desc: 'الأعضاء والأمناء والقرارات والتعاميم' },
+  { key: 'council-summary', btn: '#m-council-summary', cat: 'council', def: true, follow: 'council-decrees', name: '📜 ملخص قرارات المجلس', desc: 'قرارات المجلس ولجانه وصندوقه حسب دورات الاجتماع السنوي' },
   { key: 'family-fund', btn: '#m-family-fund', cat: 'council', name: '💰 صندوق العائلة', desc: 'مساهمات الصندوق وحملاته' },
   { key: 'blank-tree', btn: '#m-blank-tree', cat: 'council', name: '🖨️ شجرة فارغة للطباعة', desc: 'شجرة فارغة 3–5 أجيال للطباعة والتعبئة' },
   { key: 'ready-reports', btn: '#m-ready-reports', cat: 'council', name: '📑 تقارير جاهزة', desc: 'تقارير جاهزة عن الشجرة والأعضاء' },
@@ -11806,6 +11808,7 @@ MENU_EN = {
   'm-rules': '⚖️ Family Charter & Rules',
   'm-biographies': '🏅 Biographies of Al Matarid Notables',
   'm-council-decrees': '🏛️ Family Council (Members, Secretaries & Decisions)',
+  'm-council-summary': '📜 Council Decisions Summary',
   'm-family-fund': '🤝 Family Solidarity & Charity Fund',
   'm-cards': '💌 Congratulation Cards',
   'm-condolences': '🕊️ Condolence Cards',
@@ -11949,6 +11952,7 @@ FEATURES_EN = {
   'suggest': ['📝 Suggest & Correct', 'Send a suggestion or data correction to the owner'],
   'digital-card': ['📇 Digital Lineage Card', 'Your digital card in the family'],
   'council-decrees': ['🏛️ Family Council Page', 'Council members, secretaries, decisions and circulars'],
+  'council-summary': ['📜 Council Decisions Summary', 'Council, committee and fund decisions by annual meeting cycle'],
   'family-fund': ['💰 Family Fund', 'Fund contributions and campaigns'],
   'blank-tree': ['🖨️ Blank Printable Tree', 'A blank 3–5 generation tree for printing and hand-filling'],
   'ready-reports': ['📑 Ready Reports', 'Ready reports about the tree and members'],
@@ -16505,9 +16509,108 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
 
   let currentTab = initialTab; // 'decrees', 'members', 'secretaries'
   let memberSubTab = 'current'; // 'current' | 'former'
-  let searchQuery = '';
+  let searchQuery = '', sumQuery = '';
   let refocusSearch = false; /* إعادة التركيز لحقل البحث بعد إعادة الرسم عند الكتابة */
   const todayStr = () => dateWords(isoToday());
+  /* ملخص قرارات المجلس (fix78): بنوده محفوظة على الخادم ضمن القرارات بعلامة type، لا في ملفات الموقع العامة */
+  const isSum = d => d.type === 'reg' || d.type === 'cycle';
+  const SUM_CATS = ['مجلس وقرارات', 'لجان', 'صندوق', 'تكريم', 'ملتقى', 'بيانات'];
+  const TRIBE_TAG = 'بند قبيلة — ليس من مجلس العائلة';
+  const canEditSum = () => S.role === 'owner' || S.role === 'editor';
+  const sumDate = t => { const d = textIso(t); return d ? esc(dateWords(d)) : `<bdi>${esc(t)}</bdi> م`; };
+  const ar = 'translate="no" lang="ar" dir="rtl"';
+  function cycleHtml(y, c, rows) {
+    const rank = r => [r.date || '', String(r.dateText).length, r.tribe ? 1 : 0, SUM_CATS.indexOf(r.category)];
+    const sorted = [...rows].sort((a, b) => { const x = rank(a), z = rank(b), i = x.findIndex((v, k) => v !== z[k]); return i < 0 ? 0 : x[i] < z[i] ? -1 : 1; });
+    const cards = [];
+    for (const r of sorted) { /* بطاقة لكل تاريخ؛ وبنود القبيلة ببطاقة مستقلة */
+      let card = cards.find(x => x.dateText === r.dateText && x.tribe === !!r.tribe);
+      if (!card) cards.push(card = { dateText: r.dateText, tribe: !!r.tribe, rows: [] });
+      card.rows.push(r);
+    }
+    return `<section class="csum-cycle" id="csum-c${y}">
+      <div class="csum-head"><h3 ${ar}>${esc(c ? c.title : y + 'هـ')}</h3>${c && canEditSum() ? `<button type="button" class="x csum-edit" data-csum-cyc="${esc(c.id)}">✏️ تعديل</button>` : ''}</div>
+      ${c && c.summary ? `<p class="csum-meet" ${ar}>${linkNames(c.summary)}</p>` : ''}
+      ${(c && c.notes || []).map(n => `<p class="csum-meet">${n.category ? `<b>${esc(n.category)}</b>: ` : ''}<span ${ar}>${esc(n.text)}</span></p>`).join('')}
+      ${c && c.note && canEditSum() ? `<p class="csum-ednote">ملاحظة للمحرر: <span ${ar}>${esc(c.note)}</span></p>` : ''}
+      ${cards.length ? `<div class="csum-line">${cards.map(k => `
+        <article class="csum-card${k.tribe ? ' tribe' : ''}">
+          <div class="csum-date">🗓️ ${sumDate(k.dateText)}</div>
+          ${k.tribe ? `<span class="csum-tribe">${TRIBE_TAG}</span>` : ''}
+          ${k.rows.map(r => `<div class="csum-entry">
+            <div class="csum-top"><span class="csum-cat">${esc(r.category)}</span>${canEditSum() ? `<button type="button" class="x csum-edit" data-csum-edit="${esc(r.id)}">✏️ تعديل</button>` : ''}</div>
+            ${r.span ? `<div class="csum-by">يشمل إعلاني <bdi>${esc(r.span)}</bdi></div>` : ''}
+            <div class="csum-text" ${ar}>${linkNames(r.summary)}</div>
+            ${r.by ? `<div class="csum-by">المعلِن: <span translate="no">${esc(r.by)}</span></div>` : ''}
+            ${r.note && canEditSum() ? `<div class="csum-ednote">ملاحظة للمحرر: <span ${ar}>${esc(r.note)}</span></div>` : ''}
+          </div>`).join('')}
+        </article>`).join('')}
+      </div>` : ''}
+    </section>`;
+  }
+  function summaryHtml() {
+    const cycles = allDecrees.filter(d => d.type === 'cycle'), rows = allDecrees.filter(d => d.type === 'reg');
+    const years = [...new Set([...cycles, ...rows].map(d => +d.cycle))].sort((a, b) => a - b);
+    if (!years.length) return `<div style="text-align:center;padding:32px 10px;color:var(--mut)"><div style="font-size:2rem;margin-bottom:8px">📜</div><div>لا يوجد ملخص معروض — يظهر لمن دخل برمز الأسرة.</div></div>`;
+    return `<div class="csum-wrap">
+      <p class="csum-meet">التاريخ المعروض هو تاريخ الإعلان، وتاريخ الحدث بين قوسين إن ذُكر.</p>
+      <input type="search" id="csum-q" class="csum-q" placeholder="ابحث في الملخص…" aria-label="ابحث في الملخص">
+      ${canEditSum() ? `<button type="button" class="fstats-btn" id="csum-add">➕ إضافة بند</button>` : ''}
+      <div class="csum-bar">${years.map(y => `<button type="button" class="csum-jump" data-jump="${y}">${y}</button>`).join('')}</div>
+      ${years.map(y => cycleHtml(y, cycles.find(c => +c.cycle === y), rows.filter(r => +r.cycle === y))).join('')}
+      <p class="csum-meet" id="csum-none" hidden>لا نتائج</p>
+    </div>`;
+  }
+  const sumSaved = () => { saveDecrees(); toast('✅ حُفظ البند'); renderModal(); };
+  function sumForm(r) {
+    const seen = r && { ...r }, years = allDecrees.filter(d => d.type === 'cycle').map(c => +c.cycle).sort((a, b) => a - b);
+    openForm(r ? '✏️ تعديل بند' : '➕ إضافة بند', [
+      { k: 'cycle', label: 'دورة الاجتماع', type: 'select', opts: years.map(y => [y, y + 'هـ']), val: r ? r.cycle : years[years.length - 1] },
+      { k: 'dateText', label: 'التاريخ', type: 'cal', text: true, val: r ? r.dateText : todayStr() },
+      { k: 'category', label: 'القسم', type: 'select', opts: SUM_CATS.map(c => [c, c]), val: r ? r.category : SUM_CATS[0] },
+      { k: 'summary', label: 'نص البند', type: 'area', req: true, val: r ? r.summary : '' },
+      { k: 'by', label: 'المعلِن', val: r ? r.by : '' },
+      { k: 'tribe', label: 'الجهة', type: 'select', opts: [['', 'مجلس العائلة'], ['1', TRIBE_TAG]], val: r && r.tribe ? '1' : '' },
+      { k: 'note', label: 'ملاحظة للمحرر (تُعرض للمالك والمحرر فقط)', val: r ? r.note : '' }
+    ], async d => {
+      const dateText = (d.dateText || '').trim(), cycle = +d.cycle;
+      const next = { cycle, dateText, date: textIso(dateText) || (r && r.date) || isoToday(), category: d.category, summary: (d.summary || '').trim(), by: (d.by || '').trim(), tribe: d.tribe === '1', note: (d.note || '').trim(), title: `ملخص قرارات المجلس — ${cycle}هـ` };
+      if (r) famPatch(fresh(allDecrees, seen), seen, next);
+      else allDecrees.push({ id: 'reg-u' + Date.now(), type: 'reg', number: '', statusLabel: '', signatories: '', span: '', ...next });
+      sumSaved();
+    });
+  }
+  function sumCycleForm(c) {
+    const seen = { ...c };
+    openForm('✏️ تعديل دورة الاجتماع', [
+      { k: 'title', label: 'عنوان الدورة', req: true, val: c.title },
+      { k: 'summary', label: 'سطر الاجتماع', type: 'area', val: c.summary },
+      { k: 'notes', label: 'ملاحظات الدورة — كل ملاحظة في سطر', type: 'area', val: (c.notes || []).map(n => n.category ? n.category + ': ' + n.text : n.text).join('\n') },
+      { k: 'note', label: 'ملاحظة للمحرر (تُعرض للمالك والمحرر فقط)', val: c.note }
+    ], async d => {
+      const notes = (d.notes || '').split('\n').map(s => s.trim()).filter(Boolean).map(s => { const cat = SUM_CATS.find(k => s.startsWith(k + ':')); return cat ? { category: cat, text: s.slice(cat.length + 1).trim() } : { category: '', text: s }; });
+      famPatch(fresh(allDecrees, seen), seen, { title: (d.title || '').trim(), summary: (d.summary || '').trim(), notes, note: (d.note || '').trim() });
+      sumSaved();
+    });
+  }
+  function bindSummary() {
+    const add = $('#csum-add'); if (add) add.onclick = () => sumForm(null);
+    document.querySelectorAll('[data-csum-edit]').forEach(b => b.onclick = () => { const r = allDecrees.find(x => x.id === b.dataset.csumEdit); if (r) sumForm(r); });
+    document.querySelectorAll('[data-csum-cyc]').forEach(b => b.onclick = () => { const c = allDecrees.find(x => x.id === b.dataset.csumCyc); if (c) sumCycleForm(c); });
+    document.querySelectorAll('.csum-jump').forEach(b => b.onclick = () => { const s = $('#csum-c' + b.dataset.jump); if (s) s.scrollIntoView({ block: 'start' }); });
+    const q = $('#csum-q'); if (!q) return;
+    const filter = () => {
+      sumQuery = q.value;
+      const n = stripKin(normAr(sumQuery)).trim(); let any = false;
+      document.querySelectorAll('.csum-cycle').forEach(sec => {
+        let shown = 0;
+        sec.querySelectorAll('.csum-card').forEach(card => { card.hidden = !!n && !stripKin(normAr(card.textContent)).includes(n); if (!card.hidden) shown++; });
+        sec.hidden = !!n && !shown; if (!sec.hidden) any = true;
+      });
+      $('#csum-none').hidden = any;
+    };
+    q.value = sumQuery; q.oninput = filter; if (sumQuery) filter();
+  }
   const inOrder = d => { const a = textIso(d.startDate), b = textIso(d.endDate); if (a && b && b < a) throw new Error('تاريخ الانتهاء قبل تاريخ البداية — راجع التاريخين'); };
   const curMembers = () => allMembers.filter(m => (m.status || 'current') === 'current');
   const formerMembers = () => allMembers.filter(m => m.status === 'former');
@@ -16540,7 +16643,8 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
   }
 
   function renderModal() {
-    const filteredDecrees = allDecrees.filter(d => {
+    const ownDecrees = allDecrees.filter(d => !isSum(d)), keepTop = currentTab === 'summary' && $('#profile-body .csum-wrap') ? $('#profile-body').scrollTop : 0;
+    const filteredDecrees = ownDecrees.filter(d => {
       if (!searchQuery) return true;
       const q = stripKin(normAr(searchQuery));
       const hay = x => stripKin(normAr([x.title, x.number, x.summary, x.category].join(' ')));
@@ -16562,8 +16666,9 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
 
         <!-- Navigation Tabs — أقسام مستقلة (الجولة 10 — البند 9) -->
         <div class="transcribe-tabs">
+          <button type="button" class="transcribe-tab-btn ${currentTab === 'summary' ? 'active' : ''}" id="tab-btn-summary">📜 ملخص قرارات المجلس</button>
           <button type="button" class="transcribe-tab-btn ${currentTab === 'decrees' ? 'active' : ''}" id="tab-btn-decrees">
-            ${T('councilTabDecrees')} (${allDecrees.length})
+            ${T('councilTabDecrees')} (${ownDecrees.length})
           </button>
           <button type="button" class="transcribe-tab-btn ${currentTab === 'members' ? 'active' : ''}" id="tab-btn-members">
             ${T('councilTabMembers')} (${curMembers().length + (officeHolder('عميد الأسرة') ? 1 : 0)})
@@ -16577,8 +16682,8 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
         </div>
 
         <!-- Content Area -->
-        <div style="max-height:480px;overflow-y:auto;padding-left:4px">
-          ${currentTab === 'decrees' ? `
+        <div style="${currentTab === 'summary' ? '' : 'max-height:480px;overflow-y:auto;'}padding-left:4px">
+          ${currentTab === 'summary' ? summaryHtml() : currentTab === 'decrees' ? `
             <div style="display:flex;flex-direction:column;gap:12px">
               <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,.7);padding:8px 12px;border-radius:8px;border:1px solid var(--line);flex-wrap:wrap;gap:8px">
                 <input type="text" id="decree-search-inp" value="${esc(searchQuery)}" placeholder="ابحث برقم القرار، الموضوع، أو التصنيف..." style="flex:1;min-width:200px;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.82rem">
@@ -16737,8 +16842,10 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
     `;
 
     showInfo(html);
+    if (currentTab === 'summary') { bindSummary(); $('#profile-body').scrollTop = keepTop; }
 
     // Tab bindings
+    $('#tab-btn-summary').onclick = () => { currentTab = 'summary'; renderModal(); };
     $('#tab-btn-decrees').onclick = () => { currentTab = 'decrees'; renderModal(); };
     $('#tab-btn-members').onclick = () => { currentTab = 'members'; renderModal(); };
     $('#tab-btn-committees').onclick = () => { currentTab = 'committees'; renderModal(); };
