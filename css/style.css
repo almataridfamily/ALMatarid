@@ -440,14 +440,14 @@ h1{overflow:hidden;text-overflow:ellipsis}
 @media(max-width:640px){
   /* لوحة سفلية: تملأ العرض وترتفع من الأسفل، وزر الإغلاق ثابت أسفلها */
   #profile[open]{display:flex;flex-direction:column;position:fixed;inset-inline:0;bottom:0;top:auto;margin:0;width:100%;max-width:100%;max-height:88dvh;border-radius:18px 18px 0 0;overflow:hidden}
-  #profile-body{flex:1;min-height:0;overflow:auto}
+  #profile-body{flex:1 1 auto;min-height:0;overflow:auto} /* fix71: flex:1 وحدها تُصفّر الارتفاع على WebKit (Safari) فلا يظهر من اللوحة إلا «إغلاق» */
 }
 @media(min-width:641px){
   /* كل اللوحات في المنتصف (قاعدة المالك 19 ديسمبر 2026): نافذة منتصف الشاشة
      بنمط sections-center نفسه — عرض مريح وارتفاع محدود وتمرير داخلي وزر إغلاق
      ظاهر — لا لوحة جانبية؛ والجوال كما هو لوحة سفلية */
   #profile[open]{position:fixed;inset:0;margin:auto;width:min(92vw,760px);height:fit-content;max-height:88dvh;border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
-  #profile-body{flex:1;min-height:0;overflow:auto}
+  #profile-body{flex:1 1 auto;min-height:0;overflow:auto}
 }
 
 /* ---------- 29) إكمال الشريط السفلي (ann67، طلب المالك 2026-10-24) ---------- */

@@ -1018,6 +1018,20 @@ const isFemale = m => m.gender === 'female';
 const keepText = m => isFemale(m) ? T('keepF') : T('keepM');
 const ripText = m => isFemale(m) ? T('ripF') : T('ripM'); /* الجولة 10: أعيد تعريفه — حذفه 5b92e5d خطأً فصار render() يرمي عند كل رسم */
 const aliveText = m => isFemale(m) ? T('aliveF') : T('aliveM');
+/* fix71: الزوج من خارج الأسرة لا خانة له في القاعدة (الزوج في جدول الزوجات عضوٌ في الشجرة)،
+   فيُكتب سطراً ثابت البداية في نبذة ابنة الأسرة، ويُقرأ منها في صف «الزوج» */
+const OUT_HUSB = 'الزوج (من خارج الأسرة):';
+const storyOf = m => String(m.biography_story || m.bio || '');
+const outHusband = m => storyOf(m).split('\n').map(x => x.trim()).find(x => x.startsWith(OUT_HUSB))?.slice(OUT_HUSB.length).trim() || '';
+const storyText = m => storyOf(m).split('\n').filter(x => !x.trim().startsWith(OUT_HUSB)).join('\n').trim();
+const hasHusband = m => S.wives.some(w => w.member_id === m.id && w.marriage_status !== 'divorced') || !!outHusband(m);
+/* محارم النسب كما تظهر في الشجرة: الأصول والفروع والإخوة والأعمام وأبناء الإخوة (أبناء العم ليسوا منهم) */
+const tooClose = (a, b) => {
+  const up = x => { const s = new Set(); for (let p = x, i = 0; p && i < 60; p = S.byId.get(p.father_id), i++) s.add(p.id); return s; };
+  const ua = up(a), ub = up(b);
+  return ua.has(b.id) || ub.has(a.id) || (!!b.father_id && ua.has(b.father_id)) || (!!a.father_id && ub.has(a.father_id));
+};
+const TOO_CLOSE_MSG = 'لا يصح هذا الزواج: بينهما محرمية في النسب — راجع الاختيار';
 const yearTxt = t => { t = String(t || '').trim(); return !/^\d{3,4}$/.test(t) ? t : t + (+t > 1600 ? ' م' : ' هـ'); }; /* fix26: السنة نص حر — لا يُضاف «هـ» لما كُتب فيه «هـ» أو «م» */
 /* اسم بطاقات التهاني والتعازي وإعلاناتها: ثلاثي أو رباعي — الاسم الأول + الأب + الجد + أبو الجد عبر سلسلة الآباء (طلب المالك 2026-10-22) */
 const cardLongName = m => {
@@ -1836,7 +1850,10 @@ const partText = id => { const s = S.tagEvents ? S.tagEvents.get(id) : null; if 
 function profile(id) {
   const m = S.byId.get(id); if (!m) return;
   const father = S.byId.get(m.father_id), wives = S.wives.filter(w => w.husband_id === m.id), mother = S.wives.find(w => w.id === m.wife_mother_id);
-  const hub = S.wives.find(w => w.member_id === m.id), husband = hub ? S.byId.get(hub.husband_id) : null;
+  const hubs = S.wives.filter(w => w.member_id === m.id), hub = hubs.find(w => w.marriage_status !== 'divorced') || hubs[0], husband = hub ? S.byId.get(hub.husband_id) : null;
+  /* fix71: الأزرار حسب الجنس — أبناء ابنة الأسرة يُسجَّلون على زوجها إن كان منها، ويبقى «➕ ابن» لمن لها أبناء مسجلون باسمها أو زوجها من خارجها */
+  const fem = isFemale(m), ownKids = (S.kids.get(m.id) || []).length, outH = fem ? outHusband(m) : '', story = storyText(m);
+  const canChild = !fem || ownKids > 0 || !!outH;
   /* ann82: التاريخ الكامل هجري + ميلادي إن وُجد، وإلا سنة الميلاد النصية (datePair عامة — الجولة 14) */
   const isVisitor = S.role === 'visitor' || !S.role;
   const isLiving = m.is_alive !== false;
@@ -1852,19 +1869,21 @@ function profile(id) {
   const phoneText = isVisitor && isLiving && digits ? '<span style="color:var(--mut)">محمي — للأقارب المسجلين فقط 🔒</span>' : (digits ? `<a href="tel:+${digits}" dir="ltr">${esc(m.phone)}</a> · <a href="https://wa.me/${digits}" target="_blank" rel="noopener">واتساب</a>` : '');
   const livingNotice = isVisitor && isLiving ? `<div style="background:rgba(245,158,11,.1);border:1px solid var(--gold);border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:.76rem;color:var(--gold);display:flex;justify-content:space-between;align-items:center"><span>🔒 بيانات الأحياء الشخصية محمية وتظهر للأقارب المسجلين فقط.</span><button type="button" class="x" data-m04="close-profile-login" style="color:var(--gold);font-weight:700">دخول الأقارب ←</button></div>` : '';
   const isMe = localStorage.getItem('almatarid_me_id') === id;
-  const meBtn = isMe ? '<button type="button" class="ghost" data-act="unset-me" style="color:#10b981;font-weight:700">⭐ مسجل كـ «أنا» (إلغاء)</button>' : '<button type="button" class="ghost" data-act="set-me">👤 هذا أنا</button>';
+  const meBtn = isMe ? '<button type="button" class="ghost" data-act="unset-me" style="color:#10b981;font-weight:700">⭐ مسجل كـ «أنا» (إلغاء)</button>' : isLiving ? '<button type="button" class="ghost" data-act="set-me">👤 هذا أنا</button>' : '';
+  const womenBtn = fem && isLiving ? '<button type="button" class="ghost" data-act="women-code">🔑 كود بوابة النساء</button>' : '';
+  const lineBtns = secOk('anc-desc-filter') ? (!fem || ownKids ? '<button type="button" class="ghost" data-act="descendants" title="عرض هذا الشخص وذريته فقط على الشجرة">🌿 النسل فقط</button>' : '') + '<button type="button" class="ghost" data-act="ancestors" title="عرض خط آباء وأجداد هذا الشخص">📜 الأسلاف فقط</button>' : '';
   const reorderBtn = canMember(m) && (S.kids.get(m.id) || []).length > 1 ? '<button type="button" class="ghost" data-act="reorder" title="ترتيب أبناء هذا الفرد بالسحب">↕️ ترتيب الأبناء</button>' : '';
   $('#profile-body').innerHTML = `${livingNotice}${!lh && S.photos.get(m.id) ? `<img class="pimg" src="${esc(S.photos.get(m.id))}" alt="">` : ''}<h2>${esc(m.full_name)}</h2>
     <p class="sub">${!lh && m.nickname ? esc(m.nickname) + ' · ' : ''}${T('genWord')} ${gen(m)}${m.is_alive === false ? ' · ' + ripText(m) : ''}</p>
     ${m.achievement_badge ? (m.badge_is_job ? `<p class="sub">الوظيفة: ${esc(m.achievement_badge)}</p>` : `<p><span class="bd">${esc(m.achievement_badge)}</span></p>`) : ''}${officeBadgeHtml(m) ? `<p>${officeBadgeHtml(m)}</p>` : ''}
     <dl>${row(father && isFemale(father) ? 'الأم' : 'الأب', father ? esc(father.full_name) : '')}${row('الأم', mother ? (isVisitor ? 'محمية 🔒' : esc(mother.full_name)) : '')}
-      ${row(hub && hub.marriage_status === 'divorced' ? 'زوج سابق' : 'الزوج', husband ? esc(husband.full_name) : '')}
+      ${row(hub && hub.marriage_status === 'divorced' ? 'زوج سابق' : 'الزوج', husband ? esc(husband.full_name) + (canMember(husband) ? ` <button class="x" data-we="${esc(hub.id)}" aria-label="تعديل بيانات الزواج">✏️</button>` : '') : '')}${lh ? '' : row('الزوج', outH ? esc(outH) + ' · من خارج الأسرة' + (canMember(m) ? ' <button class="x" data-act="edit" aria-label="تعديل الزوج في النبذة">✏️</button>' : '') : '')}
       ${row('الزوجات', wives.map(w => { const wkids = S.members.filter(x => x.wife_mother_id === w.id); const div = w.marriage_status === 'divorced'; return esc(w.full_name) + (w.family_name ? ' (' + esc(w.family_name) + ')' : '') + (div ? ' · <b>زوجة سابقة</b>' : '') + (wkids.length ? ' · أبناؤها: ' + wkids.map(k => esc(k.full_name)).join('، ') : '') + (w.member_id ? ' · من الأسرة' + (S.byId.get(w.member_id)?.name_masked ? '' : ' <button class="x" data-so="' + esc(w.member_id) + '">ملفها</button>') : '') + (canMember(m) ? `<button class="x" data-we="${esc(w.id)}" aria-label="تعديل بيانات الزوجة">✏️</button><button class="x" data-ws="${esc(w.id)}" data-wst="${div ? 'current' : 'divorced'}">${div ? '↩ إعادة كزوجة حالية' : '💔 إنهاء الزواج (طلاق)'}</button><button class="x" data-wd="${esc(w.id)}" aria-label="حذف زوجة">✕</button>` : ''); }).join('، ') + (noMotherKids.length && wives.length ? ' · أبناء بلا أم مسجلة: ' + noMotherKids.map(k => esc(k.full_name)).join('، ') : ''))}
       ${row('مسؤول الفرع', esc(delegateName(S.branches.find(x => x.root_id === m.id))))}${row('الأبناء', (S.kids.get(m.id) || []).length ? (S.kids.get(m.id).length + ': ' + S.kids.get(m.id).map(k => k.name_masked ? esc(k.full_name) : '<button class="x" data-so="' + esc(k.id) + '">' + esc(k.full_name) + '</button>').join('، ')) : '')}${row('الميلاد', esc(born))}${row('الوفاة', esc(died))}${lh ? '' : row('المدينة', esc(m.city))}${featOn('photo-album') ? row('ألبوم الصور', `<span style="display:inline-flex;align-items:center;gap:6px"><span>${tagCountText(id) || 'صور ومناسبات'}</span><button type="button" class="x" data-act="open-album" style="color:var(--gold);font-weight:700">🖼️ فتح الألبوم ←</button></span>`) : ''}${row('المشاركات', partText(id))}
       ${row('الهاتف', phoneText)}</dl>
     ${!lh && m.audio_url ? `<audio controls preload="none" src="${esc(m.audio_url)}" style="width:100%"></audio>` : ''}
-    ${(m.biography_story || m.bio) && !lh ? `<div class="story">${esc(m.biography_story || m.bio)}</div>` : ''}
-    ${canMember(m) ? `<div class="row adm"><button data-act="edit">✏️ تعديل</button><button data-act="child">➕ ابن</button><button data-act="wife">➕ زوجة</button><button data-act="photo">📷 صورة</button>${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}${secOk('life-story') ? '<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button>' : ''}${secOk('digital-card') ? '<button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button>' : ''}${secOk('qr-share') ? '<button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button>' : ''}${isFemale(m) ? '<button type="button" class="ghost" data-act="women-code">🔑 كود بوابة النساء</button>' : ''}${secOk('anc-desc-filter') ? '<button type="button" class="ghost" data-act="descendants" title="عرض هذا الشخص وذريته فقط على الشجرة">🌿 النسل فقط</button><button type="button" class="ghost" data-act="ancestors" title="عرض خط آباء وأجداد هذا الشخص">📜 الأسلاف فقط</button>' : ''}${reorderBtn}${meBtn}${S.role === 'owner' ? '<button data-act=\"branch\">👤 مسؤول الفرع</button>' : ''}${(S.role === 'owner' || hasPerm('members.delete')) ? '<button class="danger" data-act="del">🗑 حذف</button>' : ''}</div>` : `<div class="row adm">${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}${secOk('life-story') ? '<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button>' : ''}${secOk('digital-card') ? '<button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button>' : ''}${secOk('qr-share') ? '<button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button>' : ''}${secOk('anc-desc-filter') ? '<button type="button" class="ghost" data-act="descendants" title="عرض هذا الشخص وذريته فقط على الشجرة">🌿 النسل فقط</button><button type="button" class="ghost" data-act="ancestors" title="عرض خط آباء وأجداد هذا الشخص">📜 الأسلاف فقط</button>' : ''}${isFemale(m) && hasPerm('women.issue') ? '<button type="button" class="ghost" data-act="women-code">🔑 كود بوابة النساء</button>' : ''}${hasPerm('members.delete') ? '<button class="danger" data-act="del">🗑 حذف</button>' : ''}${meBtn}<button class="ghost" data-sg="1">📝 اقتراح تصحيح</button></div>`}`;
+    ${story && !lh ? `<div class="story">${esc(story)}</div>` : ''}
+    ${canMember(m) ? `<div class="row adm"><button data-act="edit">✏️ تعديل</button>${canChild ? '<button data-act="child">➕ ابن</button>' : ''}${!fem ? '<button data-act="wife">➕ زوجة</button>' : !hasHusband(m) ? '<button data-act="husband">➕ زوج</button>' : ''}<button data-act="photo">📷 صورة</button>${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}${secOk('life-story') ? '<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button>' : ''}${secOk('digital-card') ? '<button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button>' : ''}${secOk('qr-share') ? '<button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button>' : ''}${womenBtn}${lineBtns}${reorderBtn}${meBtn}${S.role === 'owner' && (!fem || S.branches.some(x => x.root_id === m.id)) ? '<button data-act=\"branch\">👤 مسؤول الفرع</button>' : ''}${(S.role === 'owner' || hasPerm('members.delete')) ? '<button class="danger" data-act="del">🗑 حذف</button>' : ''}</div>` : `<div class="row adm">${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}${secOk('life-story') ? '<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button>' : ''}${secOk('digital-card') ? '<button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button>' : ''}${secOk('qr-share') ? '<button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button>' : ''}${lineBtns}${hasPerm('women.issue') ? womenBtn : ''}${hasPerm('members.delete') ? '<button class="danger" data-act="del">🗑 حذف</button>' : ''}${meBtn}<button class="ghost" data-sg="1">📝 اقتراح تصحيح</button></div>`}`;
   /* ann76: إن لم تكن العدّادات محمّلة بعد، حمّلها وأعد رسم الملف إن بقي مفتوحًا */
   if (!S.tagCounts) ensureTagCounts().then(() => { if ($('#profile').open && $('#profile-body').dataset.id === id) profile(id); });
   /* ann85: تسمية زر الإغلاق حسب السياق — رجوع للصورة إن فُتح الملف من وسم */
@@ -2172,10 +2191,21 @@ function memberForm(m, parentId) {
   const fid = m ? m.father_id : parentId, moms = S.wives.filter(w => w.husband_id === fid), st = {}, noPhone = !!m && !CFG.DEMO && !('phone' in m);
   if (m?.wife_mother_id && moms.length && !moms.some(w => w.id === m.wife_mother_id)) moms.push({ id: m.wife_mother_id, full_name: 'الأم المسجلة حالياً' });
   const f = (k, label, val, type, x = {}) => ({ k, label, val, type, ...x });
+  /* fix71: عند الإضافة داخل أسرة أول الخيارات: الجنس، من العائلة؟ وزوجة/زوج من؟ */
+  const rel = !m && !!fid;
   openForm(m ? 'تعديل بيانات الفرد' : fid ? 'إضافة ابن لـ ' + (S.byId.get(fid)?.full_name || '') : 'إضافة أول فرد', [
+    ...(rel ? [
+      f('gender', 'الجنس', 'male', 'select', { opts: [['male', 'ذكر'], ['female', 'أنثى']] }),
+      f('fam', 'هل هو من العائلة؟', '1', 'select', { opts: [['1', 'نعم'], ['0', 'لا']] }),
+      f('married', 'هل هو زوج؟', '0', 'select', { opts: [['0', 'لا'], ['1', 'نعم']] }),
+      f('hus', 'زوجة من؟', '', 'select', { opts: husbandOpts() }),
+      f('wif', 'زوج من؟', '', 'select', { opts: wifeOpts() }),
+      f('mstatus', 'حالة الزواج', 'current', 'select', { opts: MSTATUS_OPTS })] : []),
     f('full_name', 'الاسم الكامل', m?.full_name, 'text', { req: true }),
+    { type: 'raw', html: '<div id="mf-member">' },
     { type: 'raw', html: `<div class="pairrow w21"><label class="fl">الكنية<input name="nickname" type="text" value="${esc(m?.nickname ?? '')}" autocomplete="off"></label><label class="fl">الترتيب<input name="order" type="number" value="${m?.birth_order ?? (S.kids.get(fid)?.length || 0) + 1}" autocomplete="off"></label></div>` },
-    { type: 'raw', html: `<div class="pairrow"><label class="fl">الجنس<select name="gender"><option value="male"${(m?.gender || 'male') === 'male' ? ' selected' : ''}>ذكر</option><option value="female"${m?.gender === 'female' ? ' selected' : ''}>أنثى</option></select></label><label class="fl">الحالة<select name="alive"><option value="1"${m?.is_alive === false ? '' : ' selected'}>حي</option><option value="0"${m?.is_alive === false ? ' selected' : ''}>متوفى</option></select></label></div>` },
+    rel ? f('alive', 'الحالة', '1', 'select', { opts: [['1', 'حي'], ['0', 'متوفى']] })
+      : { type: 'raw', html: `<div class="pairrow"><label class="fl">الجنس<select name="gender"><option value="male"${(m?.gender || 'male') === 'male' ? ' selected' : ''}>ذكر</option><option value="female"${m?.gender === 'female' ? ' selected' : ''}>أنثى</option></select></label><label class="fl">الحالة<select name="alive"><option value="1"${m?.is_alive === false ? '' : ' selected'}>حي</option><option value="0"${m?.is_alive === false ? ' selected' : ''}>متوفى</option></select></label></div>` },
     { type: 'raw', html: hdateRow('bd', 'تاريخ الميلاد', m?.birth_date) },
     { type: 'raw', html: hdateRow('dd', 'تاريخ الوفاة', m?.death_date) },
     { type: 'raw', html: featOn('approx-dates') ? `<div style="background:rgba(245,158,11,.06);border:1px dashed var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px">
@@ -2192,9 +2222,12 @@ function memberForm(m, parentId) {
     { type: 'raw', html: `<div class="pairrow"><label class="fl">الهاتف<input name="phone" type="tel" value="${esc(m?.phone ?? '')}"${noPhone ? ' placeholder="محجوب عن حسابك"' : ''} autocomplete="off"></label><label class="fl">الشارة<input name="badge" type="text" value="${esc(m?.achievement_badge ?? '')}" autocomplete="off"></label></div>` },
     f('bkind', 'نوع الشارة', m?.badge_is_job ? 'job' : 'badge', 'select', { opts: [['badge', 'شارة (تميز/تكريم)'], ['job', 'وظيفة']] }),
     ...(moms.length ? [f('mother', 'الأم', m?.wife_mother_id || '', 'select', { opts: [['', '—'], ...moms.map(w => [w.id, w.full_name + (w.marriage_status === 'divorced' ? ' (زوجة سابقة)' : '')])] })] : []),
+    { type: 'raw', html: '</div>' },
     f('namepub', 'إظهار الاسم رغم إخفاء أسماء النساء (للإناث)', m?.name_public ? '1' : '0', 'select', { opts: [['0', 'لا'], ['1', 'نعم']] }),
     f('namehid', 'إخفاء الاسم برغبة صاحبة الاسم (للإناث)', m?.name_hidden ? '1' : '0', 'select', { opts: [['0', 'لا'], ['1', 'نعم']] }),
-    f('story', 'نبذة', m?.biography_story || m?.bio, 'area')], d => saveMember(m, fid, d, st));
+    { type: 'raw', html: '<div id="mf-story">' },
+    f('story', 'نبذة', m?.biography_story || m?.bio, 'area'),
+    { type: 'raw', html: '</div>' }], d => rel ? addToFamily(fid, d, st) : saveMember(m, fid, d, st));
   /* ann82: تحديث المقابل الميلادي لحظيًا لمنتقيي التاريخ */
   const wireHDate = p => {
     const wrap = document.querySelector('#' + p + '-wrap'); if (!wrap) return;
@@ -2214,19 +2247,87 @@ function memberForm(m, parentId) {
   if (alSel) { const syncAlive = () => { const dead = alSel.value !== '1'; const ddWrap = document.querySelector('#dd-wrap'); if (ddWrap) ddWrap.style.display = dead ? '' : 'none'; }; alSel.addEventListener('change', syncAlive); syncAlive(); }
   const gSel = document.querySelector('#form-fields [name=gender]');
   if (gSel) { const syncGender = () => { const fem = gSel.value === 'female'; for (const n of ['namepub', 'namehid']) { const inp = document.querySelector(`#form-fields [name=${n}]`); if (inp) inp.closest('.fl').style.display = fem ? '' : 'none'; } }; gSel.addEventListener('change', syncGender); syncGender(); }
+  if (rel) {
+    const father = S.byId.get(fid)?.full_name || '';
+    const sync = () => {
+      const fem = formEl('gender').value === 'female', fam = formEl('fam').value === '1', married = !fam || formEl('married').value === '1';
+      formLabel('fam').firstChild.textContent = fem ? 'هل هي من العائلة؟' : 'هل هو من العائلة؟';
+      formLabel('married').firstChild.textContent = fem ? 'هل هي زوجة؟' : 'هل هو زوج؟';
+      formShow('married', fam); formShow('hus', married && fem); formShow('wif', married && !fem);
+      formShow('mstatus', married && (fam || fem)); /* الزوج من خارج الأسرة سطر في النبذة، بلا حالة */
+      $('#mf-member').style.display = $('#mf-story').style.display = fam ? '' : 'none';
+      $('#form-title').textContent = fam ? `إضافة ${fem ? 'ابنة' : 'ابن'} لـ ${father}` : fem ? 'إضافة زوجة من خارج الأسرة' : 'إضافة زوج من خارج الأسرة';
+    };
+    ['gender', 'fam', 'married'].forEach(n => formEl(n).addEventListener('change', sync));
+    sync();
+  }
 }
-function wifeForm(m, existing) { /* ann61: existing = تعديل زوجة موجودة (كان مستحيلًا مع وجود أبناء) */
-  const women = S.members.filter(x => isFemale(x)).sort(byName);
+/* fix71: أدوات مشتركة لنماذج الأسرة */
+const formEl = n => document.querySelector(`#form-fields [name=${n}]`);
+const formLabel = n => formEl(n).closest('.fl');
+const formShow = (n, on) => { formLabel(n).style.display = on ? '' : 'none'; };
+const MSTATUS_OPTS = [['current', 'زواج قائم'], ['divorced', 'انتهى بالطلاق (يظهر للمالك فقط)']];
+const husbandOpts = () => [['', 'اختر الزوج…'], ...S.members.filter(x => !isFemale(x) && canMember(x)).sort(byName).map(x => [x.id, x.full_name])];
+const wifeOpts = keep => [['', 'اختر الزوجة…'], ...S.members.filter(x => isFemale(x) && (x.id === keep || !hasHusband(x))).sort(byName).map(x => [x.id, x.full_name])];
+const addWifeRec = (husbandId, name, fam, memberId, pub, hid, status) => op('secure_save_wife', { p_husband_id: husbandId, p_full_name: name, p_family_name: fam, p_member_id: memberId, p_name_public: pub, p_name_hidden: hid, p_passcode: S.code, p_marriage_status: status },
+  () => S.wives.push({ id: 'w' + Date.now(), husband_id: husbandId, full_name: name, family_name: fam, member_id: memberId, name_public: pub, name_hidden: hid, marriage_status: status }));
+/* الزوج من خارج الأسرة: سطر في نبذتها يُبنى على أحدث نسخة من سجلها، ولا يمسّ ما فيها */
+async function saveOutHusband(w, name) {
+  const fresh = await freshMembers(), cur = fresh.get(w.id);
+  if (!cur) throw new Error('هذا الفرد لم يعد موجوداً — حُذف من جهاز آخر');
+  if (outHusband(cur)) throw new Error('لها زوج من خارج الأسرة مسجل — عدّله من «✏️ تعديل» ← النبذة');
+  const story = memberFields(cur).biography_story || '';
+  const over = { biography_story: (story ? story + '\n' : '') + OUT_HUSB + ' ' + name };
+  await memberGuard([{ cur, over }]);
+  await saveMemberData(w, over, fresh);
+}
+async function addToFamily(fid, d, st) {
+  const fem = d.gender === 'female', fam = d.fam === '1', married = !fam || d.married === '1';
+  if (!married) return saveMember(null, fid, d, st);
+  const other = S.byId.get(fem ? d.hus : d.wif), name = d.full_name.trim();
+  if (!other) throw new Error(fem ? 'اختر من القائمة: زوجة من؟' : 'اختر من القائمة: زوج من؟');
+  if (!name) throw new Error('الاسم مطلوب');
+  if (fam) {
+    if (!fem && other.name_masked) throw new Error('اسمها محجوب عن حسابك — يسجّل هذا الزواج المالك');
+    if (tooClose({ id: '_new', father_id: fid }, other)) throw new Error(TOO_CLOSE_MSG);
+    await saveMember(null, fid, d, st); /* إعادة «حفظ» بعد انقطاع تحدّث السجل نفسه ولا تكرره */
+    if (!st.linked) {
+      try {
+        if (fem) await addWifeRec(other.id, name, null, st.id, d.namepub === '1', d.namehid === '1', d.mstatus);
+        else await addWifeRec(st.id, other.full_name, null, other.id, false, false, d.mstatus);
+      } catch (e) { throw new Error(`أُضيف «${name}» ولم يُسجَّل الزواج (${e.message}) — اضغط «حفظ» مرة ثانية`); }
+      st.linked = true;
+    }
+  } else if (fem) {
+    if (name.length > 100) throw new Error('الاسم طويل جداً — أقصاه 100 حرف');
+    await addWifeRec(other.id, name, null, null, d.namepub === '1', d.namehid === '1', d.mstatus);
+  } else {
+    if (!canMember(other)) throw new Error('هذه خارج صلاحية حسابك');
+    if (hasHusband(other)) throw new Error('لها زوج مسجل — عدّله أو أنهِ الزواج أولاً');
+    await saveOutHusband(other, name);
+  }
+  if (!CFG.DEMO) await refresh();
+  toast('✅ تم الحفظ');
+  if (!fam) profile(other.id); /* لا يظهر أثره في الشجرة، فيُعرض في بطاقة صاحبه */
+}
+function wifeForm(m, existing, back) { /* ann61: existing = تعديل زوجة موجودة (كان مستحيلًا مع وجود أبناء) */
+  const women = S.members.filter(x => isFemale(x) && (x.id === existing?.member_id || !hasHusband(x))).sort(byName);
   const fields = [
-    { k: 'mode', label: 'نوع الزوجة', type: 'select', val: existing?.member_id ? 'link' : 'new', opts: [['new', 'من خارج الأسرة (اسم نصي)'], ['link', 'من نساء الأسرة (ربط بسجلها)']] },
-    { k: 'member', label: 'اخترها من نساء الشجرة (عند الربط)', type: 'select', val: existing?.member_id || '', opts: [['', '—'], ...women.map(w => [w.id, w.full_name])] },
-    { k: 'name', label: 'اسم الزوجة (عند عدم الربط)', val: existing && !existing.member_id ? existing.full_name : '' },
+    { k: 'mode', label: 'هل هي من العائلة؟', type: 'select', val: existing?.member_id ? 'link' : 'new', opts: [['new', 'لا — من خارج الأسرة (اسم نصي)'], ['link', 'نعم — من نساء الأسرة (ربط بسجلها)']] },
+    existing ? { type: 'raw', html: `<p class="sub">زوجة: <b>${esc(m.full_name)}</b></p>` } /* الزوج لا يتغير بالتعديل */
+      : { k: 'hus', label: 'زوجة من؟', type: 'select', val: m.id, opts: husbandOpts() },
+    { k: 'member', label: 'اخترها من نساء الأسرة', type: 'select', val: existing?.member_id || '', opts: [['', '—'], ...women.map(w => [w.id, w.full_name])] },
+    { k: 'name', label: 'اسم الزوجة', val: existing && !existing.member_id ? existing.full_name : '' },
     { k: 'namepub', label: 'إظهار اسمها رغم إخفاء أسماء النساء', type: 'select', val: existing?.name_public ? '1' : '0', opts: [['0', 'لا'], ['1', 'نعم']] },
     { k: 'namehid', label: 'إخفاء اسمها برغبتها', type: 'select', val: existing?.name_hidden ? '1' : '0', opts: [['0', 'لا'], ['1', 'نعم']] }];
-  if (!existing) fields.push({ k: 'mstatus', label: 'حالة الزواج', type: 'select', val: 'current', opts: [['current', 'زوجة حالية'], ['divorced', 'زوجة سابقة — انتهى الزواج بالطلاق (تظهر للمالك فقط)']] });
-  openForm(existing ? 'تعديل بيانات زوجة' : 'إضافة زوجة لـ ' + m.full_name, fields, async d => {
+  if (!existing) fields.push({ k: 'mstatus', label: 'حالة الزواج', type: 'select', val: 'current', opts: MSTATUS_OPTS });
+  openForm(existing ? 'تعديل بيانات زوجة' : 'إضافة زوجة', fields, async d => {
+    const husband = existing ? m : S.byId.get(d.hus);
+    if (!husband) throw new Error('اختر من القائمة: زوجة من؟');
     const linked = d.mode === 'link' && d.member ? S.byId.get(d.member) : null;
     if (d.mode === 'link' && !linked) throw new Error('اختر الزوجة من قائمة نساء الأسرة');
+    if (linked?.name_masked) throw new Error('اسمها محجوب عن حسابك — يسجّل هذا المالك');
+    if (linked && linked.id !== existing?.member_id && tooClose(husband, linked)) throw new Error(TOO_CLOSE_MSG);
     const name = linked ? linked.full_name : d.name.trim();
     if (!name) throw new Error('الاسم مطلوب');
     if (existing?.name_masked && !linked && name === existing.full_name) throw new Error('اسمها محجوب عن حسابك وهذا الحفظ يستبدله — اكتب اسمها الصحيح أو اطلب التعديل من المالك'); /* fix26 */
@@ -2234,21 +2335,47 @@ function wifeForm(m, existing) { /* ann61: existing = تعديل زوجة موج
     if (existing) {
       await op('secure_update_wife', { p_wife_id: existing.id, p_full_name: name, p_family_name: fam, p_member_id: linked?.id || null, p_name_public: d.namepub === '1', p_name_hidden: d.namehid === '1', p_passcode: S.code },
         () => Object.assign(existing, { full_name: name, family_name: fam, member_id: linked?.id || null, name_public: d.namepub === '1', name_hidden: d.namehid === '1' }));
-    } else {
-      await op('secure_save_wife', { p_husband_id: m.id, p_full_name: name, p_family_name: fam, p_member_id: linked?.id || null, p_name_public: d.namepub === '1', p_name_hidden: d.namehid === '1', p_passcode: S.code, p_marriage_status: d.mstatus },
-        () => S.wives.push({ id: 'w' + Date.now(), husband_id: m.id, full_name: name, family_name: fam, member_id: linked?.id || null, name_public: d.namepub === '1', name_hidden: d.namehid === '1', marriage_status: d.mstatus }));
-    }
-    if (!CFG.DEMO) await refresh(); profile(m.id);
+    } else await addWifeRec(husband.id, name, fam, linked?.id || null, d.namepub === '1', d.namehid === '1', d.mstatus);
+    if (!CFG.DEMO) await refresh(); profile(back || husband.id);
   });
-  /* ann96: حقل الربط يظهر فقط عند اختيار «من نساء الأسرة» */
-  const modeSel = document.querySelector('#form-fields [name=mode]');
-  const memSel = document.querySelector('#form-fields [name=member]');
-  if (modeSel && memSel) { const syncMode = () => { memSel.closest('.fl').style.display = modeSel.value === 'link' ? '' : 'none'; }; modeSel.addEventListener('change', syncMode); syncMode(); }
+  /* ann96: حقل الربط يظهر فقط عند اختيار «من نساء الأسرة»؛ fix71: واسم النص فقط لمن هي من خارجها */
+  const sync = () => { const link = formEl('mode').value === 'link'; formShow('member', link); formShow('name', !link); };
+  formEl('mode').addEventListener('change', sync); sync();
 }
-async function editWife(id) {
+/* fix71: «➕ زوج» من بطاقة ابنة الأسرة — من رجال الأسرة (من قائمة) أو من خارجها (اسمه في نبذتها) */
+function husbandForm(w) {
+  openForm('إضافة زوج', [
+    { k: 'fam', label: 'هل هو من العائلة؟', type: 'select', val: '1', opts: [['1', 'نعم — من رجال الأسرة'], ['0', 'لا — من خارج الأسرة']] },
+    { k: 'wif', label: 'زوج من؟', type: 'select', val: w.id, opts: wifeOpts(w.id) },
+    { k: 'hus', label: 'الزوج (من رجال الأسرة)', type: 'select', val: '', opts: husbandOpts() },
+    { k: 'name', label: 'اسم الزوج' },
+    { k: 'mstatus', label: 'حالة الزواج', type: 'select', val: 'current', opts: MSTATUS_OPTS },
+    { type: 'raw', html: '<p class="sub" id="hf-note">من خارج الأسرة لا يدخل الشجرة: يُحفظ اسمه في نبذتها ويظهر في صف «الزوج».</p>' }], async d => {
+    const wife = S.byId.get(d.wif);
+    if (!wife) throw new Error('اختر من القائمة: زوج من؟');
+    if (d.fam === '1') {
+      const h = S.byId.get(d.hus);
+      if (!h) throw new Error('اختر الزوج من قائمة رجال الأسرة');
+      if (wife.name_masked) throw new Error('اسمها محجوب عن حسابك — يسجّل هذا المالك');
+      if (tooClose(h, wife)) throw new Error(TOO_CLOSE_MSG);
+      if (d.mstatus !== 'divorced' && hasHusband(wife)) throw new Error('لها زوج مسجل — أنهِ الزواج أولاً');
+      await addWifeRec(h.id, wife.full_name, null, wife.id, false, false, d.mstatus);
+    } else {
+      const name = (d.name || '').trim();
+      if (!name) throw new Error('اكتب اسم الزوج');
+      if (!canMember(wife)) throw new Error('هذه خارج صلاحية حسابك');
+      if (hasHusband(wife)) throw new Error('لها زوج مسجل — عدّله أو أنهِ الزواج أولاً');
+      await saveOutHusband(wife, name);
+    }
+    if (!CFG.DEMO) await refresh(); profile(wife.id);
+  });
+  const sync = () => { const fam = formEl('fam').value === '1'; formShow('hus', fam); formShow('mstatus', fam); formShow('name', !fam); $('#hf-note').style.display = fam ? 'none' : ''; };
+  formEl('fam').addEventListener('change', sync); sync();
+}
+async function editWife(id, back) {
   const w = S.wives.find(x => x.id === id); if (!w) return;
   const m = S.byId.get(w.husband_id); if (!m) return;
-  wifeForm(m, w);
+  wifeForm(m, w, back);
 }
 
 /* لوحة ربط الزوجات ببنات الأسرة (أمر المالك 18 ديسمبر 2026): زوجة مسجلة
@@ -2369,11 +2496,11 @@ async function delMember(m) {
 $('#profile-body').addEventListener('click', e => {
   const b = e.target.closest('[data-act],[data-wd],[data-ws],[data-we]'); if (!b) return;
   const m = S.byId.get($('#profile-body').dataset.id);
-  if (b.dataset.we) return editWife(b.dataset.we);
+  if (b.dataset.we) return editWife(b.dataset.we, m.id);
   if (b.dataset.ws) return setWifeStatus(b.dataset.ws, b.dataset.wst);
   if (b.dataset.wd) return delWife(b.dataset.wd);
   ({ edit: () => { $('#profile').close(); memberForm(m); }, child: () => { $('#profile').close(); memberForm(null, m.id); },
-     wife: () => { $('#profile').close(); wifeForm(m); }, branch: () => { $('#profile').close(); branchForm(m.id); }, del: () => S.role === 'owner' ? verifyOwner2FA(() => delMember(m)) : delMember(m), /* fix25: 2FA للمالك؛ صاحب الصلاحية كان يقف عنده بلا نتيجة */
+     wife: () => { $('#profile').close(); wifeForm(m); }, husband: () => { $('#profile').close(); husbandForm(m); }, branch: () => { $('#profile').close(); branchForm(m.id); }, del: () => S.role === 'owner' ? verifyOwner2FA(() => delMember(m)) : delMember(m), /* fix25: 2FA للمالك؛ صاحب الصلاحية كان يقف عنده بلا نتيجة */
      photo: () => { const f = $('#photo-file'); f.dataset.mid = m.id; f.click(); },
      lcard: () => { openLineageCard(m.id); },
      'qr-card': () => { openQrShareModal(m.id); },
@@ -4437,7 +4564,7 @@ async function openAudioStories(selectedStoryId = null, loaded = false) {
 
         <div class="as-story-text">
           <b>📖 نص الرواية المكتوب:</b><br>
-          ${esc(curStory.text || speakerMember?.biography_story || speakerMember?.bio || 'لا يوجد نص مكتوب لهذه القصة بعد.').replace(/\n/g, '<br>')}
+          ${esc(curStory.text || (speakerMember && storyText(speakerMember)) || 'لا يوجد نص مكتوب لهذه القصة بعد.').replace(/\n/g, '<br>')}
         </div>
 
         ${speakerMember ? `
@@ -15468,11 +15595,12 @@ function lifeStoryMilestones(m, d) {
   }
 
   // Marriage & children — only from recorded wives/kids/husband
-  if (d.wives.length || d.kids.length || d.husband) {
+  const husbandName = d.husband ? d.husband.full_name : fem && !d.lh ? outHusband(m) : ''; /* fix71: والزوج من خارج الأسرة من سطره في النبذة */
+  if (d.wives.length || d.kids.length || husbandName) {
     const kidNames = d.kids.slice(0, 6).map(k => k.full_name).join('، ') + (d.kids.length > 6 ? ' وغيرهم' : '');
     let desc;
     if (fem) {
-      desc = (d.husband ? 'زوجها ' + d.husband.full_name + '، ' : '') + 'أم لـ (' + d.kids.length + ' من الأبناء والبنات)' + (d.kids.length ? ' وهم: ' + kidNames : '') + '.';
+      desc = [husbandName ? 'زوجها ' + husbandName : '', d.kids.length ? 'أم لـ (' + d.kids.length + ' من الأبناء والبنات) وهم: ' + kidNames : ''].filter(Boolean).join('، ') + '.';
     } else {
       desc = (d.wives.length ? 'تزوج من ' + d.wives.map(w => w.full_name + (w.family_name ? ' (' + w.family_name + ')' : '')).join('، ') + '، ' : '') + 'ورزقه الله بذرية وعددها (' + d.kids.length + ' من الأبناء والبنات)' + (d.kids.length ? ' وهم: ' + kidNames : '') + '.';
     }
@@ -15480,8 +15608,8 @@ function lifeStoryMilestones(m, d) {
   }
 
   // Career/bio — only the recorded text, and never for living members shown to visitors
-  if ((m.biography_story || m.bio) && !d.lh) {
-    list.push({ icon: '💼', title: 'السيرة والمسيرة كما دُوّنت', periodText: 'من السيرة المدونة', location: loc, desc: m.biography_story || m.bio });
+  if (storyText(m) && !d.lh) {
+    list.push({ icon: '💼', title: 'السيرة والمسيرة كما دُوّنت', periodText: 'من السيرة المدونة', location: loc, desc: storyText(m) });
   }
 
   // Death / alive — conventional wording only, gender-aware
