@@ -1051,6 +1051,14 @@ const triName = m => {
   return out;
 };
 const triGenLabel = m => `${triName(m)} (${T('genWord')} ${gen(m)})`;
+/* fix72: سلسلة النسب كاملة من شجرة الآباء (الاسم الأول لكل حلقة — «عبد الله» لا يُقصّ).
+   رأس الشجرة اسمه المخزّن هو نسبه الأعلى، فيؤخذ من أوله */
+const chainName = (m, max = 40) => {
+  if (!S.byId.get(m.father_id)) return m.full_name.split(' بن ').slice(0, max).join(' بن ');
+  let out = firstPart(m), cur = m, p = S.byId.get(m.father_id), n = 1;
+  while (p && n < max) { out += (isFemale(cur) ? ' بنت ' : ' بن ') + firstPart(p); cur = p; p = S.byId.get(p.father_id); n++; }
+  return out;
+};
 
 /* شارة المنصب بجانب الاسم (طلب عمر 18 ديسمبر 2026): الحاملون السابقون والحاليون لعميد الأسرة وأمينها.
    المصدر الوحيد سجلات «مناصب المجلس» القادمة من الخادم — لا قائمة ثانية.
@@ -6466,35 +6474,37 @@ function getAncestryChain(m) {
 }
 
 function openLineageCard(targetId = null) {
-  const members = [...S.members].sort((a, b) => a.full_name.localeCompare(b.full_name, 'ar'));
+  /* fix72: القائمة بسلسلة النسب (لا الاسم المفرد)، ومرتبة بها فيتجاور المتشابهون */
+  const listName = m => chainName(m, S.byId.get(m.father_id) ? 40 : 4);
+  const members = [...S.members].sort((a, b) => listName(a).localeCompare(listName(b), 'ar'));
   const target = targetId && S.byId.has(targetId) ? S.byId.get(targetId) : (S.roots[0] || S.members[0]);
   if (!target) return;
 
+  /* fix72: الفرع أحد أبناء المؤسس (فروع الشجرة نفسها) ثم المؤسس — لا المؤسس مباشرة */
+  const branchHead = m => { const c = getAncestryChain(m); return c.length > 1 ? c[c.length - 2] : null; };
+  const branchOf = m => { const h = branchHead(m); return h ? 'فرع ' + firstPart(h) : ''; };
   const chain = getAncestryChain(target);
-  const root = chain[chain.length - 1];
+  const founder = firstPart(chain[chain.length - 1]);
+  const branchName = branchOf(target);
+  const branchLine = branchName ? `${branchName}، ثم الجد المؤسس ${founder}` : `الجد المؤسس ${founder}`;
   const kidsCount = (S.kids.get(target.id) || []).length;
   const gNum = gen(target);
   const statusStr = target.is_alive === false ? (isFemale(target) ? 'رحمها الله' : 'رحمه الله') : (isFemale(target) ? 'حفظها الله ورعاها' : 'حفظه الله ورعاه');
-  const branchName = root ? root.full_name : 'آل مطارد';
+  const shownName = chainName(target, 4), fullLineageText = chainName(target);
 
-  const isFem = isFemale(target);
-  const chainNames = chain.map(c => c.first || c.full_name.split(' ')[0]);
-  let fullLineageText = '';
-  for (let i = 0; i < chainNames.length; i++) {
-    if (i === 0) fullLineageText = chainNames[0];
-    else if (i === 1) fullLineageText += (isFem ? ' بنت ' : ' بن ') + chainNames[1];
-    else fullLineageText += ' بن ' + chainNames[i];
-  }
-  fullLineageText += ' (من آل مطارد - بنو عمرو)';
-
-  const waShareText = `🌿 *بطاقة نسب رقمية - أسرة آل مطارد (بنو عمرو)* 🌿\n\n` +
-    `👤 *الاسم:* ${target.full_name}\n` +
-    `📜 *سلسلة النسب:* ${fullLineageText}\n` +
-    `🎖️ *الجيل:* الجيل ${gNum}\n` +
-    `🏛️ *الفرع:* ${branchName}\n` +
-    `📍 *المدينة:* ${target.city || 'غير مسجلة'}\n` +
-    `🤲 *الحالة:* ${statusStr}\n\n` +
-    `🔗 تصفح شجرة العائلة التفاعلية: https://almataridfamily.github.io/ALMatarid/`;
+  /* fix72: علامة RLM أول كل سطر عربي تثبّت اتجاهه، والرابط وحده في سطره مرة واحدة */
+  const waShareText = [
+    '🌿 *بطاقة النسب الرقمية* 🌿',
+    '',
+    `👤 *الاسم الكامل:* ${fullLineageText}`,
+    '📜 *النسب:* أسرة آل مطارد — بنو عمرو',
+    `🎖️ *الجيل:* ${gNum}`,
+    `🌳 *الفرع:* ${branchLine}`,
+    target.city ? `📍 *المدينة:* ${target.city}` : null,
+    `🤲 *الحالة:* ${statusStr}`,
+    '',
+    '🔗 *شجرة العائلة التفاعلية:*'
+  ].filter(x => x !== null).map(l => l && '\u200F' + l).concat('https://almataridfamily.github.io/ALMatarid/').join('\n');
 
   const html = `
     <div class="lcard-wrap">
@@ -6503,21 +6513,21 @@ function openLineageCard(targetId = null) {
         <p class="sub">توثيق سلسلة النسب والبيانات العائلية ببطاقة رقمية جاهزة للمشاركة عبر واتساب</p>
       </div>
 
-      <div style="display:flex;gap:8px;align-items:center;margin:6px 0">
-        <label for="lcard-sel" style="font-size:.84rem;font-weight:700">اختر العضو:</label>
-        <select id="lcard-sel" style="flex:1;padding:6px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--line);color:var(--txt)">
-          ${members.map(m => `<option value="${esc(m.id)}" ${m.id === target.id ? 'selected' : ''}>${esc(m.full_name)} (${T('genWord')} ${gen(m)})</option>`).join('')}
-        </select>
+      <div>
+        <label class="fl">اختر العضو<div class="selrow"><input class="selfilter" type="search" placeholder="🔍 ابحث بالاسم…" data-tg="lcard-sel" autocomplete="off"><select id="lcard-sel">
+          ${members.map(m => `<option value="${esc(m.id)}" ${m.id === target.id ? 'selected' : ''}>${esc(listName(m))} (${T('genWord')} ${gen(m)})</option>`).join('')}
+        </select></div></label>
+        <div id="lcard-hits" class="lc-hits" hidden></div>
       </div>
 
       <div class="lcard-box" id="lcard-display">
         <div class="lcard-top">
           <div style="font-size:.78rem;color:var(--gold);letter-spacing:1px;font-weight:700">« ذُرِّيَّةً بَعْضُهَا مِن بَعْضٍ »</div>
           <div style="font-size:.82rem;color:var(--mut)">شجرة أسرة آل مطارد - بنو عمرو</div>
-          <div class="lcard-name">${esc(target.full_name)}</div>
+          <div class="lcard-name">${esc(shownName)}</div>
           <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:4px 0">
             <span class="bd" style="background:rgba(245,158,11,.15);border:1px solid var(--gold);color:var(--gold);padding:2px 8px;border-radius:99px;font-size:.75rem">الجيل ${gNum}</span>
-            <span class="bd" style="background:rgba(56,189,248,.15);border:1px solid #38bdf8;color:#38bdf8;padding:2px 8px;border-radius:99px;font-size:.75rem">فرع: ${esc(branchName)}</span>
+            <span class="bd" style="background:rgba(56,189,248,.15);border:1px solid #38bdf8;color:#38bdf8;padding:2px 8px;border-radius:99px;font-size:.75rem">${esc(branchName || 'الجد المؤسس')}</span>
             <span class="bd" style="background:rgba(52,211,153,.15);border:1px solid #34d399;color:#34d399;padding:2px 8px;border-radius:99px;font-size:.75rem">${statusStr}</span>
             ${target.city ? `<span class="bd" style="background:rgba(148,163,184,.15);border:1px solid var(--line);color:var(--txt);padding:2px 8px;border-radius:99px;font-size:.75rem">📍 ${esc(target.city)}</span>` : ''}
           </div>
@@ -6525,8 +6535,8 @@ function openLineageCard(targetId = null) {
 
         <div class="lcard-chain">
           <div style="font-size:.75rem;color:var(--gold);margin-bottom:4px;font-weight:700">📜 سلسلة النسب المتصل:</div>
-          <div><b>${esc(fullLineageText.replace(' (من آل مطارد - بنو عمرو)', ''))}</b></div>
-          <div style="font-size:.78rem;color:var(--mut);margin-top:6px">وصولاً إلى الجد المؤسس لفرع <b>${esc(branchName)}</b> من قبيلة آل مطارد - بنو عمرو.</div>
+          <div><b>${esc(fullLineageText)}</b></div>
+          <div style="font-size:.78rem;color:var(--mut);margin-top:6px">الفرع: <b>${esc(branchLine)}</b></div>
         </div>
 
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;text-align:center;font-size:.8rem;background:rgba(0,0,0,.2);border-radius:8px;padding:8px">
@@ -6555,6 +6565,19 @@ function openLineageCard(targetId = null) {
   const sel = $('#lcard-sel');
   if (sel) {
     sel.onchange = () => openLineageCard(sel.value);
+    /* fix72: البحث يصفّي القائمة (النمط القائم)، وتظهر المطابقات تحته أثناء الكتابة */
+    const inp = document.querySelector('.selfilter[data-tg="lcard-sel"]'), hits = $('#lcard-hits');
+    bindSelectSearch(sel, inp);
+    inp.addEventListener('input', () => {
+      const q = stripKin(sq(inp.value));
+      const found = q ? members.map(m => [m, stripKin(sq(listName(m))).indexOf(q)]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1]) : [];
+      hits.hidden = !q;
+      hits.innerHTML = !q ? '' : !found.length ? '<p class="sub">لا يوجد اسم مطابق</p>'
+        : found.slice(0, 30).map(([m]) => `<button type="button" class="lc-hit" data-lc="${esc(m.id)}"><b>${esc(listName(m))}</b><small>الجيل ${gen(m)}${branchOf(m) ? ' · ' + esc(branchOf(m)) : ''}</small></button>`).join('')
+          + (found.length > 30 ? `<p class="sub">و${found.length - 30} غيرهم — أكمل الاسم</p>` : '');
+    });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') hits.querySelector('[data-lc]')?.click(); });
+    hits.addEventListener('click', e => { const b = e.target.closest('[data-lc]'); if (b) openLineageCard(b.dataset.lc); });
   }
 
   const btnWa = $('#btn-lcard-wa');

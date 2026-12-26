@@ -541,6 +541,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 /* كان صندوق البحث سطرًا مستقلًا فوق القائمة المنسدلة؛ الآن البحث والقائمة في سطر واحد */
 .selrow{display:flex;gap:6px}
 .selrow .selfilter,.selrow select{flex:1 1 0;min-width:0}
+.selrow select{contain:paint} /* fix72: WebKit كان يُخرج نص الخيار الطويل خارج القائمة فيتمدد اللوح أفقياً */
 
 /* ---------- 40) حقلان قصيران في سطر واحد (ann93) ---------- */
 /* الحالة والجنس: خياران فقط لكل منهما، فلا يحتاجان سطرًا كاملًا لكل حقل */
@@ -820,6 +821,10 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .lcard-name{font-size:1.3rem;font-weight:800;color:var(--gold)}
 .lcard-chain{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:.84rem;line-height:1.8;color:#cbd5e1;text-align:start}
 .lcard-chain b{color:var(--txt)}
+.lc-hits{display:flex;flex-direction:column;gap:4px;max-height:min(260px,38dvh);overflow:auto;margin-top:6px}
+.lc-hits[hidden]{display:none}
+.lc-hit{display:flex;flex-direction:column;align-items:flex-start;gap:2px;flex:none;width:100%;text-align:start;padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font:inherit;font-size:.86rem;font-weight:400;cursor:pointer}
+.lc-hit small{color:var(--mut);font-size:.74rem}
 .lcard-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .lcard-btn-wa{flex:1;background:#15803d;color:#fff;border-radius:8px;padding:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
 
