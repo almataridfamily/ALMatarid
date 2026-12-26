@@ -1088,6 +1088,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 [dir="ltr"] .zoom{left:auto;right:14px}
 [dir="ltr"] .ctl{margin-right:0;margin-left:auto}
 [dir="ltr"] .dir-bar{flex-direction:row}
+/* fix75: «May Allah have mercy on him» أطول من العربية — سطران في بطاقة الشجرة بدل القص */
+[lang="en"] .gn .stt{white-space:normal;line-height:1.15;font-size:.68rem}
 
 /* ---------- 74) بحث متقدم وتصفية مع بدائل إملائية ---------- */
 .btn-adv-search{background:var(--bg);border:1px solid var(--line);color:var(--gold);border-radius:8px;padding:6px 10px;font-size:.8rem;cursor:pointer;display:inline-flex;align-items:center;gap:4px;transition:all .15s ease}

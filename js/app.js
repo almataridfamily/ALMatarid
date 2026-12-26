@@ -26,7 +26,7 @@ async function copyText(text, ok) {
   let done = false;
   try { await navigator.clipboard.writeText(text); done = true; } catch (e) {
     const box = [...document.querySelectorAll('dialog[open]')].pop() || document.body, was = document.activeElement, ta = document.createElement('textarea');
-    ta.value = text; ta.style.cssText = 'position:fixed;inset-block-start:0;opacity:0'; box.append(ta); ta.select();
+    ta.value = enT(text); ta.style.cssText = 'position:fixed;inset-block-start:0;opacity:0'; box.append(ta); ta.select();
     try { done = document.execCommand('copy'); } catch (x) { console.warn('[almatarid]', x); } ta.remove(); if (was && was.focus) was.focus();
   }
   toast(done ? ok : '⚠️ تعذر النسخ — ظلّل النص وانسخه يدوياً');
@@ -167,6 +167,11 @@ let I18N = null, MENU_EN = null, FEATURES_EN = null, FEAT_CATS_EN = null, FEAT_E
 /* الجولة 10 — إصلاح حرج: T/isEn يُستدعيان أثناء تقييم السكربت (syncBbView وغيره) قبل وصول التقييم إلى قاموس I18N في آخر الملف؛ التعريف المبكر هنا يقرأ القاموس وقت الاستدعاء لا وقت التعريف، فيعمل قبل اكتمال التقييم وبعده. لا تُعاد كتابتهما أدناه. */
 const T = k => (I18N && I18N[S.lang] && I18N[S.lang][k]) || (I18N && I18N.ar && I18N.ar[k]) || k;
 const isEn = () => S.lang === 'en';
+/* التاريخ بالإنجليزية بنفس تقويم العرض العربي (هجري أو ميلادي) */
+const dloc = l => isEn() ? 'en-GB-u-ca-' + new Intl.DateTimeFormat(l).resolvedOptions().calendar : l;
+/* نصوص الخرج (النسخ والرسم والملفات) بالإنجليزية حين يعمل محرّكها */
+const enT = s => (window.EN?.active ? window.EN.text(s) : s);
+const enSvg = s => (window.EN?.active ? window.EN.svg(s) : s);
 const V = { x: 0, y: 0, k: 1 };
 /* بقية الأقسام خادمياً (SQL 13، محلي لا يُدفع) بنفس نمط المجلس قصاً ولصقاً:
    كل مفتاح localStorage يحمل بيانات أسرة يُزامَن إلى family_state، قراءة برمز
@@ -865,7 +870,7 @@ async function load(code) {
   if (!CFG.DEMO && !offline) cacheBundle(b);
   if (!CFG.DEMO) S._sig = bundleSig(b); /* fix06: أول تحديث صامت لا يعيد الرسم إن لم يتغير شيء */
   S._etag = null; /* fix46: أول تحديث بعد التحميل يجلب كاملاً ثم تُقارن البصمة */
-  if (offline) setTimeout(() => toast('📶 دون اتصال — تُعرض آخر نسخة محفوظة' + (cachedAt ? ' (' + new Date(cachedAt).toLocaleDateString('ar-SA') + ')' : '')), 500);
+  if (offline) setTimeout(() => toast('📶 دون اتصال — تُعرض آخر نسخة محفوظة' + (cachedAt ? ' (' + new Date(cachedAt).toLocaleDateString(dloc('ar-SA')) + ')' : '')), 500);
   loadFamilyState(); /* بقية الأقسام خادمياً SQL 13 */
   loadFeatureFlags(); /* نظام الإخفاء — تحميل أعلام الميزات (خادم ثم localStorage) وتطبيقها */
   const day = n => new Date(Date.now() + n * 864e5 + 2 * 36e5).toISOString();
@@ -1005,7 +1010,7 @@ const gen = m => { if (m._g) return m._g; let n = 1, p = S.byId.get(m.father_id)
 /* getSubtree: كل أفراد فرع تحت جذر (الجذر أولاً ثم النسل بترتيب BFS) — تستخدمها التقارير (43) والتصدير (44) */
 const getSubtree = id => { const root = S.byId.get(id); if (!root) return []; const out = [root]; const q = [root.id]; const seen = new Set([root.id]); while (q.length) { const cur = q.shift(); for (const k of (S.kids.get(cur) || [])) { if (!seen.has(k.id)) { seen.add(k.id); out.push(k); q.push(k.id); } } } return out; };
 /* printHtml: طباعة محتوى نافذة منبثقة عبر نافذة طباعة مخصصة — لأن CSS الطباعة العام يخفي الـ dialog فيخفي محتواها */
-function printHtml(title, bodyHtml, css = '') { const w = window.open('', '_blank'); if (!w) { toast('اسمح بالنوافذ المنبثقة للطباعة'); return; } w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:sans-serif;padding:16px;color:#000;background:#fff}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px 8px;text-align:right;font-size:13px}h1,h2,h3{color:#92400e}svg{max-width:100%;height:auto}${css}</style></head><body>${bodyHtml}</body></html>`); w.document.close(); w.focus(); let done; const go = () => { if (!done) { done = 1; w.print(); } }; w.addEventListener('load', () => setTimeout(go, 300)); setTimeout(go, 4000); }
+function printHtml(title, bodyHtml, css = '') { const w = window.open('', '_blank'); if (!w) { toast('اسمح بالنوافذ المنبثقة للطباعة'); return; } const en = isEn(); w.document.write(`<!DOCTYPE html><html lang="${en ? 'en' : 'ar'}" dir="${en ? 'ltr' : 'rtl'}"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:sans-serif;padding:16px;color:#000;background:#fff}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px 8px;text-align:${en ? 'left' : 'right'};font-size:13px}h1,h2,h3{color:#92400e}svg{max-width:100%;height:auto}${css}</style></head><body>${bodyHtml}</body></html>`); w.document.close(); if (window.EN?.active) window.EN.doc(w.document); w.focus(); let done; const go = () => { if (!done) { done = 1; w.print(); } }; w.addEventListener('load', () => setTimeout(go, 300)); setTimeout(go, 4000); }
 /* اسم البطاقة: الجيلان الأول والثاني بالاسم الكامل، ومن الثالث فأحدث الاسم الأول فقط (بلا سلسلة الأب) */
 const shortName = m => {
   const f = S.byId.get(m.father_id); if (!f) return m.full_name;
@@ -1161,7 +1166,7 @@ const evCount = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n <=
 function evCdHtml(s) {
   const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
   const clock = `${pad(h)}:${pad(m)}:${pad(s % 60)}`;
-  const full = isEn() ? T('evLeft').replace('{d}', d).replace('{t}', clock) : `⏳ متبقي ${d ? evCount(d, 'يوم واحد', 'يومان', 'أيام', 'يوماً') + ' و ' : ''}${clock}`; /* fix46: تصريف «يوم» كالجوال */
+  const full = isEn() ? (d ? T('evLeft').replace('{d}', d) : '⏳ Time left: {t}').replace('{t}', clock) : `⏳ متبقي ${d ? evCount(d, 'يوم واحد', 'يومان', 'أيام', 'يوماً') + ' و ' : ''}${clock}`; /* fix46: تصريف «يوم» كالجوال */
   const parts = isEn() ? [d && `${d} day${d > 1 ? 's' : ''}`, d ? `${pad(h)}:${pad(m)}` : h && `${h} hr`, !d && m && `${m} min`]
     : [d && evCount(d, 'يوم واحد', 'يومان', 'أيام', 'يوماً'), d ? `${pad(h)}:${pad(m)}` : h && evCount(h, 'ساعة', 'ساعتان', 'ساعات', 'ساعة'), !d && m && evCount(m, 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة')];
   const short = parts.filter(Boolean).join(isEn() ? ', ' : ' و') || (isEn() ? 'under a minute' : 'أقل من دقيقة');
@@ -3342,8 +3347,8 @@ async function inbox() {
     if (pd.note) detail += `<small>${esc(pd.note)}</small>`;
     detail += pd.from ? `<small>المُرسل: ${esc(pd.from)}${pd.from_member_name ? ' (بالشجرة: ' + esc(pd.from_member_name) + ')' : ''}</small>` : '<small>المُرسل: غير معروف (رسالة قديمة)</small>';
     const st = s.status || 'pending';
-    const stTxt = st === 'applied' ? `<small style="color:var(--green)">✅ اعتُمد وطُبّق${s.decided_at ? ' · ' + new Date(s.decided_at).toLocaleDateString('ar-SA') : ''} — محفوظ بالأرشيف</small>`
-      : st === 'rejected' ? `<small style="color:#fb7185">مؤرشف كمرفوض${s.decided_at ? ' · ' + new Date(s.decided_at).toLocaleDateString('ar-SA') : ''}</small>` : '';
+    const stTxt = st === 'applied' ? `<small style="color:var(--green)">✅ اعتُمد وطُبّق${s.decided_at ? ' · ' + new Date(s.decided_at).toLocaleDateString(dloc('ar-SA')) : ''} — محفوظ بالأرشيف</small>`
+      : st === 'rejected' ? `<small style="color:#fb7185">مؤرشف كمرفوض${s.decided_at ? ' · ' + new Date(s.decided_at).toLocaleDateString(dloc('ar-SA')) : ''}</small>` : '';
     const btns = st !== 'pending' ? stTxt
       : structured
       ? `${m ? `<button class="x" data-so="${esc(m.id)}">فتح</button>` : ''}<button class="x" data-sa="${esc(s.id)}">اعتماد وتطبيق ✅</button><button class="x" data-sd="${esc(s.id)}">رفض وأرشفة</button>`
@@ -3947,20 +3952,74 @@ function kinTerm(ca, da, cb, db) { // ca: a ثم آباؤه، وcb: b ثم آب�
   const gap = Math.abs(da - db), deg = ` (الدرجة ${Math.min(da, db) - 1}${gap ? '، بفارق ' + gensAr(gap) : ''})`;
   return (males ? g('من أبناء العمومة', 'من بنات العمومة') : g('قريب من جهة البنات', 'قريبة من جهة البنات')) + deg;
 }
+/* fix75: نظير kinTerm بالإنجليزية بالفروع نفسها — التركيب العربي لا يُترجم قطعةً قطعة.
+   n اسم الصلة (لخيارات اللعبة)، وs تتمّة «a is ___» و% موضع اسم b */
+function kinTermEn(ca, da, cb, db) {
+  const a = ca[0], F = isFemale, g = (m, f) => F(a) ? f : m, par = i => F(cb[i]) ? 'mother' : 'father';
+  const the = n => ({ n, s: `the ${n} of %` }), of = (n, s) => ({ n, s });
+  const ord = k => ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'][k] || k + 'th';
+  const rel = (w, side) => of(`${w} of the ${side}`, `the ${w} of %’s ${side}`);
+  if (da === 0) {
+    const gp = g('grandfather', 'grandmother');
+    if (db === 1) return the(g('father', 'mother'));
+    if (db === 2) return the(F(cb[1]) ? 'maternal ' + gp : gp);
+    if (db === 3) return rel(gp, par(1));
+    if (db === 4) return rel(gp, 'grand' + par(2));
+    const fm = g('forefather', 'foremother');
+    return of(`${fm} (${db} generations apart)`, `a ${fm} of % (${db} generations apart)`);
+  }
+  if (db === 0) {
+    const child = g('son', 'daughter'), gc = g('grandson', 'granddaughter');
+    if (da === 1) return the(child);
+    if (da === 2) return the(F(ca[1]) ? `daughter’s ${child}` : gc);
+    if (da === 3) return F(ca[1]) ? of(`great-${gc} (through a granddaughter)`, `a great-${gc} of % (through a granddaughter)`) : of(`great-${gc}`, `a great-${gc} of %`);
+    return of(`descendant (${da} generations apart)`, `a descendant of % (${da} generations apart)`);
+  }
+  if (da === 1 && db === 1) return the(g('brother', 'sister'));
+  const uncle = (x, sib) => `${F(sib) ? 'maternal' : 'paternal'} ${F(x) ? 'aunt' : 'uncle'}`;
+  if (da === 1) {
+    const w = uncle(a, cb[db - 1]);
+    if (db === 2) return the(w);
+    if (db === 3) return rel(w, par(1));
+    if (db === 4) return rel(w, 'grand' + par(2));
+    return of(`${w} of a forefather (${db - 1} generations apart)`, `the ${w} of one of %’s forefathers (${db - 1} generations apart)`);
+  }
+  const child = g('son', 'daughter');
+  if (db === 1) {
+    const sis = F(ca[da - 1]), nn = g('nephew', 'niece');
+    if (da === 2) return sis ? of(`${nn} (sister’s ${child})`, `the ${nn} of % (a sister’s ${child})`) : the(nn);
+    if (da === 3) return sis ? of(`great-${nn} (through a sister)`, `a great-${nn} of % (through a sister)`) : of(`great-${nn}`, `a great-${nn} of %`);
+    return of(`descendant of a ${sis ? 'sister' : 'brother'}`, `a descendant of %’s ${sis ? 'sister' : 'brother'}`);
+  }
+  const w = uncle(ca[da - 1], cb[db - 1]), side = par(1), via = F(ca[1]) ? ' (through a daughter)' : '', gc = g('grandson', 'granddaughter');
+  const males = !ca.slice(1, da).some(F) && !cb.slice(1, db).some(F);
+  if (da === 2 && db === 2) return of(`cousin (${w}’s ${child})`, `a cousin of % (${w}’s ${child})`);
+  if (da === 2 && db === 3) return of(`${child} of the ${side}’s ${w}`, `the ${child} of the ${w} of %’s ${side}`);
+  if (da === 3 && db === 2) return of(`${gc} of a ${w}${via}`, `the ${gc} of %’s ${w}${via}`);
+  if (da === 3 && db === 3) return males ? of('second cousin', 'a second cousin of %') : of(`${gc} of the ${side}’s ${w}${via}`, `the ${gc} of the ${w} of %’s ${side}${via}`);
+  const gap = Math.abs(da - db), k = ord(Math.min(da, db) - 1), c = `${k} cousin` + (gap ? ` ${gap === 1 ? 'once' : gap === 2 ? 'twice' : gap + ' times'} removed` : ''), art = /^e/.test(k) ? 'an' : 'a';
+  return males ? of(c, `${art} ${c} of % (paternal line)`) : of(`relative through the daughters (${c})`, `a relative of % through the daughters (${c})`);
+}
+/* «x هو ___ لـ y» — الإنجليزية تُركَّب جملةً كاملة لاختلاف ترتيب الكلمات */
+function kinLine(x, y, r) {
+  if (!isEn()) return `<b>${x}</b> هو <b>${esc(r.term)}</b> لـ <b>${y}</b>`;
+  const [pre, post] = r.en.s.split('%'), [, head, tail = ''] = pre.match(/^(.*?)( (?:of|as) .*)?$/);
+  return `<b>${x}</b> is <b>${esc(head)}</b>${esc(tail)}<b>${y}</b>${esc(post)}`;
+}
 function relation(a, b) {  // «a هو ___ لـ b»
-  if (a.id === b.id) return { term: 'نفس الشخص' };
+  if (a.id === b.id) return { term: 'نفس الشخص', en: { n: 'same person', s: 'the same person as %' } };
   const chain = m => { const c = [m]; for (let p = S.byId.get(m.father_id), i = 0; p && i < 40; p = S.byId.get(p.father_id), i++) c.push(p); return c; };
   const ca = chain(a), cb = chain(b), ids = new Set(cb.map(x => x.id)), da = ca.findIndex(x => ids.has(x.id));
   if (da < 0) return null;
   const L = ca[da], db = cb.findIndex(x => x.id === L.id);
-  return { L, da, db, term: kinTerm(ca, da, cb, db) };
+  return { L, da, db, term: kinTerm(ca, da, cb, db), en: kinTermEn(ca, da, cb, db) };
 }
 function kinView() {
   const A = $('#kin-a')?.value, B = $('#kin-b')?.value, a = S.byId.get(A), b = S.byId.get(B), out = $('#kin-out'); if (!out) return;
   if (!a || !b) return out.innerHTML = '<p class="sub">اختر شخصين لمعرفة صلة القرابة بينهما.</p>';
   const r1 = relation(a, b), r2 = relation(b, a);
-  out.innerHTML = r1 ? `<div class="kin"><div><b>${esc(kinLabel(a))}</b> هو <b>${esc(r1.term)}</b> لـ <b>${esc(kinLabel(b))}</b></div>
-    <div><b>${esc(kinLabel(b))}</b> هو <b>${esc(r2.term)}</b> لـ <b>${esc(kinLabel(a))}</b></div>${r1.L ? `<small>الجد المشترك: ${esc(r1.L.full_name)}</small>` : ''}</div>` : '<p class="sub">لا يوجد جد مشترك في الشجرة.</p>';
+  out.innerHTML = r1 ? `<div class="kin"><div>${kinLine(esc(kinLabel(a)), esc(kinLabel(b)), r1)}</div>
+    <div>${kinLine(esc(kinLabel(b)), esc(kinLabel(a)), r2)}</div>${r1.L ? `<small>الجد المشترك: ${esc(r1.L.full_name)}</small>` : ''}</div>` : '<p class="sub">لا يوجد جد مشترك في الشجرة.</p>';
 }
 const kinLabel = m => m.name_masked ? 'ابنة الأسرة' + (S.byId.get(m.father_id) ? ' — بنت ' + cardName(S.byId.get(m.father_id)) : '') : m.full_name; /* تقرير 18 ديسمبر — البند 14: تمييز المقنّعات باسم الأب دون كشف الاسم */
 $('#m-kin').onclick = menuClose(() => {
@@ -4069,7 +4128,7 @@ function openAiKinAssistant() {
         const r2 = relation(b, a);
         if (r1) {
           const ancTxt = r1.L ? `<br>🔗 <b>الجد المشترك:</b> ${esc(r1.L.full_name)} (الجيل ${gen(r1.L)}).` : '';
-          const reply = `✨ <b>صلة القرابة:</b><br>• <b>${esc(a.full_name)}</b> هو <b>${esc(r1.term)}</b> لـ <b>${esc(b.full_name)}</b>.<br>• <b>${esc(b.full_name)}</b> هو <b>${esc(r2.term)}</b> لـ <b>${esc(a.full_name)}</b>.${ancTxt}`;
+          const reply = `✨ <b>صلة القرابة:</b><br>• ${kinLine(esc(a.full_name), esc(b.full_name), r1)}.<br>• ${kinLine(esc(b.full_name), esc(a.full_name), r2)}.${ancTxt}`;
           const tools = `${nameBtn(a)}${nameBtn(b)}`;
           return appendMsg(reply, false, tools);
         } else {
@@ -4204,10 +4263,10 @@ function openFamilyGame() {
       const opts = [father, ...shuffledWrong].sort(() => 0.5 - Math.random());
 
       return {
-        question: `من هو والد <b>«${esc(target.full_name)}»</b>؟`,
+        question: isEn() ? `Who is the father of <b>«${esc(target.full_name)}»</b>?` : `من هو والد <b>«${esc(target.full_name)}»</b>؟`,
         correctId: father.id,
         options: opts.map(o => ({ id: o.id, text: o.full_name })),
-        detail: `والد ${target.full_name} هو: ${father.full_name} (الجيل ${gen(father)})`
+        detail: isEn() ? `The father of ${target.full_name} is ${father.full_name} (${T('genWord')} ${gen(father)})` : `والد ${target.full_name} هو: ${father.full_name} (الجيل ${gen(father)})`
       };
     } else if (type === 'city') {
       const withCity = S.members.filter(m => !m.name_masked && cityOf(m) && cityOf(m) !== 'غير محددة');
@@ -4219,10 +4278,10 @@ function openFamilyGame() {
       const opts = [correctCity, ...otherCities].sort(() => 0.5 - Math.random());
 
       return {
-        question: `في أي مدينة يقيم <b>«${esc(target.full_name)}»</b>؟`,
+        question: isEn() ? `Which city does <b>«${esc(target.full_name)}»</b> live in?` : `في أي مدينة يقيم <b>«${esc(target.full_name)}»</b>؟`,
         correctId: correctCity,
         options: opts.map(c => ({ id: c, text: c })),
-        detail: `يقيم ${target.full_name} في: ${correctCity}`
+        detail: isEn() ? `${target.full_name} lives in ${enT(correctCity)}` : `يقيم ${target.full_name} في: ${correctCity}`
       };
     } else if (type === 'child') {
       const fathers = S.members.filter(m => (S.kids.get(m.id) || []).length > 0);
@@ -4235,10 +4294,10 @@ function openFamilyGame() {
       const opts = [correctKid, ...wrongKids].sort(() => 0.5 - Math.random());
 
       return {
-        question: `من هو أحد أبناء <b>«${esc(father.full_name)}»</b>؟`,
+        question: isEn() ? `Who is one of the children of <b>«${esc(father.full_name)}»</b>?` : `من هو أحد أبناء <b>«${esc(father.full_name)}»</b>؟`,
         correctId: correctKid.id,
         options: opts.map(o => ({ id: o.id, text: o.full_name })),
-        detail: `أحد أبناء ${father.full_name} هو: ${correctKid.full_name}`
+        detail: isEn() ? `One of the children of ${father.full_name} is ${correctKid.full_name}` : `أحد أبناء ${father.full_name} هو: ${correctKid.full_name}`
       };
     } else {
       const m1 = aliveMembers[Math.floor(Math.random() * aliveMembers.length)];
@@ -4247,15 +4306,16 @@ function openFamilyGame() {
       const r = relation(m1, m2);
       if (!r || !r.term) return generateQuestion();
 
-      const KIN_TERMS = ['أخ', 'عم', 'ابن عم', 'جد', 'ابن أخ', 'ابن عم الأب'];
-      const wrongTerms = KIN_TERMS.filter(t => t !== r.term).sort(() => 0.5 - Math.random()).slice(0, 3);
-      const opts = [r.term, ...wrongTerms].sort(() => 0.5 - Math.random());
+      const en = isEn(), term = en ? r.en.n : r.term;
+      const KIN_TERMS = en ? ['brother', 'paternal uncle', 'cousin (paternal uncle’s son)', 'grandfather', 'nephew', 'son of the father’s paternal uncle'] : ['أخ', 'عم', 'ابن عم', 'جد', 'ابن أخ', 'ابن عم الأب'];
+      const wrongTerms = KIN_TERMS.filter(t => t !== term).sort(() => 0.5 - Math.random()).slice(0, 3);
+      const opts = [term, ...wrongTerms].sort(() => 0.5 - Math.random());
 
       return {
-        question: `ما هي صلة القرابة؟ <b>«${esc(m1.full_name)}»</b> هو بالنسبة لـ <b>«${esc(m2.full_name)}»</b>:`,
-        correctId: r.term,
+        question: en ? `What is <b>«${esc(m1.full_name)}»</b> to <b>«${esc(m2.full_name)}»</b>?` : `ما هي صلة القرابة؟ <b>«${esc(m1.full_name)}»</b> هو بالنسبة لـ <b>«${esc(m2.full_name)}»</b>:`,
+        correctId: term,
         options: opts.map(t => ({ id: t, text: t })),
-        detail: `${m1.full_name} هو ${r.term} لـ ${m2.full_name}`
+        detail: en ? `${m1.full_name} is ${r.en.s.replace('%', () => m2.full_name)}` : `${m1.full_name} هو ${r.term} لـ ${m2.full_name}`
       };
     }
   }
@@ -4317,7 +4377,7 @@ function openFamilyGame() {
             if (String(b.dataset.optId) === String(q.correctId)) b.classList.add('correct');
           });
           fb.className = 'game-feedback show wrong';
-          fb.innerHTML = `❌ إجابة غير صحيحة، حاول في السؤال القادم!<br><small>الصحيح: ${esc(q.detail)}</small>`;
+          fb.innerHTML = `❌ إجابة غير صحيحة، حاول في السؤال القادم!<br><small>${isEn() ? 'Correct answer:' : 'الصحيح:'} ${esc(q.detail)}</small>`;
         }
 
         $('#g-score').textContent = gameState.score;
@@ -5044,7 +5104,7 @@ function openPdfExport() {
           « ذُرِّيَّةً بَعْضُهَا مِن بَعْضٍ »
         </div>
         <div style="font-size:.72rem;color:#94a3b8;margin-top:6px">
-          تاريخ التوثيق: ${new Date().toLocaleDateString('ar-SA')} م
+          تاريخ التوثيق: ${new Date().toLocaleDateString(isEn() ? 'en-GB' : 'ar-SA')} م
         </div>
       </div>
 
@@ -5128,9 +5188,10 @@ $('#m-csv').onclick = menuClose(() => {
   /* الجولة 13 (ب): تصدير إكسل للمالك فقط — كان بلا فحص دور */
   if (S.role !== 'owner' && !hasPerm('backup.export')) { toast('تصدير إكسل متاح للمالك ومن له صلاحية التصدير فقط'); return; }
   const cell = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-  const head = ['الاسم', 'الكنية', 'الأب', 'الجيل', 'الجنس', 'الحالة', 'الميلاد', 'الوفاة', 'المدينة', 'الشارة', 'نوع الشارة', ...(canEdit() ? ['الهاتف'] : [])];
-  const rows = S.members.slice().sort(byName).map(m => [m.full_name, m.nickname, parentCell(S.byId.get(m.father_id)), gen(m), isFemale(m) ? 'أنثى' : 'ذكر',
-    m.is_alive === false ? 'متوفى' : 'حي', m.birth_year_text || (m.birth_date || '').slice(0, 4), m.death_year_text || (m.death_date || '').slice(0, 4), cityOf(m), m.achievement_badge, m.achievement_badge ? (m.badge_is_job ? 'وظيفة' : 'شارة') : '', ...(canEdit() ? [m.phone] : [])]);
+  const en = isEn(), w = (ar, x) => (en ? x : ar); /* العناوين والكلمات الثابتة بلغة الواجهة، والأسماء والمدن كما هي */
+  const head = [...(en ? ['Name', 'Nickname', 'Father', 'Generation', 'Gender', 'Status', 'Born', 'Died', 'City', 'Badge', 'Badge type'] : ['الاسم', 'الكنية', 'الأب', 'الجيل', 'الجنس', 'الحالة', 'الميلاد', 'الوفاة', 'المدينة', 'الشارة', 'نوع الشارة']), ...(canEdit() ? [w('الهاتف', 'Phone')] : [])];
+  const rows = S.members.slice().sort(byName).map(m => [m.full_name, m.nickname, enT(parentCell(S.byId.get(m.father_id))), gen(m), isFemale(m) ? w('أنثى', 'Female') : w('ذكر', 'Male'),
+    m.is_alive === false ? w('متوفى', 'Deceased') : w('حي', 'Alive'), m.birth_year_text || (m.birth_date || '').slice(0, 4), m.death_year_text || (m.death_date || '').slice(0, 4), cityOf(m), m.achievement_badge, m.achievement_badge ? (m.badge_is_job ? w('وظيفة', 'Job') : w('شارة', 'Badge')) : '', ...(canEdit() ? [m.phone] : [])]);
   const blob = new Blob(['\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `al-matarid-names-${new Date().toISOString().slice(0, 10)}.csv` });
   a.click(); URL.revokeObjectURL(a.href);
@@ -5299,7 +5360,7 @@ $('#m-log').onclick = async () => {
     const r = await rpc('list_changes', { p_passcode: S.code, p_limit: 150 }); if (!r.success) return toast(r.message);
     showInfo(`<h2>📜 سجل التغييرات</h2>${r.items.map(c => {
       const ch = c.action === 'update' ? Object.entries(c.changes || {}).map(([k, v]) => Array.isArray(v) ? `${FLD[k] || k}: ${fmtV(k, v[0])} ← ${fmtV(k, v[1])}` : `${FLD[k] || k}: ${v}`).join('، ') : '';
-      return `<div class="evrow"><div><b>${esc(ACT[c.action] || c.action)} ${esc(TBL[c.table] || c.table)}: ${esc(c.label || '')}</b><small>${esc(c.actor)} · ${esc(new Date(c.at).toLocaleString('ar-SA-u-ca-gregory', { dateStyle: 'short', timeStyle: 'short' }))}${ch ? '<br>' + esc(ch) : ''}</small></div></div>`;
+      return `<div class="evrow"><div><b>${esc(ACT[c.action] || c.action)} ${esc(TBL[c.table] || c.table)}: ${esc(c.label || '')}</b><small>${esc(c.actor)} · ${esc(new Date(c.at).toLocaleString(dloc('ar-SA-u-ca-gregory'), { dateStyle: 'short', timeStyle: 'short' }))}${ch ? '<br>' + esc(ch) : ''}</small></div></div>`;
     }).join('') || '<p class="sub">لا توجد تغييرات مسجلة بعد.</p>'}`);
   } catch (err) { toast(err.message); }
 };
@@ -5379,7 +5440,7 @@ function renderActivityReports() {
   const inPeriod = items.filter(c => c._at.getTime() >= since);
   const filtered = inPeriod.filter(c => (st.user === 'all' || c._actor === st.user) && (st.branch === 'all' || c._branch === st.branch));
   const perName = st.period === 'week' ? 'آخر أسبوع' : st.period === 'month' ? 'آخر شهر' : 'كل الفترة المسجلة';
-  const fmtD = d => d.toLocaleString('ar-SA-u-ca-gregory', { dateStyle: 'short', timeStyle: 'short' });
+  const fmtD = d => d.toLocaleString(dloc('ar-SA-u-ca-gregory'), { dateStyle: 'short', timeStyle: 'short' });
   const userRows = st.users.map(u => {
     const mine = inPeriod.filter(c => c._actor === u.key);
     const last = items.filter(c => c._actor === u.key).sort((a, b) => b._at - a._at)[0];
@@ -5442,7 +5503,7 @@ async function openSnapshots() {
     if (!r.success) return toast(r.message);
     items = r.items || [];
   } catch (e) { console.warn('[almatarid]', e); if (/تعذر الاتصال|انتهت مهلة/.test((e && e.message) || '')) return toast(e.message); rpcMissing = true; } /* fix26: انقطاع الشبكة ليس نقصاً في القاعدة */
-  const row = s => `<div class="evrow"><div><b>لقطة رقم ${esc(s.id)} — ${esc(s.label || '')}</b><small>${esc(new Date(s.created_at).toLocaleString('ar-SA-u-ca-gregory', { dateStyle: 'medium', timeStyle: 'short' }))} · ${s.members} فرداً · ${s.wives} زوجة · ${s.events} مناسبة</small></div><button class="ghost" data-restore="${esc(s.id)}" data-label="${esc(s.label || '')}">↩ استعادة</button></div>`;
+  const row = s => `<div class="evrow"><div><b>لقطة رقم ${esc(s.id)} — ${esc(s.label || '')}</b><small>${esc(new Date(s.created_at).toLocaleString(dloc('ar-SA-u-ca-gregory'), { dateStyle: 'medium', timeStyle: 'short' }))} · ${s.members} فرداً · ${s.wives} زوجة · ${s.events} مناسبة</small></div><button class="ghost" data-restore="${esc(s.id)}" data-label="${esc(s.label || '')}">↩ استعادة</button></div>`;
   showInfo(`<h2>📸 اللقطات الاحتياطية</h2><p class="sub">يأخذ الخادم لقطة كل ليلة إن تغيّر شيء، حتى لو لم يفتح أحد الموقع. تبقى آخر 20 لقطة تلقائية، واليدوية تبقى دائماً.</p>
     ${rpcMissing ? '<p class="sub">قائمة اللقطات تحتاج تشغيل SQL التجريبي (02_trial_additions.sql) — يمكنك أخذ لقطة جديدة فقط الآن.</p>' : ''}
     <div class="row"><button id="snap-new">📸 لقطة جديدة الآن</button></div>
@@ -5514,17 +5575,18 @@ async function drawCard(data, kind) {
   x.fillStyle = '#cbd5e1'; x.font = F(40, 600);
   const fitL = t => { let sz = 40; x.font = F(sz, 600); while (x.measureText(t).width > 940 && sz > 22) { sz -= 2; x.font = F(sz, 600); } };
   if (kind === 'thanks' && data.body) { /* ann47: نص الشكر الحر — يُلفّ حتى 3 أسطر */
-    const words = String(data.body).split(/\s+/); const wrapped = []; let cur = '';
+    const words = enT(String(data.body)).split(/\s+/); const wrapped = []; let cur = '';
     x.font = F(38, 600);
     for (const w of words) { const t = cur ? cur + ' ' + w : w; if (x.measureText(t).width > 920 && cur) { wrapped.push(cur); cur = w; } else cur = t; }
     if (cur) wrapped.push(cur);
-    wrapped.slice(0, 3).forEach((ln, i) => { fitL(ln); x.fillText(ln, 540, 785 + i * 62); });
+    const tight = isEn() && wrapped.length > 3; /* الإنجليزية أطول: حتى 4 أسطر أصغر */
+    wrapped.slice(0, tight ? 4 : 3).forEach((ln, i) => { if (tight) x.font = F(30, 600); else fitL(ln); x.fillText(ln, 540, tight ? 772 + i * 48 : 785 + i * 62); });
   } else {
     const lines = C.lines(gram);
     fitL(lines[0]); x.fillText(lines[0], 540, 790); fitL(lines[1]); x.fillText(lines[1], 540, 855);
   }
   x.fillStyle = '#94a3b8'; x.font = F(32, 400);
-  x.fillText(new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { dateStyle: 'full' }).format(new Date()), 540, 965);
+  x.fillText(new Intl.DateTimeFormat(dloc('ar-SA-u-ca-islamic-umalqura'), { dateStyle: 'full' }).format(new Date()), 540, 965);
   return cv;
 }
 /* fix26: ينتظر أن يغلق القارئ ما أمامه فعلاً — مؤقت 20 ثانية كان يستبدل الإعلان المفتوح أو القسم الذي فتحه بالإعلان التالي */
@@ -6669,8 +6731,8 @@ function shareEventInviteWhatsapp(e) {
 
   const txt = `💌 *دعوة لاجتماع أسرة آل مطارد (بنو عمرو)* 💌\n\n` +
     `يسرنا دعوتكم لحضور: *${e.title}*\n\n` +
-    `📅 *الموعد:* ${f('ar-SA-u-ca-islamic-umalqura', { dateStyle: 'full' })}\n` +
-    `🗓️ *الموافق:* ${f('ar-SA-u-ca-gregory', { dateStyle: 'full', timeStyle: 'short' })}\n` +
+    `📅 *الموعد:* ${f(dloc('ar-SA-u-ca-islamic-umalqura'), { dateStyle: 'full' })}\n` +
+    `🗓️ *الموافق:* ${f(dloc('ar-SA-u-ca-gregory'), { dateStyle: 'full', timeStyle: 'short' })}\n` +
     (e.location_name ? `📍 *المكان:* ${e.location_name}\n` : '') +
     (e.location_url ? `🗺️ *رابط الموقع:* ${e.location_url}\n` : '') +
     (e.description ? `📝 *التفاصيل:* ${e.description.split('\n')[0]}\n\n` : '\n') +
@@ -7350,7 +7412,7 @@ function openKioskMode() {
               <div style="background:rgba(15,23,42,.8);border:1.5px solid var(--gold);border-radius:12px;padding:16px;text-align:start;display:flex;justify-content:space-between;align-items:center">
                 <div>
                   <h3 style="font-size:1.25rem;color:#fff;margin:0 0 6px 0">${esc(e.title)}</h3>
-                  <div style="font-size:.9rem;color:#cbd5e1">📅 ${new Date(e.event_date).toLocaleDateString('ar-SA')} · ${esc(e.location_name || 'المقر الرئيسي')}</div>
+                  <div style="font-size:.9rem;color:#cbd5e1">📅 ${new Date(e.event_date).toLocaleDateString(dloc('ar-SA'))} · ${esc(e.location_name || 'المقر الرئيسي')}</div>
                 </div>
                 <span style="font-size:2rem">💌</span>
               </div>
@@ -7416,7 +7478,7 @@ function openKioskMode() {
   const prevBtn = overlay.querySelector('#btn-kiosk-prev');
 
   const updateTime = () => {
-    if (timeBox) timeBox.textContent = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    if (timeBox) timeBox.textContent = new Date().toLocaleTimeString(dloc('ar-SA'), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   };
   updateTime();
   kioskClock = setInterval(updateTime, 1000);
@@ -7910,7 +7972,7 @@ function openAnnualCalendar(viewYear = null, viewMonth = null) {
         ${events.length ? events.map(e => `
           <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:.82rem">
             <div>
-              <b>${esc(e.title)}</b> · <span style="color:var(--mut)">📅 ${new Date(e.event_date).toLocaleDateString('ar-SA')}</span>
+              <b>${esc(e.title)}</b> · <span style="color:var(--mut)">📅 ${new Date(e.event_date).toLocaleDateString(dloc('ar-SA'))}</span>
             </div>
             <button type="button" class="x" data-evopen="${esc(e.id)}" style="color:var(--gold)">التفاصيل ←</button>
           </div>
@@ -8365,7 +8427,7 @@ function showWomenDirectory() {
       const items = (r && r.items) || [];
       if (!items.length) { codesBox.innerHTML = '<p class="sub">لا توجد أكواد صادرة بعد — أصدر كوداً من ملف العضوة (زر «🔑 كود بوابة النساء»).</p>'; return; }
       codesBox.innerHTML = items.map(c => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)">
-        <span>${esc(c.member_name)} <small style="color:var(--mut)">· ${esc(new Date(c.issued_at).toLocaleDateString('ar-SA'))}${c.used_at ? ' · استُخدم' : ''}${c.revoked_at ? ' · ملغى' : ''}</small></span>
+        <span>${esc(c.member_name)} <small style="color:var(--mut)">· ${esc(new Date(c.issued_at).toLocaleDateString(dloc('ar-SA')))}${c.used_at ? ' · استُخدم' : ''}${c.revoked_at ? ' · ملغى' : ''}</small></span>
         ${c.revoked_at ? '' : `<button type="button" class="x" data-revoke-code="${esc(c.id)}" style="color:#f87171">إلغاء</button>`}
       </div>`).join('');
       codesBox.querySelectorAll('[data-revoke-code]').forEach(btn => btn.onclick = async () => {
@@ -8685,7 +8747,7 @@ function confirmRestoreBackup(bk) {
   if (!bk || !bk.data) return;
   if (S.role !== 'owner') { toast('الاستعادة المحلية للمالك فقط وبعد التحقق الثنائي'); return; }
   const count = bk.stats?.members || (bk.data.members || []).length;
-  const dateStr = new Date(bk.date).toLocaleString('ar-SA');
+  const dateStr = new Date(bk.date).toLocaleString(dloc('ar-SA'));
 
   const html = `
     <div style="display:flex;flex-direction:column;gap:12px;padding:4px 0">
@@ -8773,7 +8835,7 @@ function openBackupsManager() {
                 #${i + 1} · نسخة ${bk.is_manual ? 'يدوية' : 'تلقائية يومية'}
               </div>
               <div class="backup-meta">
-                📅 ${new Date(bk.date).toLocaleString('ar-SA')} · 👥 ${bk.stats.members} ${fardW(bk.stats.members)} · 💍 ${bk.stats.wives} زوجات · 🎉 ${bk.stats.events} مناسبات
+                📅 ${new Date(bk.date).toLocaleString(dloc('ar-SA'))} · 👥 ${bk.stats.members} ${fardW(bk.stats.members)} · 💍 ${bk.stats.wives} زوجات · 🎉 ${bk.stats.events} مناسبات
               </div>
             </div>
             <div style="display:flex;gap:6px">
@@ -9275,7 +9337,7 @@ function openCsvImportModal() {
       const gender = (r[2] || '').includes('أنث') || (r[2] || '').toLowerCase() === 'female' ? 'female' : 'male';
       const city = r[3] || '';
       const birth = r[4] || '';
-      const isAlive = !((r[5] || '').includes('متوف') || (r[5] || '').includes('dead'));
+      const isAlive = !/متوف|dead|deceased/i.test(r[5] || '');
 
       if (fullName) {
         /* fix26: كان أول اسم يحوي بعض النص يصير أباً — الآن الاسم كما في سجله، أو بداية سلسلة نسبه، إن لم يشترك فيها غيره */
@@ -9373,7 +9435,8 @@ function openCsvImportModal() {
   };
 
   $('#btn-dl-template').onclick = () => {
-    const sample = `الاسم الكامل,اسم الأب,الجنس,المدينة,سنة الميلاد,الحالة\nسالم بن نموذج بن مثال,نموذج بن مثال,ذكر,النماص,1395,حي\nسارة بنت نموذج بن مثال,نموذج بن مثال,أنثى,أبها,1420,حي`;
+    const sample = isEn() ? `Full name,Father name,Gender,City,Birth year,Status\nسالم بن نموذج بن مثال,نموذج بن مثال,Male,النماص,1395,Alive\nسارة بنت نموذج بن مثال,نموذج بن مثال,Female,أبها,1420,Alive`
+      : `الاسم الكامل,اسم الأب,الجنس,المدينة,سنة الميلاد,الحالة\nسالم بن نموذج بن مثال,نموذج بن مثال,ذكر,النماص,1395,حي\nسارة بنت نموذج بن مثال,نموذج بن مثال,أنثى,أبها,1420,حي`;
     const blob = new Blob(['\ufeff' + sample], { type: 'text/csv;charset=utf-8;' }); /* fix26: كملف التصدير — بدونها يعرض إكسل العربية مشوّهة */
     const a = Object.assign(document.createElement('a'), {
       href: URL.createObjectURL(blob),
@@ -11426,19 +11489,19 @@ I18N = {
     bioErrNoName: 'اختر العَلَم من الشجرة أو اكتب اسمه',
   },
   en: {
-    title: 'Al-Matarid Tree',
-    sub: 'Banu Amr · Al-Namas',
-    tagline: 'AL MATARID · Documenting lineages, heritage, and kinship',
-    docTitle: 'Al-Matarid Family - Banu Amr',
+    title: 'Al Matarid Family',
+    sub: 'Banu Amr · Al Namas',
+    tagline: 'AL MATARID · Lineage, heritage & kinship',
+    docTitle: 'Al Matarid Family - Banu Amr',
     searchPlaceholder: 'Search by name or nickname...',
     btnOpen: 'Expand All',
     btnClose: 'Collapse All',
     vGraph: 'Tree View',
     vList: 'List View',
     fitScreen: 'Center Founder',
-    thisIsMe: 'This is Me',
-    login: 'Login',
-    logout: 'Logout',
+    thisIsMe: 'This Is Me',
+    login: 'Log in',
+    logout: 'Log out',
     confirmLogout: 'Log out?',
     langToggle: 'عربي 🌐',
     emptyMsg: 'No results found for this search.',
@@ -11453,11 +11516,11 @@ I18N = {
     statAlive: 'Living',
     statDead: 'Deceased',
     statGens: 'Generations',
-    chipsTitle: 'Click to open the full family statistics',
+    chipsTitle: 'Tap to open the full family statistics',
     treeLocked: 'The tree is protected by the family code',
     connFail: 'Could not reach the server',
     genstep: 'Generations: 1 to {n}',
-    evLeft: '⏳ {d} days left, {t}',
+    evLeft: '⏳ Days left: {d} · {t}',
     evDetails: '📍 Invitation details & location',
     evDetailsShort: 'Details',
     evTypeDefault: 'Event',
@@ -11529,7 +11592,7 @@ I18N = {
     gateTitle: 'Enter the code',
     gateHint: 'The family code opens the tree. The editor or owner code opens editing.',
     gateCodePh: 'Code',
-    gateSubmit: 'Login',
+    gateSubmit: 'Log in',
     cancelBtn: 'Cancel',
     saveBtn: 'Save',
     closeBtn: 'Close',
@@ -11556,11 +11619,11 @@ I18N = {
     roleVisitor: 'Visitor',
     womenLogout: '🔒 Close Session',
     womenLogoutDone: 'Women’s portal session closed',
-    stTitle: '📊 Al-Matarid Family Full Statistics',
+    stTitle: '📊 Al Matarid Family Full Statistics',
     stSub: 'Visual statistical analysis of family data and lineage',
     stTotal: 'Total Family',
     stGens: '{n} documented generations',
-    stAlive: 'Living (may God protect them)',
+    stAlive: 'Living (may Allah protect them)',
     stAlivePct: '{n}% of the whole family',
     stMale: 'Males',
     stMalePct: '{n}% of the family',
@@ -11569,7 +11632,7 @@ I18N = {
     stStatus: 'Status & Distribution',
     stAliveDead: '{a} alive · {d} deceased',
     stAliveLine: '🟢 Living: ',
-    stDeadLine: '⚪ Deceased (may God have mercy on them): ',
+    stDeadLine: '⚪ Deceased (may Allah have mercy on them): ',
     stGenSeq: 'Descendants Across Generations',
     stGensShort: '{n} generations',
     stNames: 'Most Common Names in the Family',
@@ -11580,7 +11643,7 @@ I18N = {
     stFathers: '{n} documented heads of family',
     stWives: 'Documented Wives',
     stWivesLine: '{a} from the family · {b} by marriage',
-    stBadges: 'Achievements & Badges Holders',
+    stBadges: 'Holders of Achievements & Badges',
     stBadgesN: '{n} documented badges',
     rsvpTitle: '📋 Attendance Confirmation (RSVP)',
     rsvpShare: '💬 Send the invite card via WhatsApp',
@@ -11592,7 +11655,7 @@ I18N = {
     rsvpNameL: 'Name:',
     rsvpNamePh: 'Search or type your name',
     rsvpStatusL: 'Attendance status:',
-    rsvpStYes: 'I will attend, God willing ✅',
+    rsvpStYes: 'I will attend, in sha Allah ✅',
     rsvpStMaybe: 'Maybe attending ⏳',
     rsvpStNo: 'Sorry, I cannot attend ❌',
     rsvpGuestsL: 'Number of companions (family/children):',
@@ -11603,7 +11666,7 @@ I18N = {
     rsvpPresent: 'Attending ✅',
     rsvpMaybeP: 'Maybe ⏳',
     rsvpAbsent: 'Declined ❌',
-    rsvpGuests: '(+{n} companions)',
+    rsvpGuests: '(companions: {n})',
     rsvpEmpty: 'Be the first to confirm attendance!',
     rsvpClosed: '🔒 Attendance confirmation for this event has closed — no new confirmations or changes.',
     rsvpNoteOwner: '👑 You are the owner — you can confirm and edit even after the deadline.',
@@ -11616,7 +11679,7 @@ I18N = {
     invTitle2: '💌 Invite Cards & Meeting Attendance Confirmation',
     invSub: 'Family meeting and gathering invites with attendance, apologies, and WhatsApp sharing',
     invChoose: 'Choose the meeting:',
-    invHead: 'A general invitation to the sons and families of Al-Matarid – Banu Amr',
+    invHead: 'A general invitation to the sons and families of Al Matarid – Banu Amr',
     invDate: '📅 Date:',
     invGreg: '🗓️ Gregorian:',
     invPlace: '📍 Venue:',
@@ -11660,14 +11723,14 @@ I18N = {
     councilFormerEmpty: 'No former members yet.',
     councilCurrentEmpty: 'The council has not been formed yet — the owner or editor adds its members from the tree.',
     rulesTitle: '⚖️ Family Charter & Rules',
-    rulesIntro: 'Proposed rules for organising the Al-Matarid family councils and affairs.',
-    rulesBanner: '“The Al-Matarid Family Honour & Solidarity Charter”',
+    rulesIntro: 'Proposed rules for organizing the Al Matarid family councils and affairs.',
+    rulesBanner: '“The Al Matarid Family Honor & Solidarity Charter”',
     rulesBannerSub: 'A proposed draft for discussion and approval by the family council — not yet an approved document.',
-    biosTitle: '🏅 Biographies of Al-Matarid Notables',
+    biosTitle: '🏅 Biographies of Al Matarid Notables',
     biosIntro: 'Biographies of the family’s great ancestors and notables across generations',
     biosAdd: '➕ Add a notable’s biography',
     biosEmpty: 'No biographies yet — add the first one with the button above.',
-    biosHome: '📍 Home town:',
+    biosHome: '📍 Hometown:',
     biosAch: '• Deeds & qualities:',
     biosDesc: '• Descendants:',
     biosLegacy: '• Lasting legacy:',
@@ -11683,11 +11746,11 @@ I18N = {
     bioFMember: 'The notable (from the tree members)',
     bioFMemberPick: '— Choose from the tree —',
     bioFName: 'Name (if not in the tree)',
-    bioFTitle: 'Title or epithet (e.g.: branch elder / district judge)',
+    bioFTitle: 'Title or epithet (e.g., branch elder or district judge)',
     bioFTitleDef: 'A notable of the family',
     bioFEra: 'Historical era',
     bioFEraDef: 'Modern era',
-    bioFLocation: 'Home town',
+    bioFLocation: 'Hometown',
     bioFAch: 'Notable deeds & qualities',
     bioFDesc: 'Descendants',
     bioFLegacy: 'Lasting legacy',
@@ -11729,7 +11792,7 @@ MENU_EN = {
   'm-events': '🔔 Family Reminders & Events',
   'm-honor': '🏅 Honor Board',
   'm-rules': '⚖️ Family Charter & Rules',
-  'm-biographies': '🏅 Biographies of Al-Matarid Notables',
+  'm-biographies': '🏅 Biographies of Al Matarid Notables',
   'm-council-decrees': '🏛️ Family Council (Members, Secretaries & Decisions)',
   'm-family-fund': '🤝 Family Solidarity & Charity Fund',
   'm-cards': '💌 Congratulation Cards',
@@ -11761,9 +11824,9 @@ MENU_EN = {
   'm-antique-map': '📜 Heritage Historical Map (Antique Layer over the Map)',
   'm-branch-alerts': '🔔 Your Branch Alerts & New Relatives Added',
   'm-web-push': '📲 Browser Notifications (Enable Alerts)',
-  'm-surname-origin': '📜 Origin of the “Al-Matarid” Surname (Meaning, History & First Bearer)',
+  'm-surname-origin': '📜 Origin of the “Al Matarid” Surname (Meaning, History & First Bearer)',
   'm-help-requests': '🤝 Ask Relatives for Help (Document Photo or Information)',
-  'm-lcard': '📇 Digital Kinship Card for WhatsApp',
+  'm-lcard': '📇 Digital Lineage Card for WhatsApp',
   'm-qr-share': '📱 Share the Tree or a Member Card via QR with Code',
   'm-invites': '💌 Meeting Invites with RSVP',
   'm-personal-invites': '💌 Personal Invite Links with the Invitee’s Name',
@@ -11808,7 +11871,7 @@ FEATURES_EN = {
   'snapshot-restore': ['📸 Restore from Snapshot', 'Restore the tree from a previous snapshot with double confirmation'],
   'owner-2fa': ['🔐 Owner Two-Factor Authentication', 'A PIN code protecting sensitive settings'],
   'living-privacy': ['Hide Living Members from Visitors', 'Living members’ data (city, nickname, bio, photo) hidden from visitors — on by default'],
-  'approx-dates': ['📅 Approximate Dates', '“Around 1320H” and “between two years” for old ancestors in the member form'],
+  'approx-dates': ['📅 Approximate Dates', '“Around 1320 AH” and “between two years” for old ancestors in the member form'],
   'this-is-me': ['👤 “This Is Me” Button', 'Mark your place in the tree to view your relatives and center it on you'],
   'photo-album': ['🖼️ Photo Album for Each Member', 'Each member’s photos grouped in their album (opens from the member profile)'],
   'names': ['📋 All Names', 'Core section: search and list of all family members’ names'],
@@ -11846,18 +11909,18 @@ FEATURES_EN = {
   'annual-calendar': ['🗓️ Annual Calendar', 'Family calendar, Hijri and Gregorian'],
   'dua-deceased': ['🤲 Dua Reminder for the Deceased', 'Reminder to pray for those who passed away'],
   'map-spread': ['🗺️ Family Spread Map', 'Members’ spread across cities on a map'],
-  'surname-origin': ['🏺 Origin of the “Al-Matarid” Surname', 'Page on the surname’s history and roots'],
+  'surname-origin': ['🏺 Origin of the “Al Matarid” Surname', 'Page on the surname’s history and roots'],
   'life-story': ['📖 “Life Story” Page', 'Each member’s life milestones from their recorded data'],
   'member-stories': ['📜 Written Stories', 'Family members’ written stories linked to their owners'],
   'family-rules': ['⚖️ Family Charter & Rules', 'The family charter and its internal rules'],
-  'notables-biographies': ['🏅 Biographies of Al-Matarid Notables', 'Biographies written by family members about their notables'],
+  'notables-biographies': ['🏅 Biographies of Al Matarid Notables', 'Biographies written by family members about their notables'],
   'timeline': ['⏳ Interactive Timeline', 'Family events on a timeline'],
   'audio-stories': ['🎙️ Audio Stories Library', 'Family stories in audio'],
   'doc-archive': ['🗄️ Documents Archive', 'The family’s old documents, preserved'],
   'family-book': ['📒 Family Book', 'The family book: births and events'],
   'cemeteries': ['🪦 Graves Section', 'Family members’ grave locations only'],
-  'ai-photo-restore': ['✨ Photo Enhance', 'Enhance old photos with colour and contrast filters'],
-  'photo-analysis': ['🔬 Photo Measure', 'Measure a photo’s colours and lighting'],
+  'ai-photo-restore': ['✨ Photo Enhance', 'Enhance old photos with color and contrast filters'],
+  'photo-analysis': ['🔬 Photo Measure', 'Measure a photo’s colors and lighting'],
   'exif-map': ['📷 EXIF Data & Location', 'Photo locations from their data on the map'],
   'transcribe': ['✍️ Transcribe Documents & Recordings', 'Turn manuscripts and recordings into searchable text'],
   'help-requests': ['🆘 Help Requests to Relatives', 'Ask relatives for help or offer it'],
@@ -11872,7 +11935,7 @@ FEATURES_EN = {
   'women-portal': ['🌸 Women’s Portal', 'Women’s portal with individual codes'],
   'women-gate-btn': ['🌸 Women’s Portal Button on Login Screen', 'The direct-entry button on the login screen — hiding it hides only the button, not the portal or its codes'],
   'suggest': ['📝 Suggest & Correct', 'Send a suggestion or data correction to the owner'],
-  'digital-card': ['📇 Digital Kinship Card', 'Your digital card in the family'],
+  'digital-card': ['📇 Digital Lineage Card', 'Your digital card in the family'],
   'council-decrees': ['🏛️ Family Council Page', 'Council members, secretaries, decisions and circulars'],
   'family-fund': ['💰 Family Fund', 'Fund contributions and campaigns'],
   'blank-tree': ['🖨️ Blank Printable Tree', 'A blank 3–5 generation tree for printing and hand-filling'],
@@ -11889,9 +11952,23 @@ const fname = f => isEn() ? ((FEATURES_EN && FEATURES_EN[f.key]?.[0]) || f.name)
 const fdesc = f => isEn() ? ((FEATURES_EN && FEATURES_EN[f.key]?.[1]) || f.desc) : f.desc;
 const genLabel = g => isEn() ? ('Gen ' + ((GENORD_EN && GENORD_EN[g]) || g)) : ('الجيل ' + ((GENORD_AR && GENORD_AR[g]) || g));
 
+/* الإنجليزية: القاموس ومحرّك العرض في js/en.js يُحمَّلان عند اختيارها فقط (fix75) */
+let _en = null;
+function startEnglish() {
+  _en = _en || new Promise((res, rej) => {
+    const app = document.querySelector('script[src*="js/app.js"]'), s = document.createElement('script');
+    s.src = 'js/en.js' + (app && app.src.includes('?') ? app.src.slice(app.src.indexOf('?')) : '');
+    s.onload = () => res(); s.onerror = () => { _en = null; s.remove(); rej(new Error('en')); };
+    document.head.appendChild(s);
+  });
+  _en.then(() => { if (S.lang === 'en' && !window.EN.active) { window.EN.start(); if (S.members.length) render(); } })
+    .catch(e => { console.warn('[almatarid]', e); toast('English could not be loaded — check your connection and try again'); });
+}
+
 function applyLanguage(lang) {
   S.lang = lang || (localStorage.getItem('almatarid_lang') === 'en' ? 'en' : 'ar');
   localStorage.setItem('almatarid_lang', S.lang);
+  if (S.lang !== 'en') window.EN?.stop(); /* يعيد الأصل العربي قبل كتابة نصوص العربية */
 
   const isE = S.lang === 'en';
   const t = I18N[S.lang] || I18N.ar;
@@ -12012,6 +12089,7 @@ function applyLanguage(lang) {
   if (typeof executeSearchAndFilter === 'function' && typeof hasActiveFilter === 'function' && hasActiveFilter()) executeSearchAndFilter();
   /* إن كان جدول الميزات مفتوحاً أعد رسمه باللغة الجديدة */
   if (document.querySelector('#profile')?.open && document.querySelector('#feat-search')) openFeaturesTable(true);
+  if (isE) startEnglish();
 }
 
 function toggleLanguage() {
@@ -12520,7 +12598,7 @@ function getBranchAlerts() {
       title: `إضافة قريب جديد: «${k.full_name}»`,
       desc: parent ? `ابن لـ «${parent.full_name}» في الجيل ${gen(k)}` : `أُضيف إلى شجرة العائلة`,
       isMyBranch,
-      date: added > 1e11 ? new Date(added).toLocaleDateString('ar-SA') : 'حديثاً',
+      date: added > 1e11 ? new Date(added).toLocaleDateString(dloc('ar-SA')) : 'حديثاً',
       memberId: k.id,
       unread: !readAlertIds.has(alertId) && !(added > 1e11 && Date.now() - added > 30 * 864e5) /* fix26: من أُضيف قبل شهر ليس جديداً */
     });
@@ -12871,7 +12949,7 @@ async function pushReminderBox() {
   try { r = CFG.DEMO ? { success: true, enabled: false, next: { title: '🔔 غداً: اجتماع الأسرة', body: 'الخميس 29 يوليو، الساعة 9:00 صباحاً', send_at: '2027-07-28T15:00:00Z' } } : await rpc('secure_get_event_reminder', { p_passcode: S.code }); }
   catch (e) { if (!_fnMissing(e) && box.isConnected) { box.hidden = false; box.textContent = '⚠️ تعذر جلب حالة التذكير التلقائي.'; } return; } /* قبل تشغيل ملفه: لا يظهر شيء */
   if (!r || !r.success || !box.isConnected) return;
-  const when = x => new Date(x).toLocaleString('ar-u-ca-gregory-nu-latn', { timeZone: 'Asia/Riyadh', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+  const when = x => new Date(x).toLocaleString(dloc('ar-u-ca-gregory-nu-latn'), { timeZone: 'Asia/Riyadh', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
   const draw = () => {
     box.hidden = false;
     box.innerHTML = `<h3>⏰ التذكير التلقائي <span class="ps-st${r.enabled ? ' on' : ''}">${r.enabled ? 'يعمل' : 'متوقف'}</span></h3>
@@ -12914,23 +12992,23 @@ function openSurnameOriginPage() {
 
       <div class="origin-sec">
         <h3>📖 1. المعنى اللغوي والاشتقاق</h3>
-        <p style="font-size:.86rem;color:var(--txt);margin:4px 0">
+        <p translate="no" style="font-size:.86rem;color:var(--txt);margin:4px 0">
           مشتق في لسان العرب من <b>«المُطارَدَة»</b> و<b>«المُطارِد»</b>، وهو اسم فاعل من طارَدَ يُطارِدُ. ويُطلق في لغة العرب وأعراف قبائل الجزيرة على:
         </p>
-        <blockquote style="margin:8px 0;padding:8px 14px;border-right:3px solid var(--gold);background:rgba(245,158,11,.06);font-size:.84rem;color:#fde68a">
+        <blockquote translate="no" style="margin:8px 0;padding:8px 14px;border-right:3px solid var(--gold);background:rgba(245,158,11,.06);font-size:.84rem;color:#fde68a">
           «الفارس الكرّار الشجاع الذي يُطارد الأقران والفرسان في ميادين الدفاع والحروب، ولا ينكص على عقبيه، بل يتبع خصومه فروسيةً وثباتاً.»
         </blockquote>
       </div>
 
       <div class="origin-sec">
         <h3>🏛️ 2. التاريخ وأول من حمله</h3>
-        <p style="font-size:.86rem;color:var(--txt);margin:4px 0">
+        <p translate="no" style="font-size:.86rem;color:var(--txt);margin:4px 0">
           استقر لقب <b>«آل مطارد»</b> علماً على هذا البيت العريق المتفرع من قبيلة <b>بني عمرو</b> (من الحِجر بن الهِنو بن الأزد بن الغوث بن نبت بن مالك بن زيد بن كهلان بن سبأ بن يشجب بن يعرب بن قحطان).
         </p>
-        <p style="font-size:.84rem;color:var(--txt);margin:6px 0">
+        <p translate="no" style="font-size:.84rem;color:var(--txt);margin:6px 0">
           أول من عُرف به وحمله هو الجد الجامع لفروع الأسرة: <b>«${esc(rootName)}»</b>، والذي اشتهر بين قبائل السراة وبني عمرو بالشجاعة وصدق النصرة وحماية الجار، فلقّبته العشائر بـ «المُطارِد» لفروسيته وعلو همته، وتوارث أبناؤه وأحفاده هذا اللقب فخراً وشرفاً.
         </p>
-        <div class="origin-chain">
+        <div translate="no" class="origin-chain">
           <span style="color:var(--gold);font-weight:700">سلسلة النسب:</span>
           <span>آل مطارد ← بنو عمرو ← رجال الحِجر ← الأزد ← قحطان</span>
         </div>
@@ -12938,14 +13016,14 @@ function openSurnameOriginPage() {
 
       <div class="origin-sec">
         <h3>🏔️ 3. الموطن التاريخي والحصون</h3>
-        <p style="font-size:.85rem;color:var(--txt);margin:4px 0">
+        <p translate="no" style="font-size:.85rem;color:var(--txt);margin:4px 0">
           المقر التاريخي الأصيل لآل مطارد هو <b>محافظة النماص</b> في قمم جبال السروات الشاهقة (منطقة عسير). وتضم ديارهم الحصون الأثرية، والمدرجات الزراعية المروية بمياه الأمطار العذبة، والمجالس العائلية التي شهدت عقد الصلح وكرم الضيافة للمسافرين والقوافل.
         </p>
       </div>
 
       <div class="origin-sec">
         <h3>🎙️ 4. الشواهد من الشعر والمرويات</h3>
-        <blockquote style="margin:4px 0;padding:8px 12px;background:rgba(15,23,42,.9);border-right:3px solid #10b981;font-size:.83rem;color:#d1fae5">
+        <blockquote translate="no" style="margin:4px 0;padding:8px 12px;background:rgba(15,23,42,.9);border-right:3px solid #10b981;font-size:.83rem;color:#d1fae5">
           «لابتي ربعي هل الطولات يا نعم العزوة<br>
           آل مطارد فـ اللوازم سيف قاطع ما يلين»
         </blockquote>
@@ -12969,6 +13047,7 @@ function openSurnameOriginPage() {
   const shareBtn = $('#origin-share-btn');
   if (shareBtn) {
     shareBtn.onclick = () => {
+      window.EN?.keep(textToShare); /* نص تراثي يُشارك كما كُتب */
       window.open(`https://wa.me/?text=${encodeURIComponent(textToShare)}`, '_blank');
     };
   }
@@ -12976,6 +13055,7 @@ function openSurnameOriginPage() {
   const copyBtn = $('#origin-copy-btn');
   if (copyBtn) {
     copyBtn.onclick = async () => {
+      window.EN?.keep(textToShare);
       await copyText(textToShare, '✅ تم نسخ نبذة أصل اللقب بنجاح!');
     };
   }
@@ -14739,7 +14819,7 @@ function openFamilyNewsModal(filterCat = 'all') {
   const postValues = (d, p) => { const category = d.category || COND; return { title: d.title.trim(), author: d.author.trim() || 'أحد أفراد الأسرة', body: d.body.trim(), category, categoryLabel: category === COND ? COND_LABEL : POST_CATS[category] || (p && p.categoryLabel) || '📢 إعلانات عامة', imageUrl: d.imageUrl.trim() }; };
   /* «الآن» كانت تُحفظ نصاً فيبقى الخبر «الآن» إلى الأبد — تاريخ ما نُشر قبلها من معرّفه */
   const postComments = p => (Array.isArray(p.comments) ? p.comments : []).filter(c => c && typeof c === 'object');
-  const postWhen = p => { const t = p.dateText === 'الآن' && /^post_user_(\d{13})/.exec(p.id || ''); return t ? new Date(+t[1]).toLocaleDateString('ar-SA') : p.dateText; };
+  const postWhen = p => { const t = p.dateText === 'الآن' && /^post_user_(\d{13})/.exec(p.id || ''); return t ? new Date(+t[1]).toLocaleDateString(dloc('ar-SA')) : p.dateText; };
 
   let activeCat = filterCat === COND ? 'all' : filterCat, sec = filterCat === COND ? 'cond' : 'news';
 
@@ -17011,7 +17091,7 @@ function openFamilyFundModal() {
         ${!allCampaigns.length ? '<p class="sub" style="text-align:center;margin:10px 0">لا توجد مبادرات أو حملات حالياً.</p>' : priv ? `
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:10px">
           <div class="fund-stat-box">
-            <div style="font-size:1.2rem;font-weight:700;color:var(--gold)">${totalRaised.toLocaleString('ar-SA')} ر.س</div>
+            <div style="font-size:1.2rem;font-weight:700;color:var(--gold)">${totalRaised.toLocaleString(dloc('ar-SA'))} ر.س</div>
             <div style="font-size:.74rem;color:var(--mut);margin-top:2px">إجمالي المساهمات المحصلة</div>
           </div>
 
@@ -17089,8 +17169,8 @@ function openFamilyFundModal() {
                   <!-- Progress Bar -->
                   <div style="margin-top:4px">
                     <div style="display:flex;justify-content:space-between;font-size:.74rem;color:var(--mut);margin-bottom:4px">
-                      ${priv && camp.targetAmount != null ? `<span>المحصل: <b>${(camp.raisedAmount || 0).toLocaleString('ar-SA')} ر.س</b></span>
-                      <span>الهدف: <b>${camp.targetAmount.toLocaleString('ar-SA')} ر.س</b> (${pct}%)</span>` : `<span>نسبة الإنجاز: <b>${pct}%</b></span><span></span>`}
+                      ${priv && camp.targetAmount != null ? `<span>المحصل: <b>${(camp.raisedAmount || 0).toLocaleString(dloc('ar-SA'))} ر.س</b></span>
+                      <span>الهدف: <b>${camp.targetAmount.toLocaleString(dloc('ar-SA'))} ر.س</b> (${pct}%)</span>` : `<span>نسبة الإنجاز: <b>${pct}%</b></span><span></span>`}
                     </div>
                     <div style="height:8px;background:rgba(255,255,255,.1);border-radius:4px;overflow:hidden">
                       <div style="height:100%;width:${pct}%;background:${isComp ? '#22c55e' : 'linear-gradient(90deg, #f59e0b, #22c55e)'};border-radius:4px;transition:width .4s ease"></div>
@@ -17236,7 +17316,7 @@ function openFamilyFundModal() {
         await familyPull('fund_campaigns');
         const cur = famDo(() => famEdit(CAMPS, cid, x => { x.raisedAmount = (Number(x.raisedAmount) || 0) + amt; }, allCampaigns));
         if (!cur) return;
-        toast(`جزاك الله خيراً يا ${donator}، سُجّلت ${amt.toLocaleString('ar-SA')} ر.س (المجموع ${cur.raisedAmount.toLocaleString('ar-SA')}) — تقبّل الله مساهمتك المباركة! 🤲`);
+        toast(`جزاك الله خيراً يا ${donator}، سُجّلت ${amt.toLocaleString(dloc('ar-SA'))} ر.س (المجموع ${cur.raisedAmount.toLocaleString(dloc('ar-SA'))}) — تقبّل الله مساهمتك المباركة! 🤲`);
         renderModal();
       };
     });
@@ -17247,7 +17327,7 @@ function openFamilyFundModal() {
         const cid = btn.dataset.shareCamp;
         const camp = allCampaigns.find(c => c.id === cid);
         if (camp) {
-          const msg = `🤝 *مبادرة صندوق أسرة آل مطارد التكافلي:*\n*${camp.title}*\n\n${camp.desc}\n\n${isFundPrivileged() && camp.targetAmount != null ? `المحصل: ${(camp.raisedAmount || 0).toLocaleString('ar-SA')} ر.س من أصل ${camp.targetAmount.toLocaleString('ar-SA')} ر.س` : `نسبة الإنجاز: ${camp.targetAmount > 0 ? Math.min(100, Math.round(((camp.raisedAmount || 0) / camp.targetAmount) * 100)) : (typeof camp.pct === 'number' ? camp.pct : 100)}%`}\n\n— عبر شجرة أسرة آل مطارد:\n${window.location.href}`;
+          const msg = `🤝 *مبادرة صندوق أسرة آل مطارد التكافلي:*\n*${camp.title}*\n\n${camp.desc}\n\n${isFundPrivileged() && camp.targetAmount != null ? `المحصل: ${(camp.raisedAmount || 0).toLocaleString(dloc('ar-SA'))} ر.س من أصل ${camp.targetAmount.toLocaleString(dloc('ar-SA'))} ر.س` : `نسبة الإنجاز: ${camp.targetAmount > 0 ? Math.min(100, Math.round(((camp.raisedAmount || 0) / camp.targetAmount) * 100)) : (typeof camp.pct === 'number' ? camp.pct : 100)}%`}\n\n— عبر شجرة أسرة آل مطارد:\n${window.location.href}`;
           window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
         }
       };
@@ -17271,7 +17351,7 @@ function fundTrustHtml(c) {
   const btn = (id, label) => `<button type="button" class="fstats-btn" id="${id}" style="padding:4px 10px;font-size:.74rem">${label}</button>`;
   const btns = [me === 'treasurer' && btn('btn-fund-access', '👁️ المطّلعون واطلاع المالك'), me === 'treasurer' && btn('btn-fund-transfer', '🔁 نقل الأمانة'),
     c.can_assign && me !== 'treasurer' && btn('btn-fund-assign', c.has_treasurer ? '⚠️ تعيين أمين بدل المعطّل' : '🔐 تعيين أمين الصندوق')].filter(Boolean).join('');
-  const aud = (c.audit || []).map(a => `<li>${esc(new Date(a.at).toLocaleDateString('ar-SA'))} — ${esc(FUND_AUDIT_AR[a.action] || a.action)}${a.name ? ': ' + esc(a.name) : ''}</li>`).join('');
+  const aud = (c.audit || []).map(a => `<li>${esc(new Date(a.at).toLocaleDateString(dloc('ar-SA')))} — ${esc(FUND_AUDIT_AR[a.action] || a.action)}${a.name ? ': ' + esc(a.name) : ''}</li>`).join('');
   return `<div class="fund-trust" style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px">
     <div style="font-size:.8rem;line-height:1.6">${who}${mine ? ` · <span style="color:var(--gold)">${mine}</span>` : ''}</div>
     ${btns ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${btns}</div>` : ''}
@@ -17334,7 +17414,7 @@ function qatiyaMsg(q, p) {
   const r = q.receiver, late = qatiyaStatus(q, p) === 'late';
   return [`السلام عليكم ورحمة الله وبركاته ${qatiyaName(p).split(' ')[0]}،`,
     `تذكير كريم بالقطّية السنوية لأسرة آل مطارد${q.year ? ' لعام ' + q.year : ''}:`,
-    `• المبلغ: ${qatiyaAmt(q, p).toLocaleString('ar-SA')} ريال`,
+    `• المبلغ: ${qatiyaAmt(q, p).toLocaleString(dloc('ar-SA'))} ريال`,
     q.due ? `• موعد السداد: ${dateShow(q.due)}` : '', r.name ? `• المستلم: ${r.name}` : '', r.iban ? `• الآيبان: ${r.iban}` : '', r.phone ? `• جوال المستلم: ${r.phone}` : '',
     late ? 'نأمل التكرم بالسداد، فقد تجاوز موعد الاستحقاق.' : '', 'جزاكم الله خيراً وبارك فيكم 🤝'].filter(Boolean).join('\n');
 }
@@ -17351,7 +17431,7 @@ function openQatiyaModal(filter = 'all') {
   const expected = sum(rows.filter(r => r.st !== 'exempt')), collected = sum(rows.filter(r => r.st === 'paid'));
   const late = rows.filter(r => r.st === 'late');
   const shown = filter === 'all' ? rows : rows.filter(r => r.st === filter);
-  const n = x => Number(x || 0).toLocaleString('ar-SA');
+  const n = x => Number(x || 0).toLocaleString(dloc('ar-SA'));
   const b = (attr, label, extra = '') => `<button type="button" class="fstats-btn" ${attr} style="padding:4px 9px;font-size:.72rem;${extra}">${label}</button>`;
   const html = `
     <div class="fund-wrap qatiya-wrap" style="max-width:800px;text-align:right;display:flex;flex-direction:column;gap:10px">
@@ -17386,7 +17466,7 @@ function openQatiyaModal(filter = 'all') {
               <span>المبلغ: <b style="color:var(--txt)">${n(qatiyaAmt(q, p))}</b></span>
               ${p.phone ? `<span dir="ltr">${esc(p.phone)}</span>` : '<span>بلا جوال</span>'}
               ${p.paidAt && st === 'paid' ? `<span>سُدِّد: ${esc(dateShow(p.paidAt))}</span>` : ''}
-              ${p.remindedAt ? `<span>آخر تذكير: ${esc(new Date(p.remindedAt).toLocaleDateString('ar-SA'))}</span>` : ''}
+              ${p.remindedAt ? `<span>آخر تذكير: ${esc(new Date(p.remindedAt).toLocaleDateString(dloc('ar-SA')))}</span>` : ''}
               ${p.note ? `<span>${esc(p.note)}</span>` : ''}
             </div>
             ${W ? `<div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -17479,7 +17559,7 @@ function openQatiyaBulk() {
       <p style="margin:0;font-size:.76rem;color:var(--mut);line-height:1.6">واتساب لا يسمح بإرسال جماعي من الموقع؛ اضغط «التالي» ليفتح محادثة كل متأخر برسالته الجاهزة، ثم اضغط إرسال في واتساب. المسدِّدون والمعفون ومن لم يحن موعده لا يظهرون هنا.</p>
       ${withPhone.length ? `<button type="button" class="fstats-btn" id="qb-next" style="background:#25d366;color:#0f172a;font-weight:700;padding:10px;font-size:.9rem"></button>` : '<p style="margin:0;color:var(--mut)">لا متأخر بجوال.</p>'}
       <ol style="margin:0;padding-inline-start:20px;font-size:.8rem;display:flex;flex-direction:column;gap:4px">
-        ${withPhone.map((r, j) => `<li data-qbi="${j}">${esc(qatiyaName(r.p))} — <a href="${esc(qatiyaWa(q, r.p))}" target="_blank" rel="noopener" data-qbw="${j}">فتح المحادثة</a> <span class="qb-st" style="color:var(--mut)">${r.p.remindedAt ? '· ذُكِّر ' + esc(new Date(r.p.remindedAt).toLocaleDateString('ar-SA')) : ''}</span></li>`).join('')}
+        ${withPhone.map((r, j) => `<li data-qbi="${j}">${esc(qatiyaName(r.p))} — <a href="${esc(qatiyaWa(q, r.p))}" target="_blank" rel="noopener" data-qbw="${j}">فتح المحادثة</a> <span class="qb-st" style="color:var(--mut)">${r.p.remindedAt ? '· ذُكِّر ' + esc(new Date(r.p.remindedAt).toLocaleDateString(dloc('ar-SA'))) : ''}</span></li>`).join('')}
       </ol>
       ${noPhone.length ? `<p style="margin:0;font-size:.76rem;color:#ef4444">بلا جوال (${noPhone.length}): ${noPhone.map(r => esc(qatiyaName(r.p))).join('، ')} — أضف جوالاتهم من «✏️ تعديل».</p>` : ''}
       <button type="button" class="fstats-btn" id="qb-back">↩ القطّية</button>
@@ -17653,7 +17733,7 @@ function generateBlankTreeSvg(depth = 4, style = 'tree', rootName = '') {
     </g>
   `;
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" style="width:100%;height:auto;max-width:1000px;display:block;margin:0 auto" id="blank-tree-svg-el">${elements}</svg>`;
+  return enSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" style="width:100%;height:auto;max-width:1000px;display:block;margin:0 auto" id="blank-tree-svg-el">${elements}</svg>`);
 }
 
 function openBlankTreeModal() {
@@ -18116,7 +18196,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
         <div id="ready-report-print-container" style="background:rgba(15,23,42,.85);border:1.5px solid var(--gold);border-radius:10px;padding:16px;max-height:480px;overflow-y:auto">
           <div style="border-bottom:1.5px solid var(--gold);padding-bottom:8px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center">
             <h3 style="margin:0;color:var(--gold);font-size:1.05rem">${esc(reportTitle)}</h3>
-            <span style="font-size:.74rem;color:var(--mut)">تاريخ التقرير: ${new Date().toLocaleDateString('ar-SA')}</span>
+            <span style="font-size:.74rem;color:var(--mut)">تاريخ التقرير: ${new Date().toLocaleDateString(dloc('ar-SA'))}</span>
           </div>
 
           ${reportSummaryHtml}
@@ -18170,7 +18250,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
 
     // CSV export
     $('#btn-csv-rep').onclick = () => {
-      const csvContent = '\uFEFF' + csvRows.map(row => row.map(v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }).join(',')).join('\n');
+      const csvContent = '\uFEFF' + csvRows.map(row => row.map(v => { v = enT(String(v ?? '')); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }).join(',')).join('\n');
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -18181,13 +18261,13 @@ function openReadyReportsModal(initialReportType = 'branch') {
 
     // WhatsApp share
     $('#btn-wa-rep').onclick = () => {
-      const msg = `📑 *${reportTitle}*\nتاريخ الاستخراج: ${new Date().toLocaleDateString('ar-SA')}\n\n— مستخرج عبر شجرة عائلة آل مطارد:\n${window.location.href}`;
+      const msg = `📑 *${reportTitle}*\nتاريخ الاستخراج: ${new Date().toLocaleDateString(dloc('ar-SA'))}\n\n— مستخرج عبر شجرة عائلة آل مطارد:\n${window.location.href}`;
       window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
     };
 
     // Copy action
     $('#btn-copy-rep').onclick = () => {
-      const text = `${reportTitle}\nتاريخ التقرير: ${new Date().toLocaleDateString('ar-SA')}\nعبر شجرة آل مطارد`;
+      const text = `${reportTitle}\nتاريخ التقرير: ${new Date().toLocaleDateString(dloc('ar-SA'))}\nعبر شجرة آل مطارد`;
       copyText(text, '✅ تم نسخ ملخص التقرير بنجاح!');
     };
   }
@@ -18443,9 +18523,9 @@ function treeSheet(L, theme, o) { /* o: frame، sub، note */
     body += `<g transform="translate(${r(x + dx)},${r(y + head)})">${g}</g>`;
   }
   body += t(W / 2, H - 24, 11, gold, o.note);
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${body}</svg>`;
+  return enSvg(`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${body}</svg>`);
 }
-const treeStamp = () => `بَنُو عَمْرٍو · رِجَالُ الحَجْرِ · عَسِير (تَصْدِيرٌ ${new Date().toLocaleDateString('ar-SA')})`;
+const treeStamp = () => `بَنُو عَمْرٍو · رِجَالُ الحَجْرِ · عَسِير (تَصْدِيرٌ ${new Date().toLocaleDateString(dloc('ar-SA'))})`;
 /* صورة واحدة للنطاق كله */
 function buildTreeExportSvg(scope = 'all', theme = 'dark', showPhotos = true, opts = {}) { /* opts: maxGen أقصى جيل، frame=false بلا إطارات */
   const t = treeContext(scope, opts, showPhotos), L = treeFit(t.roots, t, 16, 10).L, n = t.list.length, root = scope !== 'all' && S.byId.get(scope);
@@ -18709,119 +18789,6 @@ new MutationObserver(() => {
   if (!ov && _ovFocusBack) { const b = _ovFocusBack; _ovFocusBack = null; if (b && b.isConnected && b.focus) b.focus({ preventScroll: true }); }
 }).observe(document.body, { childList: true });
 
-/* ترجمة النصوص المضمّنة في الحوارات (تقرير 18 ديسمبر العميق): قاموس عبارات واجهة
-   يُطبَّق على عقد النص والعناوين عند الإنجليزية فقط؛ أسماء الأعضاء والمدن بيانات تبقى. */
-const EN_PHRASES = [
-  ['جميع الأسماء','All Names'],['ابحث في الأسماء','Search names'],['لوحة الشرف','Honor Board'],
-  ['مستكشف القرابة','Kinship Explorer'],['الشخص الأول','First person'],['الشخص الثاني','Second person'],
-  ['اختر شخصين لمعرفة صلة القرابة بينهما','Choose two people to see their relationship'],
-  ['تُحسب من النسب المسجل في الشجرة، وهي تقريبية','Calculated from the recorded lineage; approximate'],
-  ['الجد المشترك','Common ancestor'],['نفس الشخص','Same person'],['لا يوجد جد مشترك في الشجرة','No common ancestor in the tree'],
-  ['البحث المتقدم وتصفية شجرة العائلة','Advanced Search & Filtering'],['فرع العائلة','Family branch'],
-  ['جميع الفروع','All branches'],['المدينة / الإقامة','City / Residence'],['جميع المدن','All cities'],
-  ['الجيل','Generation'],['جميع الأجيال','All generations'],['الحالة','Status'],['الجنس','Gender'],
-  ['الكل','All'],['ذكور فقط','Males only'],['إناث فقط','Females only'],
-  ['الجميع (أحياء ومتوفون)','Everyone (living & deceased)'],['الأحياء فقط','Living only'],['المتوفون رحمهم الله','Deceased'],
-  ['تطبيق البحث والتصفية','Apply search & filter'],['إعادة ضبط الكل','Reset all'],
-  ['عدد المطابقين لهذه التصفية','Matching this filter'],['من أصل','of'],['فرد','members'],
-  ['الاسم أو اللقب (مع دعم البدائل الإملائية)','Name or nickname (spelling variants supported)'],
-  ['تصفية دقيقة حسب الفرع والمدينة والجيل والحالة مع دعم البدائل الإملائية','Filter by branch, city, generation and status, with spelling variants'],
-  ['صندوق الاقتراحات والشكاوى — للمالك فقط','Suggestions & Complaints — Owner only'],
-  ['الاستيراد الجماعي للمالك والمحرر فقط','Bulk import is for the owner and editor only'],
-  ['نشر الإعلان للمالك والمحرر فقط','Posting announcements is for the owner and editor only'],
-  ['صندوق الاقتراحات للمالك فقط','The suggestions inbox is for the owner only'],
-  ['إضافة محطة حياة جديدة','Add a life milestone'],['الملف الشخصي','Profile'],['اختر العضو','Choose member'],
-  ['مجلس عائلة آل مطارد (الأعضاء والأمناء والقرارات)','Al-Matarid Family Council (Members, Secretaries & Decisions)'],
-  ['صفحة مجلس عائلة آل مطارد: تشكيل الهيئة والأمناء وسجل القرارات والتعاميم — يُضاف التشكيل والقرارات من المالك أو المحرر','Family council page: board formation, secretaries, decisions and circulars — added by the owner or editor'],
-  ['هيئة مجلس أسرة آل مطارد لدورته الحالية','Current family council board'],
-  ['يُشكَّل المجلس من المالك أو المحرر، ويظهر هنا بعد إضافته — كل عضو مربوط بملفه في الشجرة','The council is formed by the owner or editor and appears here once added — each member links to their tree profile'],
-  ['عميد الأسرة — على رأس المجلس','Family Dean — Head of the Council'],['عمداء الأسرة السابقون','Former Family Deans'],
-  ['الأمناء','Secretaries'],['أمين الأسرة','Family Secretary'],['أمين المجلس','Council Secretary'],['عميد الأسرة','Family Dean'],
-  ['أمين سابق','Former Secretary'],['عميد أسرة سابق','Former Family Dean'],
-  ['فترات المناصب بحسب تواريخ اجتماعات الأسرة السنوية','Terms follow the annual family meeting dates'],
-  ['لا نتائج','No results'],['إغلاق','Close'],['إلغاء','Cancel'],['موافق','OK'],['حفظ','Save'],['بحث','Search'],
-  ['تعديل','Edit'],['حذف','Delete'],['إضافة','Add'],['فتح','Open'],['رجوع','Back'],['التالي','Next'],['السابق','Previous'],
-  ['الأبناء','Children'],['الزوجات','Wives'],['الأم','Mother'],['الأب','Father'],['الميلاد','Birth'],['الوفاة','Death'],
-  ['المدينة','City'],['الوظيفة','Occupation'],['حي يرزق','Living'],['حية ترزق','Living'],
-  ['رحمه الله','May Allah have mercy on him'],['رحمها الله','May Allah have mercy on her'],
-  ['المؤسس','Founder'],['ابنة الأسرة','Daughter of the family'],['بنت','daughter of'],['ابن','son of'],
-  ['أبناء بلا أم مسجلة','Children with no registered mother'],['زوجة سابقة','Former wife'],
-  ['قصة الحياة','Life Story'],['بطاقة النسب','Lineage Card'],['رمز QR','QR Code'],['ألبوم الصور','Photo Album'],
-  ['النسل فقط','Descendants only'],['الأسلاف فقط','Ancestors only'],['اقتراح تصحيح','Suggest a correction'],
-  ['إحصائيات أسرة آل مطارد الشاملة','Al-Matarid Family Statistics'],['إجمالي الأسرة','Total family'],
-  ['أصل لقب «آل مطارد»','Origin of the Al-Matarid name'],['صندوق عائلة آل مطارد التكافلي والخيري','Al-Matarid Family Solidarity Fund'],
-  ['جدول الميزات','Features Table'],['إظهار / إخفاء / تثبيت','Show / Hide / Pin'],
-  ['ابحث في الميزات','Search features'],['الأقسام','Sections'],['المناسبات','Events'],['قائمة','List'],['مخطط','Chart'],
-  ['توسيط المؤسس','Center founder'],['هذا أنا','This is me'],['دخول','Sign in'],['خروج','Sign out'],
-  ['فرد عائلة','Family member'],['المالك','Owner'],['المحرر','Editor'],['زائر','Visitor'],['مسؤول فرع','Branch manager'],
-  ['شجرة آل مطارد','Al-Matarid Family Tree'],['بنو عمرو','Banu Amr'],['النماص','Al-Namas'],
-  ['توثيق الأنساب والتراث وصلة الأرحام','Documenting lineage, heritage and kinship'],
-  ['تصفية','Filter'],['الأجيال','Generations'],['إلى','to'],['فتح الكل','Expand all'],['طي الكل','Collapse all'],
-  ['غير مسجلة','Not recorded'],['غير محددة','Unspecified'],['لا توجد رسائل بعد','No messages yet'],
-  ['المُرسل','Sender'],['غير معروف','Unknown'],['غير معروفة','Unknown'],['أفراد','members'],['فرداً','members'],['اعتماد وتطبيق','Approve & apply'],['رفض وأرشفة','Reject & archive'],
-  ['بوابة كريمات وبنات أسرة آل مطارد','Al-Matarid Daughters Portal'],
-  ['بطاقة النسب الرقمية للمشاركة','Digital Lineage Card'],['مشاركة الشجرة أو بطاقة العضو برمز QR','Share the tree or a member card via QR'],
-  ['روابط دعوة شخصية تحمل اسم المدعو','Personal invite links with the invitee name'],
-  ['تقارير جاهزة','Ready Reports'],['مركز التقارير الجاهزة والتعداد','Reports & Census Center'],
-  ['شجرة فارغة قابلة للطباعة والتعبئة يدوياً','Printable blank tree'],['تصدير الشجرة للطباعة','Export tree for printing'],
-  ['دليل مهن وأعمال أفراد العائلة','Family Professions Directory'],['تصويت واستطلاعات قرارات العائلة','Family Voting & Polls'],
-  ['لوحة أخبار العائلة ومنشورات الأقارب','Family News Board'],['طلبات المساعدة من الأقارب','Help Requests'],
-  ['أرشيف وثائق وصور العائلة القديمة','Family Documents Archive'],['دفتر العائلة وسجل الأنساب والوقائع','Family Register'],
-  ['قبور ومدافن العائلة (المواقع فقط)','Family Graves (locations only)'],
-  ['ميثاق وقواعد العائلة','Family Charter & Rules'],['تراجم أعلام ورجالات آل مطارد','Notables Biographies'],
-  ['الخط الزمني لتاريخ وأجيال أسرة آل مطارد','Family Timeline'],['القصص الصوتية والتراث الشفهي لكبار العائلة','Audio Stories'],
-  ['خريطة انتشار العائلة والمدن','Family Spread Map'],['بحث القرابة لآل مطارد','Al-Matarid Kinship Search'],
-  ['بحث صوتي','Voice Search'],['وضع الأطفال','Kids Mode'],['وضع العرض العائلي','Family Display Mode'],
-  ['لعبة «اعرف قريبك»','Know Your Relative game'],['المشجر السينمائي ثلاثي الأبعاد','3D Cinematic Tree'],
-  ['شبكة العلاقات الشاملة','Relationship Network'],['المخططات البديلة لشجرة العائلة','Alternative Charts'],
-  ['استيراد الأعضاء دفعة واحدة','Bulk Member Import'],['تصدير إكسل','Export Excel'],
-  ['بطاقات التهاني والتعازي','Greeting & Condolence Cards'],['بطاقات التهاني','Congratulation Cards'],['بطاقات التعازي','Condolence Cards'],['افتح سجله في الشجرة','Open their record in the tree'],['لوحة جودة البيانات وتصحيحها التلقائي','Data Quality Board'],
-  ['تلميحات واقتراحات إكمال الشجرة','Tree Completion Hints'],['كل الأشخاص','Everyone'],['بلا صورة','No photo'],['بلا سنة ميلاد','No birth year'],['بلا مدينة','No city'],['بلا أبناء مسجلين','No children recorded'],
-  ['الصورة الشخصية','Personal photo'],['ينقصه','Missing'],['ينقصها','Missing'],['إكمال البيانات','Complete the record'],['رفع صورة','Upload photo'],['عرض في الشجرة','Show in tree'],['عرض المزيد','Show more'],
-  ['اختر التاريخ من التقويم','Pick a date from the calendar'],['اختر اليوم والوقت','Pick the day and time'],['أو اختر اليوم من التقويم (هجري أو ميلادي)','Or pick the day from the calendar (Hijri or Gregorian)'],
-  ['هجري','Hijri'],['ميلادي','Gregorian'],['مسح التاريخ','Clear date'],['صباحاً','AM'],['مساءً','PM'],['تقرير النواقص لكل فرع','Per-Branch Gaps Report'],
-  ['أشجار الفروع: إظهار وإخفاء','Branch Trees: Show/Hide'],['إعادة ترتيب الأبناء بالسحب والإفلات','Reorder Children'],
-  ['الخريطة التاريخية التراثية لبلاد العائلة','Historical Map'],['خريطة أحداث ومناسبات العائلة','Family Events Map'],
-  ['تنبيهات الفرع وإضافات الأقارب','Branch Alerts'],['إشعارات المتصفح','Browser Notifications'],
-  ['هل ترغب في تفعيل الإشعارات؟','Would you like to turn on notifications?'],['يصلك تذكير مناسبات الأسرة ورسائل إدارة الموقع على هذا الجهاز، حتى والموقع مغلق.','Get family event reminders and messages from the site admins on this device, even when the site is closed.'],
-  ['على الآيفون والآيباد يلزم أولاً إضافة الموقع إلى الشاشة الرئيسية، ثم فتحه من أيقونته.','On iPhone and iPad, first add the site to the Home Screen, then open it from its icon.'],['نعم، فعّلها','Yes, turn on'],['أرني الطريقة','Show me how'],['ليس الآن','Not now'],['يمكنك تفعيلها أو إلغاؤها لاحقاً من «المناسبات».','You can turn them on or off later from “Events”.'],
-  ['تذكير ومناسبات الأسرة القادمة','Upcoming Family Events'],['تقويم العائلة السنوي (هجري وميلادي)','Annual Family Calendar'],
-  ['صفحة «قصة حياة» ومحطات العمر لكل فرد','Life Story page'],['قصص ومأثورات أفراد العائلة المكتوبة','Written Stories'],
-  ['تحسين الصور القديمة','Enhance Old Photos'],['قياس الصورة القديمة','Measure an Old Photo'],
-  ['قراءة بيانات الصور وعرض مكانها على الخريطة','Photo EXIF & Map'],['نسخ الوثائق الخطية والتسجيلات إلى نص قابل للبحث','Transcribe Documents'],
-  ['رسائل موقوتة من كبار العائلة (كبسولة الزمن)','Time Capsule Messages'],['بطاقات الدعوة وتأكيد حضور الاجتماعات','Meeting Invites & RSVP'],
-  ['مركز صياغة إعلانات ورسائل الواتساب','WhatsApp Announcements'],['دليل أعضاء كامل','Full Members Directory'],
-  ['تصفية الشجرة: الأسلاف فقط أو النسل فقط','Ancestors / Descendants Filter'],['تحديد موقعك: «هذا أنا»','Locate yourself: This is me'],
-  ['ألبوم صور','Photo album'],['بيانات الأحياء الشخصية محمية وتظهر للأقارب المسجلين فقط','Living members’ personal data is protected'],
-  ['سجل النسخ الاحتياطية التلقائية','Automatic Backup Log'],['إعدادات الوصول وحساب المالك','Access & Owner Settings'],
-  ['تعديل بيانات الفرد','Edit Member'],['الاسم الكامل','Full name'],['الكنية','Nickname'],
-];
-/* fix26: كانت العبارات تُستبدل داخل الكلمات والأسماء («عبدالمالك» ← «عبدOwner»، «ريم بنت خالد» ← «ريم daughter of خالد») وداخل
-   خانات النماذج فيُحفظ النص مشوهاً. الآن: العبارة القصيرة تُترجم إن كانت مقطعاً مستقلاً كاملاً، والطويلة بحدود كلماتها، وخانات الكتابة لا تُمس. */
-const _enMap = new Map(EN_PHRASES), _enLong = EN_PHRASES.filter(([ar]) => ar.split(' ').length > 2 || /[^\u0621-\u06D3 ]/.test(ar)).sort((a, b) => b[0].length - a[0].length);
-const _arL = c => !!c && /[\u0621-\u065F\u0670-\u06D3]/.test(c);
-function enText(t) {
-  for (const [ar, en] of _enLong) for (let i = t.indexOf(ar); i >= 0; i = t.indexOf(ar, i + 1)) if (!_arL(t[i - 1]) && !_arL(t[i + ar.length])) { t = t.slice(0, i) + en + t.slice(i + ar.length); i += en.length - 1; }
-  return t.replace(/[\u0621-\u065F\u0670-\u06D3]+(?: +[\u0621-\u065F\u0670-\u06D3]+)*/g, s => _enMap.get(s) || s);
-}
-function translateDomEn(root) {
-  if (S.lang !== 'en' || !root) return;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
-  for (const n of nodes) {
-    if (!/[؀-ۿ]/.test(n.nodeValue) || n.parentElement?.closest('textarea,[contenteditable],script,style')) continue;
-    const t = enText(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t;
-  }
-  root.querySelectorAll?.('[title],[aria-label],[placeholder]').forEach(el => {
-    for (const at of ['title', 'aria-label', 'placeholder']) {
-      const v = el.getAttribute(at); if (v && /[؀-ۿ]/.test(v)) el.setAttribute(at, enText(v));
-    }
-  });
-}
-new MutationObserver(muts => {
-  if (S.lang !== 'en') return;
-  for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) translateDomEn(n);
-}).observe(document.body, { childList: true, subtree: true });
 /* fix14: حارس الدور عند النقر لبنود MENU_ONLY أيضاً — الإخفاء وحده كان يترك اللوحة تُفتح بنقرة برمجية
    (تدقيق الأدوار: «مسؤولو الفروع» بزر «➕ تعيين مسؤول لفرع» لزائر). الخادم يرفض الكتابة أصلاً؛ هذا يمنع الواجهة. */
 for (const [sel, ok] of Object.entries(MENU_ONLY)) {
