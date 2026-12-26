@@ -1056,7 +1056,9 @@ const triGenLabel = m => `${triName(m)} (${T('genWord')} ${gen(m)})`;
 const chainName = (m, max = 40) => {
   if (!S.byId.get(m.father_id)) return m.full_name.split(' بن ').slice(0, max).join(' بن ');
   let out = firstPart(m), cur = m, p = S.byId.get(m.father_id), n = 1;
-  while (p && n < max) { out += (isFemale(cur) ? ' بنت ' : ' بن ') + firstPart(p); cur = p; p = S.byId.get(p.father_id); n++; }
+  /* fix73: من لم يُسجَّل جنسه لا يُنسب إليه «بن» ولا «بنت» */
+  const link = c => c.gender === 'female' ? ' بنت ' : c.gender === 'male' ? ' بن ' : ' من ذرية ';
+  while (p && n < max) { out += link(cur) + firstPart(p); cur = p; p = S.byId.get(p.father_id); n++; }
   return out;
 };
 
@@ -6489,7 +6491,12 @@ function openLineageCard(targetId = null) {
   const branchLine = branchName ? `${branchName}، ثم الجد المؤسس ${founder}` : `الجد المؤسس ${founder}`;
   const kidsCount = (S.kids.get(target.id) || []).length;
   const gNum = gen(target);
-  const statusStr = target.is_alive === false ? (isFemale(target) ? 'رحمها الله' : 'رحمه الله') : (isFemale(target) ? 'حفظها الله ورعاها' : 'حفظه الله ورعاه');
+  /* fix73: الحالة ودعاؤها من gender وis_alive كما سُجّلا — صيغة واحدة للبطاقة ولنص واتساب.
+     من لم يُسجَّل جنسه فصيغة محايدة، ومن لا قيمة لحالته فلا يُذكر عنه حياة ولا وفاة */
+  const [status, dua] = typeof target.is_alive !== 'boolean' ? [] : ({
+    male: [['متوفى رحمه الله', 'غفر الله له وأسكنه فسيح جناته'], ['حي يرزق', 'حفظه الله ورعاه']],
+    female: [['متوفاة رحمها الله', 'غفر الله لها وأسكنها فسيح جناته'], ['حية ترزق', 'حفظها الله ورعاها']]
+  }[target.gender] || [['في ذمة الله', 'اللهم اغفر وارحم'], ['على قيد الحياة', 'أطال الله العمر على طاعته']])[+target.is_alive];
   const shownName = chainName(target, 4), fullLineageText = chainName(target);
 
   /* fix72: علامة RLM أول كل سطر عربي تثبّت اتجاهه، والرابط وحده في سطره مرة واحدة */
@@ -6501,7 +6508,8 @@ function openLineageCard(targetId = null) {
     `🎖️ *الجيل:* ${gNum}`,
     `🌳 *الفرع:* ${branchLine}`,
     target.city ? `📍 *المدينة:* ${target.city}` : null,
-    `🤲 *الحالة:* ${statusStr}`,
+    status ? `🤲 *الحالة:* ${status}` : null,
+    status ? dua : null,
     '',
     '🔗 *شجرة العائلة التفاعلية:*'
   ].filter(x => x !== null).map(l => l && '\u200F' + l).concat('https://almataridfamily.github.io/ALMatarid/').join('\n');
@@ -6528,9 +6536,9 @@ function openLineageCard(targetId = null) {
           <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:4px 0">
             <span class="bd" style="background:rgba(245,158,11,.15);border:1px solid var(--gold);color:var(--gold);padding:2px 8px;border-radius:99px;font-size:.75rem">الجيل ${gNum}</span>
             <span class="bd" style="background:rgba(56,189,248,.15);border:1px solid #38bdf8;color:#38bdf8;padding:2px 8px;border-radius:99px;font-size:.75rem">${esc(branchName || 'الجد المؤسس')}</span>
-            <span class="bd" style="background:rgba(52,211,153,.15);border:1px solid #34d399;color:#34d399;padding:2px 8px;border-radius:99px;font-size:.75rem">${statusStr}</span>
             ${target.city ? `<span class="bd" style="background:rgba(148,163,184,.15);border:1px solid var(--line);color:var(--txt);padding:2px 8px;border-radius:99px;font-size:.75rem">📍 ${esc(target.city)}</span>` : ''}
           </div>
+          ${status ? `<div class="lcard-status"><div>الحالة: <b>${status}</b></div><div class="lcard-dua">${dua}</div></div>` : ''}
         </div>
 
         <div class="lcard-chain">
