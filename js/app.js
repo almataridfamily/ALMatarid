@@ -167,6 +167,8 @@ let I18N = null, MENU_EN = null, FEATURES_EN = null, FEAT_CATS_EN = null, FEAT_E
 /* الجولة 10 — إصلاح حرج: T/isEn يُستدعيان أثناء تقييم السكربت (syncBbView وغيره) قبل وصول التقييم إلى قاموس I18N في آخر الملف؛ التعريف المبكر هنا يقرأ القاموس وقت الاستدعاء لا وقت التعريف، فيعمل قبل اكتمال التقييم وبعده. لا تُعاد كتابتهما أدناه. */
 const T = k => (I18N && I18N[S.lang] && I18N[S.lang][k]) || (I18N && I18N.ar && I18N.ar[k]) || k;
 const isEn = () => S.lang === 'en';
+const logoSq = () => isEn() ? 'logo-sq-en.webp' : 'logo-sq.webp'; /* fix77 (قرار المالك): شعار إنجليزي في الوضع الإنجليزي */
+const shownImg = u => isEn() && u === 'logo.jpg' ? 'logo-en.jpg' : u; /* fix77: صورة الأرشيف الافتراضية هي الشعار */
 /* التاريخ بالإنجليزية بنفس تقويم العرض العربي (هجري أو ميلادي) */
 const dloc = l => isEn() ? 'en-GB-u-ca-' + new Intl.DateTimeFormat(l).resolvedOptions().calendar : l;
 /* نصوص الخرج (النسخ والرسم والملفات) بالإنجليزية حين يعمل محرّكها */
@@ -1525,7 +1527,7 @@ function render(fitView) {
   $('#vp').hidden = !g || none; $('#tree').hidden = g || none;
   const dirCtrls = $('#dir-ctrls');
   if (dirCtrls) dirCtrls.hidden = g || none;
-  $('#v-graph').setAttribute('aria-pressed', g); $('#v-list').setAttribute('aria-pressed', !g);
+  syncViewBtn();
   S.order = [];
   if (!none) {
     if (g) {
@@ -1590,8 +1592,14 @@ function toggleLineage(force) {
   if (on) { centerOnMember(me); linFit(); toast('✨ نسبك الذهبي: من المؤسس إليك'); } else { applyLineage(); toast('أُطفئ إبراز النسب'); }
 }
 $('#z-lin').onclick = () => toggleLineage();
-$('#v-graph').onclick = () => { S.view = 'graph'; render(true); };
-$('#v-list').onclick = () => { S.view = 'list'; render(); };
+$('#v-toggle').onclick = () => { if (S.view === 'graph') { S.view = 'list'; render(); } else { S.view = 'graph'; render(true); } };
+/* fix77 (قرار المالك): «مخطط/قائمة» زر تبديل واحد يكتب العرض الحالي مع ⇄ */
+function syncViewBtn() {
+  const b = $('#v-toggle'); if (!b || !I18N) return;
+  const g = S.view === 'graph', name = T(g ? 'vGraph' : 'vList');
+  b.innerHTML = `<span class="ic">${g ? '🌳' : '☰'}</span>${name} <span class="swap" aria-hidden="true">⇄</span>`;
+  b.title = T(g ? 'toList' : 'toGraph'); b.setAttribute('aria-label', `${name} — ${b.title}`);
+}
 const norm = s => String(s ?? '').replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim().toLowerCase();
 S.advFilter = {
   branchId: '',
@@ -2852,18 +2860,18 @@ function calPanel(pop, o) {
   function draw(focus) {
     const p = part(cur), days = monthDays(p.y, p.m), names = hij ? HJ_MONTHS : GR_MONTHS, other = hij ? GR_MONTHS : HJ_MONTHS, a = alt(days[0]), b = alt(days[days.length - 1]), [lo, hi] = range();
     const opt = (v, t, on) => `<option value="${v}"${on ? ' selected' : ''}>${t}</option>`, [H, M] = time ? time.split(':').map(Number) : [];
-    pop.innerHTML = `<div class="dpk-sys" role="group" aria-label="نوع التقويم"><button type="button" data-sys="h" aria-pressed="${hij}">هجري</button><button type="button" data-sys="g" aria-pressed="${!hij}">ميلادي</button></div>
+    pop.innerHTML = `<div class="dpk-sys"><button type="button" class="tgl2" data-sys="${hij ? 'g' : 'h'}" title="${hij ? 'التبديل إلى الميلادي' : 'التبديل إلى الهجري'}">${hij ? 'التقويم: هجري' : 'التقويم: ميلادي'} <span class="swap" aria-hidden="true">⇄</span></button></div>
       <div class="dpk-head"><button type="button" data-mv="-1" aria-label="الشهر السابق">${CAL_ARW}</button><select data-ch="m" aria-label="الشهر">${names.map((n, i) => opt(i + 1, n, i + 1 === p.m)).join('')}</select><select data-ch="y" aria-label="السنة">${Array.from({ length: hi - lo + 1 }, (_, i) => opt(lo + i, lo + i, lo + i === p.y)).join('')}</select><button type="button" data-mv="1" aria-label="الشهر التالي">${CAL_ARW}</button></div>
-      <p class="dpk-cap" aria-live="polite">يوافق ${a.m === b.m ? '' : other[a.m - 1] + (a.y === b.y ? '' : ' ' + a.y) + ' – '}${other[b.m - 1]} ${b.y} ${hij ? 'م' : 'هـ'}</p>
+      <p class="dpk-cap" aria-live="polite"><span>يوافق</span> ${a.m === b.m ? '' : other[a.m - 1] + (a.y === b.y ? '' : ' ' + a.y) + ' – '}${other[b.m - 1]} ${b.y} ${hij ? 'م' : 'هـ'}</p>
       <div class="dpk-grid" role="group" aria-label="أيام ${names[p.m - 1]} ${p.y}">${['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'].map(w => `<i aria-hidden="true">${w}</i>`).join('')}${days.map((iso, i) => `<button type="button" data-iso="${iso}"${i ? '' : ` style="grid-column-start:${isoDay(iso).getUTCDay() + 1}"`} tabindex="${iso === cur ? 0 : -1}" aria-pressed="${iso === sel}"${iso === today ? ' aria-current="date"' : ''} aria-label="${WEEK_DAYS[isoDay(iso).getUTCDay()]} ${hjWords(iso)}، ${grWords(iso)}"><b>${part(iso).d}</b><small>${alt(iso).d}</small></button>`).join('')}</div>
       ${time ? `<div class="dpk-time"><span>الساعة</span><select data-t="h" aria-label="الساعة">${Array.from({ length: 12 }, (_, i) => opt(i + 1, i + 1, (H % 12 || 12) === i + 1)).join('')}</select><select data-t="m" aria-label="الدقيقة">${[...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), M])].sort((x, y) => x - y).map(n => opt(n, pad(n), n === M)).join('')}</select><select data-t="p" aria-label="صباحاً أو مساءً">${opt(0, 'صباحاً', H < 12)}${opt(12, 'مساءً', H > 11)}</select></div>` : ''}
-      <div class="dpk-foot"><button type="button" data-do="today">اليوم</button>${o.clear ? '<button type="button" data-do="clear">مسح التاريخ</button>' : ''}<button type="button" data-do="done" class="ok">تم</button></div>`;
+      <div class="dpk-foot"><button type="button" data-do="today">${isEn() ? 'Today' : 'اليوم'}</button>${o.clear ? '<button type="button" data-do="clear">مسح التاريخ</button>' : ''}<button type="button" data-do="done" class="ok">تم</button></div>`;
     if (focus) { const x = pop.querySelector(focus); if (x) x.focus({ preventScroll: true }); }
   }
   pop.onclick = e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset, p = part(cur);
     if (d.iso) pick(d.iso);
-    else if (d.sys) { hij = d.sys === 'h'; _calSys = d.sys; draw(`[data-sys="${d.sys}"]`); }
+    else if (d.sys) { hij = d.sys === 'h'; _calSys = d.sys; draw('[data-sys]'); }
     else if (d.mv) go(p.y, p.m + +d.mv, p.d, `[data-mv="${d.mv}"]`);
     else if (d.do === 'today') pick(today);
     else if (d.do === 'clear') { o.pick(''); o.close(true); }
@@ -4625,7 +4633,7 @@ async function openAudioStories(selectedStoryId = null, loaded = false) {
 
       <div class="as-player-card">
         <div class="as-speaker-header">
-          <img class="as-avatar" src="${esc((speakerMember && S.photos.get(speakerMember.id)) || 'logo-sq.webp')}" alt="">
+          <img class="as-avatar" src="${esc((speakerMember && S.photos.get(speakerMember.id)) || logoSq())}" alt="">
           <div class="as-speaker-info">
             <h3>${esc(curStory.title)}</h3>
             <p>الراوي: <b>${esc(curStory.speaker || speakerMember?.full_name || 'أحد الأعيان')}</b> · ${esc(curStory.date)}${curStory.hidden ? ' · <b style="color:#fbbf24">مخفية عن العائلة</b>' : ''}${curStory.hidden && curStory.added_by ? ` · أضافها: ${esc(curStory.added_by)}` : ''}</p>
@@ -5094,7 +5102,7 @@ function openPdfExport() {
 
       <div class="pdf-preview-box">
         <div class="pdf-preview-header">
-          <img src="logo-sq.webp" alt="" width="34" height="34" style="border-radius:50%">
+          <img src="${logoSq()}" alt="" width="34" height="34" style="border-radius:50%">
           <div>
             <h4>أسرة آل مطارد - بنو عمرو</h4>
             <div class="pdf-preview-summary">توثيق الأنساب والتراث · ${S.members.length} ${fardW(S.members.length)} · ${maxGen} أجيال</div>
@@ -5563,7 +5571,7 @@ async function drawCard(data, kind) {
   try { await document.fonts.ready; } catch (e) { console.warn('[almatarid]', e);}
   const F = (s, w = 800) => `${w} ${s}px Cairo, Tahoma, sans-serif`;
   const fit = (t, s) => { x.font = F(s); while (x.measureText(t).width > 920 && s > 28) { s -= 4; x.font = F(s); } };
-  await new Promise(res => { const im = new Image(); im.onload = () => { try { x.save(); x.beginPath(); x.arc(540, 205, 92, 0, Math.PI * 2); x.clip(); x.drawImage(im, 448, 113, 184, 184); x.restore(); x.strokeStyle = accent; x.lineWidth = 3; x.beginPath(); x.arc(540, 205, 92, 0, Math.PI * 2); x.stroke(); } catch (e) { console.warn('[almatarid]', e);} res(); }; im.onerror = () => res(); im.src = 'logo-sq.webp'; });
+  await new Promise(res => { const im = new Image(); im.onload = () => { try { x.save(); x.beginPath(); x.arc(540, 205, 92, 0, Math.PI * 2); x.clip(); x.drawImage(im, 448, 113, 184, 184); x.restore(); x.strokeStyle = accent; x.lineWidth = 3; x.beginPath(); x.arc(540, 205, 92, 0, Math.PI * 2); x.stroke(); } catch (e) { console.warn('[almatarid]', e);} res(); }; im.onerror = () => res(); im.src = logoSq(); });
   x.fillStyle = accent; x.font = F(46); x.fillText('أسرة آل مطارد - بنو عمرو', 540, 395);
   x.fillStyle = '#f1f5f9';
   const title = C.title;
@@ -6512,9 +6520,8 @@ BBAR_MQ.addEventListener('change', placeMore);
 /* ann67: زر تبديل مخطط/قائمة بالشريط (يعرض العرض الآخر)، وزر بحث يُظهر/يخفي صف البحث */
 const BB_TREE = '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>', BB_LIST = '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>'; /* nav-redesign: أيقونات Lucide */
 function syncBbView() { const b = $('#bb-view'); if (!b) return; b.innerHTML = `<svg class="bb-ic" viewBox="0 0 24 24" aria-hidden="true">${BB_TREE}</svg><span>${T('bbTree')}</span>`; } /* nine01: اسم ثابت «الشجرة» ويبدّل مخطط/قائمة */
-$('#bb-view').onclick = () => { if (S.view === 'graph') $('#v-list').click(); else $('#v-graph').click(); syncBbView(); document.querySelector('main').scrollTo({ top: 0 }); };
-$('#v-graph').addEventListener('click', syncBbView);
-$('#v-list').addEventListener('click', syncBbView);
+$('#bb-view').onclick = () => { $('#v-toggle').click(); syncBbView(); document.querySelector('main').scrollTo({ top: 0 }); };
+$('#v-toggle').addEventListener('click', syncBbView);
 syncBbView();
 $('#bb-search').onclick = () => { if (!window.matchMedia('(max-width: 640px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse)').matches) { $('#q').scrollIntoView({ block: 'center' }); $('#q').focus(); return; } /* تابلت: صف البحث ظاهر أصلًا */ const bar = document.querySelector('.bar'); bar.classList.toggle('show'); $('#bb-search').classList.toggle('on', bar.classList.contains('show')); if (bar.classList.contains('show')) $('#q').focus(); };
 $('#bb-events').onclick = () => { $('#m-events').click(); };
@@ -6985,7 +6992,7 @@ function openArchiveItemDetail(item) {
         ${canEdit() ? '<button type="button" id="btn-edit-archive-detail" style="flex:none">✏️ تعديل</button>' : ''}
       </div>
 
-      <img src="${esc(item.image_url)}" alt="${esc(item.title)}" class="arch-modal-img">
+      <img src="${esc(shownImg(item.image_url))}" alt="${esc(item.title)}" class="arch-modal-img">
 
       <div style="font-size:.84rem;color:#e2e8f0;line-height:1.7;background:rgba(255,255,255,.03);padding:10px;border-radius:8px">
         ${esc(item.description)}
@@ -7046,7 +7053,7 @@ function openFamilyArchive() {
     return items.map(it => `
       <div class="arch-card" data-arch-id="${esc(it.id)}" tabindex="0" role="button">
         <div class="arch-thumb-box">
-          <img src="${esc(it.image_url)}" alt="${esc(it.title)}" class="arch-thumb" loading="lazy">
+          <img src="${esc(shownImg(it.image_url))}" alt="${esc(it.title)}" class="arch-thumb" loading="lazy">
           <span class="arch-pill-type">${esc(it.typeIcon)} ${esc(it.typeName)}</span>
           <span class="arch-pill-date">${it.year_hijri ? esc(it.year_hijri) + ' هـ' : 'بلا تاريخ'}</span>
         </div>
@@ -7336,7 +7343,7 @@ function openKioskMode() {
       title: 'شجرة أسرة آل مطارد - بنو عمرو',
       render: () => `
         <div class="kiosk-slide">
-          <img src="logo-sq.webp" alt="" width="110" height="110" style="border-radius:50%;border:3px solid var(--gold);box-shadow:0 0 30px rgba(245,158,11,.4)">
+          <img src="${logoSq()}" alt="" width="110" height="110" style="border-radius:50%;border:3px solid var(--gold);box-shadow:0 0 30px rgba(245,158,11,.4)">
           <div style="font-size:1.6rem;color:var(--gold);font-weight:800;letter-spacing:1px">« ذُرِّيَّةً بَعْضُهَا مِن بَعْضٍ »</div>
           <h1 style="font-size:2.6rem;margin:6px 0;font-weight:900;text-shadow:0 4px 16px rgba(0,0,0,.8)">
             مرحباً بكم في اجتماع أسرة آل مطارد
@@ -7449,7 +7456,7 @@ function openKioskMode() {
           ⛶ ملء الشاشة
         </button>
         <button type="button" id="btn-kiosk-exit" style="background:rgba(239,68,68,.2);border:1px solid #ef4444;color:#fca5a5;border-radius:6px;padding:6px 14px;cursor:pointer;font-weight:700;font-size:.85rem">
-          ✕ خروج
+          ✕ ${isEn() ? 'Exit' : 'خروج'}
         </button>
       </div>
     </div>
@@ -11231,6 +11238,8 @@ I18N = {
     btnClose: 'طي الكل',
     vGraph: 'مخطط',
     vList: 'قائمة',
+    toList: 'التبديل إلى القائمة',
+    toGraph: 'التبديل إلى المخطط',
     fitScreen: 'توسيط المؤسس', /* fix09: كان «ملاءمة الشاشة» — الشجرة الكبيرة لا تتسع فعلاً (حد التصغير 0.45) */
     thisIsMe: 'هذا أنا',
     login: 'دخول',
@@ -11499,6 +11508,8 @@ I18N = {
     btnClose: 'Collapse All',
     vGraph: 'Tree View',
     vList: 'List View',
+    toList: 'Switch to list view',
+    toGraph: 'Switch to tree view',
     fitScreen: 'Center Founder',
     thisIsMe: 'This Is Me',
     login: 'Log in',
@@ -11977,6 +11988,7 @@ function applyLanguage(lang) {
   document.documentElement.lang = S.lang;
   document.documentElement.dir = isE ? 'ltr' : 'rtl';
   document.title = t.docTitle;
+  const hLogo = document.querySelector('header .logo'); if (hLogo) hLogo.src = logoSq(); /* fix77 */
 
   const h1 = document.querySelector('header h1');
   if (h1) {
@@ -11996,10 +12008,7 @@ function applyLanguage(lang) {
 
   syncFoldBtn();
 
-  const vGraph = $('#v-graph');
-  if (vGraph) vGraph.innerHTML = `<span class="ic">🌳</span>${t.vGraph}`;
-  const vList = $('#v-list');
-  if (vList) vList.innerHTML = `<span class="ic">☰</span>${t.vList}`;
+  syncViewBtn(); /* fix77 */
 
   const zFit = $('#z-fit');
   if (zFit) zFit.innerHTML = t.fitScreen.replace(' ', '<br>');
@@ -18592,8 +18601,7 @@ function openExportTreeMediaModal() {
 
           <div style="display:flex;align-items:center;gap:8px">
             <span style="font-size:.78rem;color:var(--gold);font-weight:700">السمة:</span>
-            <button type="button" class="fstats-btn ${activeTheme === 'dark' ? 'active' : ''}" id="btn-exp-dark" style="padding:4px 10px;font-size:.76rem">👑 داكن ملكي</button>
-            <button type="button" class="fstats-btn ${activeTheme === 'light' ? 'active' : ''}" id="btn-exp-light" style="padding:4px 10px;font-size:.76rem">📄 أبيض للطباعة</button>
+            <button type="button" class="fstats-btn active" id="btn-exp-theme" title="${activeTheme === 'dark' ? 'التبديل إلى الأبيض للطباعة' : 'التبديل إلى الداكن الملكي'}" style="padding:4px 10px;font-size:.76rem">${activeTheme === 'dark' ? '👑 داكن ملكي' : '📄 أبيض للطباعة'} <span class="swap" aria-hidden="true">⇄</span></button>
           </div>
 
           <label style="display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--txt);cursor:pointer">
@@ -18640,8 +18648,7 @@ function openExportTreeMediaModal() {
       };
     }
 
-    $('#btn-exp-dark').onclick = () => { activeTheme = 'dark'; renderModal(); };
-    $('#btn-exp-light').onclick = () => { activeTheme = 'light'; renderModal(); };
+    $('#btn-exp-theme').onclick = () => { activeTheme = activeTheme === 'dark' ? 'light' : 'dark'; renderModal(); $('#btn-exp-theme')?.focus({ preventScroll: true }); };
 
     const pChk = $('#export-inc-photos');
     if (pChk) {

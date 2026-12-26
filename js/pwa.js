@@ -16,7 +16,7 @@
   function show(html, onInstall) {
     if (document.getElementById('pwa-hint')) return; /* fix26: المتصفح قد يكرر الحدث */
     const d = document.createElement('div'); d.id = 'pwa-hint'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'تثبيت التطبيق');
-    d.innerHTML = `<img src="icons/icon-192.png" alt="" width="40" height="40"><div class="ph-t">${html}</div>${onInstall ? '<button class="ph-i" type="button">ثبّت التطبيق</button>' : ''}<button class="ph-x" type="button" aria-label="إغلاق">✕</button>`;
+    d.innerHTML = `<img src="${typeof isEn === 'function' && isEn() ? 'logo-sq-en.webp' : 'icons/icon-192.png'}" alt="" width="40" height="40"><div class="ph-t">${html}</div>${onInstall ? '<button class="ph-i" type="button">ثبّت التطبيق</button>' : ''}<button class="ph-x" type="button" aria-label="إغلاق">✕</button>`;
     document.body.appendChild(d);
     const close = () => { d.remove(); try { localStorage.setItem(KEY, '1'); } catch (e) {} };
     d.querySelector('.ph-x').onclick = close;
