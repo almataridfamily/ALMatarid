@@ -115,6 +115,8 @@ const codeSealOk = async (seal, code) => { try { return typeof seal === 'string'
 async function cacheBundle(b) {
   if (!b || !Array.isArray(b.members) || S._ending) return; /* fix20: تحديث صامت كان جارياً لحظة الخروج/الإنهاء لا يعيد كتابة النسخة بعد مسحها */
   if (b.women_unlocked) { await clearCachedBundle().catch(() => {}); return; } /* حزمة النساء المفتوحة لا تُخزّن أبداً */
+  /* fix74: النسخة المحفوظة على الجهاز لا تحمل مدينة أنثى إلا لحساب المالك أو المحرر */
+  if (!['owner', 'editor'].includes(b.role)) b = { ...b, members: b.members.map(m => m.gender !== 'male' && m.city ? { ...m, city: null } : m) };
   try {
     const code = S.code, codeHash = await codeSeal(code), db = await idbOpen();
     if (S._ending || S.code !== code) { db.close(); return; } /* خرج أو بدّل الرمز أثناء الحساب */
@@ -933,12 +935,17 @@ const livingHidden = m => featOn('living-privacy') && (S.role === 'visitor' || !
 /* fix25: الحجب من المصدر — كانت الخريطة والبحث المتقدم وقصة الحياة والمساعد تقرأ مدينة الحي مباشرة فتظهر للزائر باسمه رغم الحماية.
    القيم تُحفظ جانباً في الذاكرة وتعود عند الدخول أو إن أوقف المالك الحماية. */
 const _lpKept = new WeakMap();
+/* fix74: مدينة الأنثى — ومن لم يُسجَّل جنسه — لا تُعرض ولا تُشارك؛ تبقى لمن يعدّل سجلها في نموذج التعديل
+   والنسخة الاحتياطية وحدهما، وتُحجب من الذاكرة عمّن لا يعدّل */
+function cityOf(m) { return m && m.gender === 'male' ? m.city || '' : ''; }
 function guardLiving() {
   let changed = false;
   for (const m of S.members || []) {
-    const kept = _lpKept.get(m), hide = livingHidden(m);
-    if (hide && !kept) { const o = {}; for (const k of ['city', 'nickname', 'biography_story', 'bio', 'audio_url']) if (m[k]) { o[k] = m[k]; m[k] = null; } if (Object.keys(o).length) { _lpKept.set(m, o); changed = true; } }
-    else if (!hide && kept) { Object.assign(m, kept); _lpKept.delete(m); changed = true; }
+    const keys = livingHidden(m) ? ['city', 'nickname', 'biography_story', 'bio', 'audio_url'] : (m.gender !== 'male' && !canMember(m) ? ['city'] : []);
+    const o = _lpKept.get(m) || {};
+    for (const k of Object.keys(o)) if (!keys.includes(k)) { m[k] = o[k]; delete o[k]; changed = true; }
+    for (const k of keys) if (m[k]) { o[k] = m[k]; m[k] = null; changed = true; }
+    if (Object.keys(o).length) _lpKept.set(m, o); else _lpKept.delete(m);
   }
   return changed;
 }
@@ -983,10 +990,10 @@ $('#btn-login').onclick = async () => {
 
 /* ---------- الفهارس ---------- */
 function index() {
-  guardLiving();
   /* الجولة 13 (هـ): إبطال الجيل المحسوب المخزّن m._g عند إعادة الفهرسة — كان قد يبقى قديماً بعد تغيّر الأب */
   for (const m of S.members) delete m._g;
   S.byId = new Map(S.members.map(m => [m.id, m])); S.kids = new Map();
+  guardLiving(); /* fix74: بعد S.byId لأن صلاحية مسؤول الفرع تُحسب من سلسلة الآباء */
   for (const m of S.members) if (m.father_id && S.byId.has(m.father_id)) {
     if (!S.kids.has(m.father_id)) S.kids.set(m.father_id, []);
     S.kids.get(m.father_id).push(m);
@@ -1289,7 +1296,7 @@ function renderEvDoc(e, items) {
     const existing = new Set([...(e._tags ? [...e._tags.values()].flat().map(t => t.member_id) : []), ...(e._attendees || [])]);
     /* ann81: الحضور من الجيل الرابع فما فوق فقط (الأجيال السابقة توفوا جميعًا) ومن الأحياء فقط — والاسم ثلاثي/رباعي دائمًا */
     const GENORD = { 4: 'الرابع', 5: 'الخامس', 6: 'السادس', 7: 'السابع' };
-    const items = S.members.filter(m => !existing.has(m.id) && m.is_alive !== false && gen(m) >= 4 && (!m.name_masked || canEdit() || (S.role === 'branch' && inBranch(m)))).map(m => ({ id: m.id, label: cardLongName(m), sub: m.city || '', group: gen(m) })).sort((a, b) => a.label.localeCompare(b.label, 'ar'));
+    const items = S.members.filter(m => !existing.has(m.id) && m.is_alive !== false && gen(m) >= 4 && (!m.name_masked || canEdit() || (S.role === 'branch' && inBranch(m)))).map(m => ({ id: m.id, label: cardLongName(m), sub: cityOf(m), group: gen(m) })).sort((a, b) => a.label.localeCompare(b.label, 'ar'));
     const groups = [...new Set(items.map(i => i.group))].sort((a, b) => a - b).map(g => ({ key: g, label: genLabel(g) }));
     if (!items.length) { toast('لا أعضاء متاحون للإضافة'); return; }
     /* ann80: إضافة جماعية — علّم على كل الحاضرين ثم زر واحد */
@@ -1413,7 +1420,7 @@ function renderGraph(fitView) {
     nodes += `<div class="gn${gen(m) === 1 ? ' founder' : ''}${hit ? ' hit' : ''}${m.id === S.curId ? ' cur' : ''}${m.is_alive === false ? ' dead' : ''}" style="left:${X(x)}px;top:${y}px;--ac:${COL[(gen(m) - 1) % COL.length]};--i:${k++}" data-p="${esc(m.id)}" tabindex="0" role="button">
       <i>${T('genWord')} ${gen(m)}</i>${!livingHidden(m) && S.photos.get(m.id) ? `<img class="gimg" src="${esc(S.photos.get(m.id))}" alt="">` : ''}${m.is_alive === false ? '' : '<em class="al"></em>'}
       <b>${esc(cardName(m))}</b><small class="stt ${m.is_alive === false ? 'dead' : 'alive'}">${m.is_alive === false ? ripText(m) : aliveText(m)}${!livingHidden(m) && m.nickname ? ' · ' + esc(m.nickname) : ''}</small>${m.achievement_badge && !m.badge_is_job ? `<span class="bd">${esc(m.achievement_badge)}</span>` : ''}${officeBadgeHtml(m)}
-      <small class="meta">${esc([(m.city && !livingHidden(m) ? '📍 ' + m.city : ''), kidsTxt(m)].filter(Boolean).join(' · '))}</small>
+      <small class="meta">${esc([(cityOf(m) && !livingHidden(m) ? '📍 ' + cityOf(m) : ''), kidsTxt(m)].filter(Boolean).join(' · '))}</small>
       ${all.length ? `<button class="tg" data-t="${esc(m.id)}" aria-expanded="${o}" aria-label="${o ? T('collapseWord') : T('showWord')} ${T('branchWord')} ${esc(m.full_name)}">${o ? T('collapseWord') : T('showWord')} ${all.length}</button>` : ''}</div>`;
   }
   const st = $('#stage'); st.style.width = mw + 'px'; st.style.height = mh + 'px';
@@ -1501,7 +1508,7 @@ function node(m) {
   const k = dispKids(m), o = S.open.has(m.id), hit = S.hit?.has(m.id);
   return `<li><div class="card${hit ? ' hit' : ''}${m.id === S.curId ? ' cur' : ''}">
     ${k.length ? `<button class="tg tgl" data-t="${esc(m.id)}" aria-expanded="${o}" aria-label="${o ? T('collapseWord') : T('showWord')} ${T('branchWord')} ${esc(m.full_name)}">${o ? T('collapseWord') : T('showWord')}</button>` : '<span class="tg dot"></span>'}
-    <div class="nm" data-p="${esc(m.id)}" tabindex="0" role="button">${!livingHidden(m) && S.photos.get(m.id) ? `<img class="gimg2" src="${esc(S.photos.get(m.id))}" alt="">` : ''}<b>${esc(cardName(m))}</b>${!livingHidden(m) && m.nickname ? `<small>${esc(m.nickname)}</small>` : ''}<small>${T('genWord')} ${gen(m)}${m.city && !livingHidden(m) ? ' · 📍 ' + esc(m.city) : ''}</small></div>
+    <div class="nm" data-p="${esc(m.id)}" tabindex="0" role="button">${!livingHidden(m) && S.photos.get(m.id) ? `<img class="gimg2" src="${esc(S.photos.get(m.id))}" alt="">` : ''}<b>${esc(cardName(m))}</b>${!livingHidden(m) && m.nickname ? `<small>${esc(m.nickname)}</small>` : ''}<small>${T('genWord')} ${gen(m)}${cityOf(m) && !livingHidden(m) ? ' · 📍 ' + esc(cityOf(m)) : ''}</small></div>
     ${m.achievement_badge && !m.badge_is_job ? `<span class="bd">${esc(m.achievement_badge)}</span>` : ''}${officeBadgeHtml(m)}${kidsTxt(m) ? `<span class="ct">${kidsTxt(m)}</span>` : ''}${m.is_alive === false ? `<span class="rip">${ripText(m)}</span>` : ''}
   </div>${k.length && o ? `<ul>${k.map(node).join('')}</ul>` : ''}</li>`;
 }
@@ -1638,7 +1645,7 @@ function matchesSearchAndFilter(m, query, filter) {
   if (filter?.aliveStatus === 'alive' && m.is_alive === false) return false;
   if (filter?.aliveStatus === 'deceased' && m.is_alive !== false) return false;
   if (filter?.gen && String(gen(m)) !== String(filter.gen)) return false;
-  if (filter?.city && normAr((m.city || '').trim()) !== normAr(filter.city.trim())) return false;
+  if (filter?.city && normAr(cityOf(m).trim()) !== normAr(filter.city.trim())) return false;
   if (filter?.branchId && !underRoot(m, filter.branchId) && m.id !== filter.branchId) return false;
   if (filter?.gender === 'male' && m.gender !== 'male') return false;
   if (filter?.gender === 'female' && !isFemale(m)) return false;
@@ -1889,7 +1896,7 @@ function profile(id) {
     <dl>${row(father && isFemale(father) ? 'الأم' : 'الأب', father ? esc(father.full_name) : '')}${row('الأم', mother ? (isVisitor ? 'محمية 🔒' : esc(mother.full_name)) : '')}
       ${row(hub && hub.marriage_status === 'divorced' ? 'زوج سابق' : 'الزوج', husband ? esc(husband.full_name) + (canMember(husband) ? ` <button class="x" data-we="${esc(hub.id)}" aria-label="تعديل بيانات الزواج">✏️</button>` : '') : '')}${lh ? '' : row('الزوج', outH ? esc(outH) + ' · من خارج الأسرة' + (canMember(m) ? ' <button class="x" data-act="edit" aria-label="تعديل الزوج في النبذة">✏️</button>' : '') : '')}
       ${row('الزوجات', wives.map(w => { const wkids = S.members.filter(x => x.wife_mother_id === w.id); const div = w.marriage_status === 'divorced'; return esc(w.full_name) + (w.family_name ? ' (' + esc(w.family_name) + ')' : '') + (div ? ' · <b>زوجة سابقة</b>' : '') + (wkids.length ? ' · أبناؤها: ' + wkids.map(k => esc(k.full_name)).join('، ') : '') + (w.member_id ? ' · من الأسرة' + (S.byId.get(w.member_id)?.name_masked ? '' : ' <button class="x" data-so="' + esc(w.member_id) + '">ملفها</button>') : '') + (canMember(m) ? `<button class="x" data-we="${esc(w.id)}" aria-label="تعديل بيانات الزوجة">✏️</button><button class="x" data-ws="${esc(w.id)}" data-wst="${div ? 'current' : 'divorced'}">${div ? '↩ إعادة كزوجة حالية' : '💔 إنهاء الزواج (طلاق)'}</button><button class="x" data-wd="${esc(w.id)}" aria-label="حذف زوجة">✕</button>` : ''); }).join('، ') + (noMotherKids.length && wives.length ? ' · أبناء بلا أم مسجلة: ' + noMotherKids.map(k => esc(k.full_name)).join('، ') : ''))}
-      ${row('مسؤول الفرع', esc(delegateName(S.branches.find(x => x.root_id === m.id))))}${row('الأبناء', (S.kids.get(m.id) || []).length ? (S.kids.get(m.id).length + ': ' + S.kids.get(m.id).map(k => k.name_masked ? esc(k.full_name) : '<button class="x" data-so="' + esc(k.id) + '">' + esc(k.full_name) + '</button>').join('، ')) : '')}${row('الميلاد', esc(born))}${row('الوفاة', esc(died))}${lh ? '' : row('المدينة', esc(m.city))}${featOn('photo-album') ? row('ألبوم الصور', `<span style="display:inline-flex;align-items:center;gap:6px"><span>${tagCountText(id) || 'صور ومناسبات'}</span><button type="button" class="x" data-act="open-album" style="color:var(--gold);font-weight:700">🖼️ فتح الألبوم ←</button></span>`) : ''}${row('المشاركات', partText(id))}
+      ${row('مسؤول الفرع', esc(delegateName(S.branches.find(x => x.root_id === m.id))))}${row('الأبناء', (S.kids.get(m.id) || []).length ? (S.kids.get(m.id).length + ': ' + S.kids.get(m.id).map(k => k.name_masked ? esc(k.full_name) : '<button class="x" data-so="' + esc(k.id) + '">' + esc(k.full_name) + '</button>').join('، ')) : '')}${row('الميلاد', esc(born))}${row('الوفاة', esc(died))}${lh ? '' : row('المدينة', esc(cityOf(m)))}${featOn('photo-album') ? row('ألبوم الصور', `<span style="display:inline-flex;align-items:center;gap:6px"><span>${tagCountText(id) || 'صور ومناسبات'}</span><button type="button" class="x" data-act="open-album" style="color:var(--gold);font-weight:700">🖼️ فتح الألبوم ←</button></span>`) : ''}${row('المشاركات', partText(id))}
       ${row('الهاتف', phoneText)}</dl>
     ${!lh && m.audio_url ? `<audio controls preload="none" src="${esc(m.audio_url)}" style="width:100%"></audio>` : ''}
     ${story && !lh ? `<div class="story">${esc(story)}</div>` : ''}
@@ -2555,7 +2562,7 @@ $('#m-export').onclick = async () => {
   }
   const missing = CFG.DEMO ? [] : [[council, 'المجلس'], [sections, 'ردود الحضور والأقسام'], [memberPhotos, 'صور الأفراد'], [eventMedia, 'صور المناسبات']].filter(x => !x[0]).map(x => x[1]);
   const full = !missing.length;
-  const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), members: S.members, wives: S.wives, events: S.events, ...(council ? { council } : {}), ...(sections ? { sections } : {}), ...(memberPhotos ? { member_photos: memberPhotos } : {}), ...(eventMedia ? { event_media: eventMedia } : {}) }, null, 1)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), members: S.members.map(m => ({ ...m, ..._lpKept.get(m) })), wives: S.wives, events: S.events, ...(council ? { council } : {}), ...(sections ? { sections } : {}), ...(memberPhotos ? { member_photos: memberPhotos } : {}), ...(eventMedia ? { event_media: eventMedia } : {}) }, null, 1)], { type: 'application/json' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `al-matarid-backup-${new Date().toISOString().slice(0, 10)}.json` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   try { if (full) localStorage.setItem('almatarid_export_at', Date.now()); } catch (e) { /* تجاهل */ }
@@ -3380,7 +3387,7 @@ $('#m-inbox').onclick = inbox;
 $('#empty').addEventListener('click', e => { if (e.target.id === 'add-root') memberForm(null, null); });
 
 /* ---------- أقسام الاستعراض: الأسماء، المدن، الشرف، القرابة، التصدير ---------- */
-const nameBtn = m => m.name_masked ? '' : `<button class="nl" data-so="${esc(m.id)}">${esc(m.full_name)} <small>${T('genWord')} ${gen(m)}${m.city && !livingHidden(m) ? ' · ' + esc(m.city) : ''}</small></button>`;
+const nameBtn = m => m.name_masked ? '' : `<button class="nl" data-so="${esc(m.id)}">${esc(m.full_name)} <small>${T('genWord')} ${gen(m)}${cityOf(m) && !livingHidden(m) ? ' · ' + esc(cityOf(m)) : ''}</small></button>`;
 const byName = (a, b) => a.full_name.localeCompare(b.full_name, 'ar');
 const menuClose = fn => () => { $('.more').open = false; fn(); };
 
@@ -3457,13 +3464,13 @@ const CITY_COORDS = {
 };
 
 function openCityMap(selectedCity = null, viewMode = 'map') {
-  const g = new Map(), cityCanon = new Map();
-  for (const m of S.members) {
+  const g = new Map(), cityCanon = new Map(), mapped = S.members.filter(m => m.gender === 'male'); /* fix74: مدن الإناث لا تدخل الخريطة */
+  for (const m of mapped) {
     const raw = (m.city || '').trim() || 'غير محددة';
     const c = cityCanon.get(normAr(raw)) || raw; cityCanon.set(normAr(raw), c);
     (g.get(c) || g.set(c, []).get(c)).push(m);
   }
-  const total = S.members.length || 1;
+  const total = mapped.length || 1;
   const specified = [...g.entries()].filter(([c]) => c !== 'غير محددة');
   const sorted = [...g.entries()].sort((a, b) => b[1].length - a[1].length);
   const topCityEntry = sorted.find(([c]) => c !== 'غير محددة') || sorted[0] || ['لا توجد', []];
@@ -3530,7 +3537,6 @@ function openCityMap(selectedCity = null, viewMode = 'map') {
   }).join('');
 
   const males = activeList.filter(m => !isFemale(m)).length;
-  const females = activeList.filter(m => isFemale(m)).length;
   const alive = activeList.filter(m => m.is_alive !== false).length;
   const dead = activeList.filter(m => m.is_alive === false).length;
   const pct = Math.round((activeList.length / total) * 100);
@@ -3545,7 +3551,6 @@ function openCityMap(selectedCity = null, viewMode = 'map') {
       </div>
       <div class="city-mini-stats">
         <span title="ذكور">👨 <b>${males}</b></span>
-        <span title="إناث">👩 <b>${females}</b></span>
         <span title="أحياء">🌱 <b>${alive}</b></span>
         ${dead ? `<span title="متوفون">🕊️ <b>${dead}</b></span>` : ''}
       </div>
@@ -3580,7 +3585,7 @@ function openCityMap(selectedCity = null, viewMode = 'map') {
     <div class="city-feature-wrap">
       <div class="cf-header">
         <h2>🗺️ خريطة انتشار العائلة والمدن</h2>
-        <p class="sub">${specified.length} مدينة موثقة · المدينة معروفة لـ${total - unkMembers.length} من ${total} ${fardW(total)}</p>
+        <p class="sub">${specified.length} مدينة موثقة · المدينة معروفة لـ${total - unkMembers.length} من ${total} من الرجال · مدن الإناث محمية</p>
       </div>
 
       <div class="cf-stats-bar">
@@ -4095,7 +4100,7 @@ function openAiKinAssistant() {
     for (const c of CITIES) {
       const cw = stripKin(norm(c)), pad = ' ' + qNorm + ' ';
       if (pad.includes(' في ' + cw + ' ') || (!uniqueMatched.length && pad.includes(' ' + cw + ' '))) {
-        const inCity = S.members.filter(m => (m.city || '').trim() === c);
+        const inCity = S.members.filter(m => cityOf(m).trim() === c);
         const reply = `📍 <b>أفراد الأسرة المتواجدون في ${esc(c)} (${inCity.length} ${fardW(inCity.length)}):</b>`;
         return appendMsg(reply, false, inCity.slice(0, 30).map(nameBtn).join('') + (inCity.length > 30 ? '<br><small class="sub">...تم عرض أول 30 اسماً</small>' : ''));
       }
@@ -4139,7 +4144,7 @@ function openAiKinAssistant() {
 
       const f = S.byId.get(m.father_id);
       const kids = S.kids.get(m.id) || [];
-      const reply = `👤 <b>معلومات ${esc(m.full_name)}:</b><br>• <b>الجيل:</b> ${gen(m)}<br>• <b>الحالة:</b> ${m.is_alive !== false ? (isFemale(m) ? 'حية (حفظها الله)' : 'حي (حفظه الله)') : (isFemale(m) ? 'متوفاة (رحمها الله)' : 'متوفى (رحمه الله)')}<br>• <b>الأب:</b> ${f ? esc(f.full_name) : 'الجد الأكبر'}<br>• <b>المدينة:</b> ${esc(m.city || 'غير محددة')}<br>• <b>عدد الأبناء:</b> ${kids.length}`;
+      const reply = `👤 <b>معلومات ${esc(m.full_name)}:</b><br>• <b>الجيل:</b> ${gen(m)}<br>• <b>الحالة:</b> ${m.is_alive !== false ? (isFemale(m) ? 'حية (حفظها الله)' : 'حي (حفظه الله)') : (isFemale(m) ? 'متوفاة (رحمها الله)' : 'متوفى (رحمه الله)')}<br>• <b>الأب:</b> ${f ? esc(f.full_name) : 'الجد الأكبر'}<br>${m.gender === 'male' ? `• <b>المدينة:</b> ${esc(m.city || 'غير محددة')}<br>` : ''}• <b>عدد الأبناء:</b> ${kids.length}`;
       return appendMsg(reply, false, nameBtn(m));
     }
 
@@ -4205,7 +4210,7 @@ function openFamilyGame() {
         detail: `والد ${target.full_name} هو: ${father.full_name} (الجيل ${gen(father)})`
       };
     } else if (type === 'city') {
-      const withCity = S.members.filter(m => !m.name_masked && m.city && m.city !== 'غير محددة');
+      const withCity = S.members.filter(m => !m.name_masked && cityOf(m) && cityOf(m) !== 'غير محددة');
       if (!withCity.length) return generateQuestion();
       const target = withCity[Math.floor(Math.random() * withCity.length)];
       const correctCity = target.city;
@@ -4893,7 +4898,7 @@ function open3dView() {
           <b style="color:var(--gold)">${esc(m.full_name)}</b>
           <button type="button" class="x" data-m04="hide-v3d-info" style="font-size:.7rem;padding:0 4px">✕</button>
         </div>
-        <div style="font-size:.75rem;color:#cbd5e1">الجيل ${closest.g} · ${esc(m.city || 'المدينة غير محددة')}</div>
+        <div style="font-size:.75rem;color:#cbd5e1">الجيل ${closest.g}${m.gender === 'male' ? ' · ' + esc(m.city || 'المدينة غير محددة') : ''}</div>
         <div style="margin-top:6px;display:flex;justify-content:flex-end">
           ${nameBtn(m)}
         </div>`;
@@ -5125,7 +5130,7 @@ $('#m-csv').onclick = menuClose(() => {
   const cell = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
   const head = ['الاسم', 'الكنية', 'الأب', 'الجيل', 'الجنس', 'الحالة', 'الميلاد', 'الوفاة', 'المدينة', 'الشارة', 'نوع الشارة', ...(canEdit() ? ['الهاتف'] : [])];
   const rows = S.members.slice().sort(byName).map(m => [m.full_name, m.nickname, parentCell(S.byId.get(m.father_id)), gen(m), isFemale(m) ? 'أنثى' : 'ذكر',
-    m.is_alive === false ? 'متوفى' : 'حي', m.birth_year_text || (m.birth_date || '').slice(0, 4), m.death_year_text || (m.death_date || '').slice(0, 4), m.city, m.achievement_badge, m.achievement_badge ? (m.badge_is_job ? 'وظيفة' : 'شارة') : '', ...(canEdit() ? [m.phone] : [])]);
+    m.is_alive === false ? 'متوفى' : 'حي', m.birth_year_text || (m.birth_date || '').slice(0, 4), m.death_year_text || (m.death_date || '').slice(0, 4), cityOf(m), m.achievement_badge, m.achievement_badge ? (m.badge_is_job ? 'وظيفة' : 'شارة') : '', ...(canEdit() ? [m.phone] : [])]);
   const blob = new Blob(['\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `al-matarid-names-${new Date().toISOString().slice(0, 10)}.csv` });
   a.click(); URL.revokeObjectURL(a.href);
@@ -6507,7 +6512,7 @@ function openLineageCard(targetId = null) {
     '📜 *النسب:* أسرة آل مطارد — بنو عمرو',
     `🎖️ *الجيل:* ${gNum}`,
     `🌳 *الفرع:* ${branchLine}`,
-    target.city ? `📍 *المدينة:* ${target.city}` : null,
+    cityOf(target) ? `📍 *المدينة:* ${cityOf(target)}` : null,
     status ? `🤲 *الحالة:* ${status}` : null,
     status ? dua : null,
     '',
@@ -6536,7 +6541,7 @@ function openLineageCard(targetId = null) {
           <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:4px 0">
             <span class="bd" style="background:rgba(245,158,11,.15);border:1px solid var(--gold);color:var(--gold);padding:2px 8px;border-radius:99px;font-size:.75rem">الجيل ${gNum}</span>
             <span class="bd" style="background:rgba(56,189,248,.15);border:1px solid #38bdf8;color:#38bdf8;padding:2px 8px;border-radius:99px;font-size:.75rem">${esc(branchName || 'الجد المؤسس')}</span>
-            ${target.city ? `<span class="bd" style="background:rgba(148,163,184,.15);border:1px solid var(--line);color:var(--txt);padding:2px 8px;border-radius:99px;font-size:.75rem">📍 ${esc(target.city)}</span>` : ''}
+            ${cityOf(target) ? `<span class="bd" style="background:rgba(148,163,184,.15);border:1px solid var(--line);color:var(--txt);padding:2px 8px;border-radius:99px;font-size:.75rem">📍 ${esc(cityOf(target))}</span>` : ''}
           </div>
           ${status ? `<div class="lcard-status"><div>الحالة: <b>${status}</b></div><div class="lcard-dua">${dua}</div></div>` : ''}
         </div>
@@ -7326,7 +7331,7 @@ function openKioskMode() {
               <div style="background:rgba(15,23,42,.75);border:1px solid var(--gold);border-radius:12px;padding:14px;text-align:center">
                 <div style="font-size:1.15rem;font-weight:800;color:var(--gold)">${esc(m.full_name)}</div>
                 <div style="font-size:.82rem;color:#cbd5e1;margin-top:4px">${T('genWord')} ${gen(m)} · ${m.is_alive === false ? ripText(m) : keepText(m)}</div>
-                <div style="font-size:.76rem;color:var(--mut);margin-top:4px">${esc(m.city || '—')}</div>
+                <div style="font-size:.76rem;color:var(--mut);margin-top:4px">${esc(cityOf(m) || '—')}</div>
               </div>
             `).join('')}
           </div>
@@ -7576,7 +7581,7 @@ function openFamilyBook(activeTab = 'births') {
                   <td>${esc(bYear)}</td>
                   <td>${father ? nameBtn(father) : '—'}</td>
                   <td>${m.birth_order || '—'}</td>
-                  <td>${livingHidden(m) ? '—' : esc(m.city || '—')}</td>
+                  <td>${livingHidden(m) ? '—' : esc(cityOf(m) || '—')}</td>
                 </tr>
               `;
             }).join('')}
@@ -7734,7 +7739,7 @@ function renderDuaCards(list, sampleDua) {
           <b>النسب:</b> ${esc(chainNames)}
         </div>
         <div style="font-size:.76rem;color:var(--mut)">
-          📅 تاريخ/سنة الوفاة: <b>${esc(dDate)}</b> ${m.city ? `· 📍 ${esc(m.city)}` : ''}
+          📅 تاريخ/سنة الوفاة: <b>${esc(dDate)}</b> ${cityOf(m) ? `· 📍 ${esc(cityOf(m))}` : ''}
         </div>
         <div class="dua-text-box">
           ${esc(duaText)}
@@ -8429,7 +8434,6 @@ function showWomenDirectory() {
             <div>🧔 <b>الوالد:</b> ${father ? nameBtn(father) : '—'}</div>
             ${mother ? `<div>🧕 <b>الأم:</b> ${esc(mother.full_name)}</div>` : ''}
             ${bYear ? `<div>📅 <b>الميلاد:</b> ${esc(bYear)}</div>` : ''}
-            ${w.city ? `<div>📍 <b>المدينة:</b> ${esc(w.city)}</div>` : ''}
           </div>
           <div style="margin-top:auto;padding-top:6px;border-top:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;align-items:center">
             ${secOk('digital-card') ? `<button type="button" class="btn ghost" style="padding:4px 8px;font-size:.74rem;color:#f472b6" data-m04="lineage-card" data-m04-id="${esc(w.id)}">
@@ -10368,7 +10372,7 @@ function openSetMeModal() {
           <div>
             <div style="font-size:.78rem;color:var(--gold);font-weight:700">موقعك المسجل حالياً:</div>
             <b style="font-size:1rem;color:#f8fafc">${esc(triName(currentMe))}</b>
-            <div style="font-size:.75rem;color:var(--mut)">الجيل ${gen(currentMe)} · ${esc(currentMe.city || 'العائلة')}</div>
+            <div style="font-size:.75rem;color:var(--mut)">الجيل ${gen(currentMe)} · ${esc(cityOf(currentMe) || 'العائلة')}</div>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px">
             <button type="button" id="me-btn-center-now" class="fstats-btn" style="padding:6px 12px;font-size:.8rem;font-weight:700">🎯 تمركز الآن</button>
@@ -10666,7 +10670,7 @@ function renderDirCard(m) {
         <b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.88rem;color:var(--txt)">${esc(cardName(m))}</b>${_dirLineage.get(m.id) ? `<small class="dir-lin">${esc(_dirLineage.get(m.id))}</small>` : ''}${officeBadgeHtml(m)}
         <div style="font-size:.72rem;color:var(--mut);display:flex;gap:6px;align-items:center;margin-top:2px;flex-wrap:wrap">
           <span style="color:var(--gold)">${T('genWord')} ${gen(m)}</span>
-          ${m.city && !livingHidden(m) ? `<span>· 📍 ${esc(m.city)}</span>` : ''}
+          ${cityOf(m) && !livingHidden(m) ? `<span>· 📍 ${esc(cityOf(m))}</span>` : ''}
           ${isDead ? `<span style="color:#94a3b8">· ${ripText(m)}</span>` : '<span style="color:#10b981">· حي</span>'}
           ${isMe ? '<span style="color:#fbbf24;font-weight:700">· أنت ⭐</span>' : ''}
         </div>
@@ -12033,7 +12037,7 @@ setTimeout(updateBranchVisibilityBar, 300);
    74) نافذة البحث المتقدم والتصفية مع بدائل إملائية
    ============================================================ */
 function openAdvancedSearchModal() {
-  const cities = uniqCities(S.members.map(m => m.city));
+  const cities = uniqCities(S.members.map(cityOf));
   const branches = getMajorBranches ? getMajorBranches() : [];
   const maxGen = S.members.reduce((max, m) => Math.max(max, gen(m)), 1);
   const gens = Array.from({ length: maxGen }, (_, i) => i + 1);
@@ -13579,7 +13583,7 @@ function openPhotoExifMapModal() {
       id: 'mem_' + m.id,
       title: m.full_name,
       url: S.photos.get(m.id),
-      city: m.city || 'غير محددة',
+      city: cityOf(m) || 'غير محددة',
       x: null,
       y: null,
       dateTaken: m.birth_date ? m.birth_date.substring(0, 4) + 'م' : 'تاريخ عائلي',
@@ -14077,7 +14081,7 @@ function openCemeteriesModal() {
         <div style="display:flex;flex-direction:column;gap:10px;max-height:450px;overflow-y:auto;padding-left:4px">
           ${filtered.length ? filtered.map(cem => {
             // Associated deceased matching this city/origin
-            const relatedDeceased = deceasedMembers.filter(m => (m.cemetery_id === cem.id) || (m.city === cem.city) || (cem.isHistorical && (!m.city || m.city === 'النماص'))).slice(0, 6);
+            const relatedDeceased = deceasedMembers.filter(m => (m.cemetery_id === cem.id) || (m.gender === 'male' && (m.city === cem.city || (cem.isHistorical && (!m.city || m.city === 'النماص'))))).slice(0, 6);
             return `
               <div class="cemetery-card">
                 <div class="cemetery-head">
@@ -15255,7 +15259,7 @@ function openCareersDirectoryModal() {
         title: m.achievement_badge,
         workplace: '',
         specialty: m.achievement_badge,
-        city: (typeof livingHidden === 'function' && livingHidden(m)) ? '' : (m.city || ''),
+        city: (typeof livingHidden === 'function' && livingHidden(m)) ? '' : cityOf(m),
         phone: (typeof canEdit === 'function' && canEdit() && m.phone) ? m.phone : ''
       };
     });
@@ -15606,7 +15610,7 @@ function lstoryYearLabel(iso, text) {
 function lifeStoryMilestones(m, d) {
   const fem = isFemale(m);
   const list = [];
-  const loc = d.lh ? 'محمية 🔒' : (m.city || 'غير محددة');
+  const loc = d.lh || m.gender !== 'male' ? 'محمية 🔒' : (m.city || 'غير محددة');
   const bLabel = lstoryYearLabel(m.birth_date, m.birth_year_text);
   const dLabel = lstoryYearLabel(m.death_date, m.death_year_text);
 
@@ -15710,7 +15714,7 @@ function openLifeStoryModal(targetMemberId = null) {
             <select id="lstory-member-sel" class="fstats-btn" style="flex:1;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.82rem">
               ${S.members.slice().sort(byName).map(mem => `
                 <option value="${esc(mem.id)}" ${mem.id === activeId ? 'selected' : ''}>
-                  ${esc(mem.full_name)} (${esc(mem.city || 'العائلة')})
+                  ${esc(mem.full_name)} (${esc(cityOf(mem) || 'العائلة')})
                 </option>
               `).join('')}
             </select>
@@ -15738,7 +15742,7 @@ function openLifeStoryModal(targetMemberId = null) {
           <div>
             <h3 style="margin:0 0 4px 0;font-size:1.15rem;color:var(--gold)">${esc(m.full_name)}</h3>
             <div style="font-size:.8rem;color:var(--txt)">
-              ${!lh && m.city ? '📍 ' + esc(m.city) + ' · ' : ''}📅 الميلاد: ${lh ? 'محمي 🔒' : esc(birthLabel || 'غير مدون')}${deathLabel ? ' · 🤲 الوفاة: ' + esc(deathLabel) : (m.is_alive === false ? '' : ' · 🌿 ' + aliveText(m))}
+              ${!lh && cityOf(m) ? '📍 ' + esc(cityOf(m)) + ' · ' : ''}📅 الميلاد: ${lh ? 'محمي 🔒' : esc(birthLabel || 'غير مدون')}${deathLabel ? ' · 🤲 الوفاة: ' + esc(deathLabel) : (m.is_alive === false ? '' : ' · 🌿 ' + aliveText(m))}
             </div>
           </div>
         </div>
@@ -15825,7 +15829,7 @@ function openLifeStoryModal(targetMemberId = null) {
     const waBtn = $('#btn-share-lstory');
     if (waBtn) {
       waBtn.onclick = () => {
-        let text = `📖 *قصة ومحطات حياة: ${m.full_name}*\n${(!lh && m.city) ? '📍 المدينة: ' + m.city + '\n' : ''}\n`;
+        let text = `📖 *قصة ومحطات حياة: ${m.full_name}*\n${(!lh && cityOf(m)) ? '📍 المدينة: ' + cityOf(m) + '\n' : ''}\n`;
         allMilestones.forEach(ms => {
           text += `• *${ms.title}* (${ms.periodText}):\n${ms.desc}\n\n`;
         });
@@ -17769,7 +17773,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
   let selectedGen = 2;
   /* إخفاء بيانات الأحياء عن الزوار في التقارير وCSV (livingHidden) + حالة الحي تُحسب بـ !== false كما في الملف الشخصي */
   const repBirth = m => livingHidden(m) ? 'محمي 🔒' : (m.birth_date ? m.birth_date.substring(0, 4) : (m.birth_year_text || '—'));
-  const repCity = m => livingHidden(m) ? '—' : (m.city || 'غير محددة');
+  const repCity = m => livingHidden(m) || m.gender !== 'male' ? '—' : (m.city || 'غير محددة');
   const repAlive = m => m.is_alive !== false, repState = m => repAlive(m) ? (isFemale(m) ? 'حية' : 'حي') : (isFemale(m) ? 'متوفاة' : 'متوفى');
 
   function renderModal() {
@@ -17786,7 +17790,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
       const deceasedCount = branchMembers.length - aliveCount;
       const maleCount = branchMembers.filter(m => m.gender === 'male').length;
       const femaleCount = branchMembers.filter(isFemale).length, otherCount = branchMembers.length - maleCount - femaleCount; /* fix26: غير محدد الجنس كان يُعدّ أنثى */
-      const cities = uniqCities(branchMembers.map(m => m.city));
+      const cities = uniqCities(branchMembers.map(cityOf));
 
       reportTitle = `تقرير فرع: ${rootM ? rootM.full_name : 'الفرع'}`;
       reportSummaryHtml = `
@@ -17839,7 +17843,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
           gen(m),
           repState(m),
           livingHidden(m) ? 'محمي' : (m.birth_date ? m.birth_date.substring(0, 4) : (m.birth_year_text || '')),
-          livingHidden(m) ? '' : (m.city || 'غير محددة')
+          livingHidden(m) || m.gender !== 'male' ? '' : (m.city || 'غير محددة')
         ])
       ];
 
@@ -17895,7 +17899,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
           selectedGen,
           repState(m),
           livingHidden(m) ? 'محمي' : (m.birth_date ? m.birth_date.substring(0, 4) : (m.birth_year_text || '')),
-          livingHidden(m) ? '' : (m.city || 'غير محددة')
+          livingHidden(m) || m.gender !== 'male' ? '' : (m.city || 'غير محددة')
         ])
       ];
 
@@ -17978,7 +17982,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
           gen(m),
           repState(m),
           gapOf(m).join('؛ '),
-          livingHidden(m) ? '' : (m.city || 'غير محددة')
+          livingHidden(m) || m.gender !== 'male' ? '' : (m.city || 'غير محددة')
         ])
       ];
 
@@ -17986,7 +17990,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
       // Places report
       const cityMap = new Map(), cityCanon = new Map();
       S.members.forEach(m => {
-        const raw = livingHidden(m) ? 'محمية 🔒' : (m.city || 'غير محددة');
+        const raw = livingHidden(m) || m.gender !== 'male' ? 'محمية 🔒' : (m.city || 'غير محددة');
         const c = cityCanon.get(normAr(raw)) || raw; cityCanon.set(normAr(raw), c);
         if (!cityMap.has(c)) cityMap.set(c, { total: 0, alive: 0, deceased: 0 });
         const obj = cityMap.get(c);
@@ -18259,11 +18263,11 @@ function buildGedcom(scope = 'all') {
     const lh = livingHidden(m);
     if (!lh) {
       const bd = gedDate(m.birth_date), by = bd ? null : gedYearFromText(m.birth_year_text);
-      if (bd || by) { out.push('1 BIRT'); out.push('2 DATE ' + (bd || ('ABT ' + by))); if (m.city) out.push('2 PLAC ' + gedClean(m.city)); }
+      if (bd || by) { out.push('1 BIRT'); out.push('2 DATE ' + (bd || ('ABT ' + by))); if (cityOf(m)) out.push('2 PLAC ' + gedClean(cityOf(m))); }
       else if (m.birth_year_text) out.push('1 NOTE سنة الميلاد المسجلة: ' + gedClean(m.birth_year_text));
       if (m.is_alive === false) {
         const dd = gedDate(m.death_date), dy = dd ? null : gedYearFromText(m.death_year_text);
-        if (dd || dy) { out.push('1 DEAT'); out.push('2 DATE ' + (dd || ('ABT ' + dy))); if (m.city) out.push('2 PLAC ' + gedClean(m.city)); }
+        if (dd || dy) { out.push('1 DEAT'); out.push('2 DATE ' + (dd || ('ABT ' + dy))); if (cityOf(m)) out.push('2 PLAC ' + gedClean(cityOf(m))); }
         else { out.push('1 DEAT Y'); if (m.death_year_text) out.push('1 NOTE سنة الوفاة المسجلة: ' + gedClean(m.death_year_text)); } /* fix26: متوفى بلا تاريخ كان يُقرأ حياً */
       }
     }
@@ -18341,7 +18345,7 @@ function treeCard(m, t, top) {
   const lines = wrapName(top && m.father_id ? treeName(m, 3) : shortName(m), room);
   /* المدينة وسنة الميلاد: سطر واحد إن وسعهما، وإلا سطران يُقصّ منهما ما يزيد */
   const fitInfo = x => { if (textW(x, '10px sans-serif') <= room) return x; x = x.replace(/\s*\(.*$/, ''); while (x.length > 3 && textW(x + '…', '10px sans-serif') > room) x = x.slice(0, -1); return textW(x, '10px sans-serif') <= room ? x : x + '…'; };
-  const bits = hidden ? [] : [m.city ? '📍 ' + m.city : '', m.birth_year_text || ''].filter(Boolean), both = bits.join(' · ');
+  const bits = hidden ? [] : [cityOf(m) ? '📍 ' + cityOf(m) : '', m.birth_year_text || ''].filter(Boolean), both = bits.join(' · ');
   const info = !both ? [] : textW(both, '10px sans-serif') <= room ? [both] : bits.map(fitInfo);
   const h = Math.max(photo ? 50 : 34, 12 + lines.length * 17 + info.length * 14 + (cut ? 15 : 0));
   const c = { m, w, h, lines, info, photo, ref, cut };
