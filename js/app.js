@@ -1241,7 +1241,7 @@ async function loadEvDoc(e, force) {
     <p class="sub" id="evloadmsg">جارٍ التحميل…</p>`;
   const lb = box.querySelector('[data-evload]'); if (lb) lb.onclick = () => loadEvDoc(e, true);
   try {
-    const r = await rpc('get_event_media', { p_code: S.code, p_event_id: e.id });
+    const r = await storagePhotos({ code: S.code, event: e.id }, 'get_event_media', { p_code: S.code, p_event_id: e.id }); /* fix76: الصور من الحاوية الخاصة */
     if (!r.ok) throw new Error();
     e._items = r.items || [];
     /* ann76: وسوم الوجوه لهذه المناسبة (للعارض المكبّر) */
@@ -5732,8 +5732,9 @@ async function renderNewsbar() {
 async function fetchPhotos() {
   if (CFG.DEMO || !S.code || !S.members.length) return;
   try {
-    const r = await rpc('get_photos', { p_code: S.code, p_ids: S.members.map(m => m.id) });
-    if (!r.ok) return;
+    const code = S.code, ids = S.members.map(m => m.id);
+    const r = await storagePhotos({ code, ids }, 'get_photos', { p_code: code, p_ids: ids }); /* fix76: من الحاوية الخاصة */
+    if (!r.ok || S.code !== code || S._ending) return; /* خرج أو بدّل الرمز أثناء الجلب: لا تعود صوره */
     const sig = () => [...S.photos].map(([k, v]) => k + String(v || '').length + String(v || '').slice(-32)).join(), before = sig(); /* fix26: صورة استُبدلت (العدد نفسه) كانت لا تظهر */
     S.photos = new Map((r.items || []).map(x => [x.member_id, x.photo])); S.photosOk = true;
     if (sig() !== before) render();
