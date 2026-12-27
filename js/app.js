@@ -10893,7 +10893,7 @@ function updateBranchVisibilityBar() {
   const lv = branchLevels(), { path, all } = lv, last = all[all.length - 1];
   const inBar = new Set(all.flat().map(k => k.id)); /* لا يبقى مخفياً من لا زر له في الشريط */
   S.hiddenBranches.forEach(id => { if (!inBar.has(id)) S.hiddenBranches.delete(id); });
-  const allBtn = $('#branch-vis-all'); if (allBtn) allBtn.classList.toggle('can-hide', canEdit() && !S.hiddenBranches.size);
+  const allBtn = $('#branch-vis-all'); if (allBtn) allBtn.classList.toggle('can-hide', !S.hiddenBranches.size);
   S._branchDepth = path.length; bar.classList.toggle('deep', path.length > 0);
   const act = document.activeElement, d = bar.contains(act) ? act.dataset : null, refocus = d && (d.branchToggle || d.branchOnly || d.branchUp);
   pathBox.hidden = !path.length; /* fix49: الثابت في سطر، وفروع أبنائه تحته في سطر */
@@ -10935,6 +10935,10 @@ function branchUp(branchId) {
 function showAllBranches() {
   S.hiddenBranches.clear();
   applyBranches('تم إظهار جميع فروع الشجرة');
+}
+function hideAllBranches() {
+  S.hiddenBranches = new Set(getMajorBranches().map(b => b.id));
+  applyBranches('تم إخفاء جميع فروع الشجرة');
 }
 
 function openBranchTreesModal() {
@@ -10997,7 +11001,7 @@ function openBranchTreesModal() {
   showInfo(html);
 
   const bToggleAll = $('#bmodal-toggle-all'); /* fix64 (طلب المالك): إظهار الكل وإخفاء الكل زر واحد */
-  if (bToggleAll) bToggleAll.onclick = () => { if (S.hiddenBranches.size) showAllBranches(); else { S.hiddenBranches = new Set(branches.map(b => b.id)); applyBranches(); } openBranchTreesModal(); };
+  if (bToggleAll) bToggleAll.onclick = () => { if (S.hiddenBranches.size) showAllBranches(); else hideAllBranches(); openBranchTreesModal(); };
   document.querySelectorAll('[data-modal-branch-toggle]').forEach(ch => {
     ch.onchange = () => { toggleBranch(ch.dataset.modalBranchToggle); openBranchTreesModal(); };
   });
@@ -11016,9 +11020,9 @@ document.addEventListener('click', e => {
 });
 
 const bvShow = $('#branch-vis-show'); if (bvShow) bvShow.onclick = () => toggleBranchBar();
-/* fix64 (طلب المالك): «إظهار الكل» و«🙈» زر واحد — لا فرع مخفياً فيخفي الشريط، وإلا يُظهر الكل (على الجوال يطويه زر 🎛️ كما كان) */
+/* fix79 (بلاغ المالك من الجوال): الزر تبديل فعلي على كل المقاسات والأدوار — لا فرع مخفياً فيصير «إخفاء الكل» ويخفي الفروع، وإلا «إظهار الكل» يُظهرها */
 const branchVisAll = $('#branch-vis-all');
-if (branchVisAll) branchVisAll.onclick = () => branchVisAll.classList.contains('can-hide') && matchMedia('(min-width:641px)').matches ? toggleBranchBar() : showAllBranches();
+if (branchVisAll) branchVisAll.onclick = () => branchVisAll.classList.contains('can-hide') ? hideAllBranches() : showAllBranches();
 
 const mBranchTrees = $('#m-branch-trees');
 if (mBranchTrees) mBranchTrees.onclick = menuClose(() => openBranchTreesModal());
@@ -12093,7 +12097,7 @@ function applyLanguage(lang) {
   const branchTitle = document.querySelector('.branch-vis-title');
   if (branchTitle) branchTitle.textContent = t.branchTrees;
   const branchVisAll = $('#branch-vis-all');
-  if (branchVisAll) { branchVisAll.querySelector('.bv-show').textContent = t.showAll; const h = branchVisAll.querySelector('.bv-hide'); h.textContent = isE ? 'Hide' : 'إخفاء'; h.title = isE ? 'Hide the branches bar' : 'إخفاء شريط الفروع'; }
+  if (branchVisAll) { branchVisAll.querySelector('.bv-show').textContent = t.showAll; const h = branchVisAll.querySelector('.bv-hide'); h.textContent = isE ? 'Hide all' : 'إخفاء الكل'; h.title = isE ? 'Hide all tree branches' : 'إخفاء جميع فروع الشجرة'; }
   updateBranchVisibilityBar();
 
   if (typeof stats === 'function' && S.members) stats();

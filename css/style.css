@@ -1765,7 +1765,7 @@ button.tv-card{cursor:pointer}
 /* fix50: زر إخفاء الشريط للمالك — على الجوال يكفي زر الأدوات 🎛️ وقائمة الإدارة، فلا يزاحم الأسماء */
 /* fix64 (طلب المالك): «إظهار الكل» و«🙈» زر واحد */
 #branch-vis-all .bv-hide{display:none}
-@media(min-width:641px){#branch-vis-all.can-hide .bv-show{display:none}#branch-vis-all.can-hide .bv-hide{display:inline}}
+#branch-vis-all.can-hide .bv-show{display:none}#branch-vis-all.can-hide .bv-hide{display:inline}
 /* والأسماء وحدها تتمرّر إن ضاق السطر، فيبقى «إظهار الكل» و🙈 داخل الشاشة؛ وعلى التابلت الطولي يُفسح العنوان مكانه للزر */
 @media(min-width:641px){.branch-vis-bar:not(.deep) .branch-chips-list{min-width:0;flex-shrink:1;overflow-x:auto;scrollbar-width:none}.branch-vis-bar:not(.deep) .branch-chips-list::-webkit-scrollbar{display:none}}
 @media(min-width:641px) and (max-width:760px){.branch-vis-bar.own:not(.deep) .branch-vis-title{display:none}}
