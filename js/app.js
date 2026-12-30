@@ -879,7 +879,7 @@ async function load(code) {
   if (!CFG.DEMO && !offline) cacheBundle(b);
   if (!CFG.DEMO) S._sig = bundleSig(b); /* fix06: أول تحديث صامت لا يعيد الرسم إن لم يتغير شيء */
   S._etag = null; /* fix46: أول تحديث بعد التحميل يجلب كاملاً ثم تُقارن البصمة */
-  if (offline) setTimeout(() => toast('📶 دون اتصال — تُعرض آخر نسخة محفوظة' + (cachedAt ? ' (' + new Date(cachedAt).toLocaleDateString(dloc('ar-SA')) + ')' : '')), 500);
+  if (offline) setTimeout(() => toast('📶 دون اتصال — تُعرض آخر نسخة محفوظة' + (cachedAt ? ' (' + dayHj(cachedAt) + ')' : '')), 500);
   loadFamilyState(); /* بقية الأقسام خادمياً SQL 13 */
   loadFeatureFlags(); /* نظام الإخفاء — تحميل أعلام الميزات (خادم ثم localStorage) وتطبيقها */
   const day = n => new Date(Date.now() + n * 864e5 + 2 * 36e5).toISOString();
@@ -914,6 +914,15 @@ function triesLeft(srv) {
   return Math.max(0, 8 - a.length);
 }
 const badCodeMsg = srv => { const n = triesLeft(srv); return 'الرمز غير صحيح. تأكد منه وحاول مرة أخرى.' + (n < 1 ? '' : ' ' + (n === 1 ? 'بقيت لك محاولة واحدة' : n === 2 ? 'بقيت لك محاولتان' : `بقيت لك ${n} محاولات`) + '، ثم يتوقف الدخول ربع ساعة.'); };
+/* fix82: تكبير الخط — عادي، كبير، أكبر — محفوظ على الجهاز، ويعمل قبل الدخول */
+const FZ_KEY = 'almatarid_fz', FZ_NAMES = ['عادي', 'كبير', 'أكبر'];
+const fzGet = () => { try { return Math.min(2, Math.max(0, +localStorage.getItem(FZ_KEY) || 0)); } catch (e) { return 0; } };
+function fzApply(n) {
+  const h = document.documentElement; h.classList.toggle('fz1', n === 1); h.classList.toggle('fz2', n === 2);
+  document.querySelectorAll('[data-fz]').forEach(x => { x.textContent = FZ_NAMES[n]; });
+}
+for (const id of ['#m-font', '#gate-font']) $(id).onclick = () => { const n = (fzGet() + 1) % 3; try { localStorage.setItem(FZ_KEY, String(n)); } catch (e) { console.warn('[almatarid]', e); } fzApply(n); if (S.view === 'graph' && S._pos && !$('#vp').hidden) fit(); };
+fzApply(fzGet());
 function showGate(msg) {
 $('#gate-err').hidden = !msg; $('#gate-err').textContent = msg || '';
   $('#code').value = ''; if (!$('#gate').open) $('#gate').showModal(); $('#code').focus(); /* fix26: فتح المفتوح كان يرمي خطأً فتظهر «تعذر الاتصال» بدل السبب */
@@ -1460,9 +1469,9 @@ function renderGraph(fitView) {
   for (const { x, y, m } of pos.values()) {
     const all = dispKids(m), ks = kidsOf(m), o = ks.length > 0, hit = S.hit?.has(m.id);
     for (const c of ks) { const q = pos.get(c.id); lines += `<path data-c="${esc(c.id)}" style="stroke:${COL[(gen(c) - 1) % COL.length]}" d="M${X(x) + W / 2} ${y + H} V${y + H + GY / 2} H${X(q.x) + W / 2} V${q.y}"/>`; }
-    nodes += `<div class="gn${gen(m) === 1 ? ' founder' : ''}${hit ? ' hit' : ''}${m.id === S.curId ? ' cur' : ''}${m.is_alive === false ? ' dead' : ''}" style="left:${X(x)}px;top:${y}px;--ac:${COL[(gen(m) - 1) % COL.length]};--i:${k++}" data-p="${esc(m.id)}" tabindex="0" role="button">
+    nodes += `<div class="gn${gen(m) === 1 ? ' founder' : ''}${hit ? ' hit' : ''}${m.id === S.curId ? ' cur' : ''}${m.is_alive === false ? ' dead' : ''}" style="left:${X(x)}px;top:${y}px;--ac:${COL[(gen(m) - 1) % COL.length]};--i:${k++}" data-p="${esc(m.id)}">
       <i>${T('genWord')} ${gen(m)}</i>${!livingHidden(m) && S.photos.get(m.id) ? `<img class="gimg" src="${esc(S.photos.get(m.id))}" alt="">` : ''}${m.is_alive === false ? '' : '<em class="al"></em>'}
-      <b>${esc(cardName(m))}</b><small class="stt ${m.is_alive === false ? 'dead' : 'alive'}">${m.is_alive === false ? ripText(m) : aliveText(m)}${!livingHidden(m) && m.nickname ? ' · ' + esc(m.nickname) : ''}</small>${m.achievement_badge && !m.badge_is_job ? `<span class="bd">${esc(m.achievement_badge)}</span>` : ''}${officeBadgeHtml(m)}
+      <b data-p="${esc(m.id)}" tabindex="0" role="button" aria-label="${esc(cardName(m))}، ${T('genWord')} ${gen(m)}">${esc(cardName(m))}</b><small class="stt ${m.is_alive === false ? 'dead' : 'alive'}">${m.is_alive === false ? ripText(m) : aliveText(m)}${!livingHidden(m) && m.nickname ? ' · ' + esc(m.nickname) : ''}</small>${m.achievement_badge && !m.badge_is_job ? `<span class="bd">${esc(m.achievement_badge)}</span>` : ''}${officeBadgeHtml(m)}
       <small class="meta">${esc([(cityOf(m) && !livingHidden(m) ? '📍 ' + cityOf(m) : ''), kidsTxt(m)].filter(Boolean).join(' · '))}</small>
       ${all.length ? `<button class="tg" data-t="${esc(m.id)}" aria-expanded="${o}" aria-label="${o ? T('collapseWord') : T('showWord')} ${T('branchWord')} ${esc(m.full_name)}">${o ? T('collapseWord') : T('showWord')} ${all.length}</button>` : ''}</div>`;
   }
@@ -1768,7 +1777,7 @@ function executeSearchAndFilter() {
 
       activeBar.innerHTML = `
         <span>${T('advActive')} <b>${parts.join(' · ')}</b></span>
-        <button type="button" id="adv-clear-filters" style="background:#ef4444;color:#fff;border:none;border-radius:12px;padding:2px 8px;font-size:.72rem;cursor:pointer;margin-right:auto">${T('advClear')}</button>
+        <button type="button" id="adv-clear-filters" style="background:#dc2626;color:#fff;border:none;border-radius:12px;padding:2px 8px;font-size:.875rem;cursor:pointer;margin-right:auto">${T('advClear')}</button>
       `;
       activeBar.style.display = 'flex';
       const clrBtn = $('#adv-clear-filters');
@@ -1946,7 +1955,7 @@ function profile(id) {
   const noMotherKids = (S.kids.get(m.id) || []).filter(k => !linkedKidIds.has(k.id));
   const row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '', digits = waNum(m.phone);
   const phoneText = isVisitor && isLiving && digits ? '<span style="color:var(--mut)">محمي — للأقارب المسجلين فقط 🔒</span>' : (digits ? `<a href="tel:+${digits}" dir="ltr">${esc(m.phone)}</a> · <a href="https://wa.me/${digits}" target="_blank" rel="noopener">واتساب</a>` : '');
-  const livingNotice = isVisitor && isLiving ? `<div style="background:rgba(245,158,11,.1);border:1px solid var(--gold);border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:.76rem;color:var(--gold);display:flex;justify-content:space-between;align-items:center"><span>🔒 بيانات الأحياء الشخصية محمية وتظهر للأقارب المسجلين فقط.</span><button type="button" class="x" data-m04="close-profile-login" style="color:var(--gold);font-weight:700">دخول الأقارب ←</button></div>` : '';
+  const livingNotice = isVisitor && isLiving ? `<div style="background:rgba(245,158,11,.1);border:1px solid var(--gold);border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:.875rem;color:var(--gold);display:flex;justify-content:space-between;align-items:center"><span>🔒 بيانات الأحياء الشخصية محمية وتظهر للأقارب المسجلين فقط.</span><button type="button" class="x" data-m04="close-profile-login" style="color:var(--gold);font-weight:700">دخول الأقارب ←</button></div>` : '';
   const isMe = localStorage.getItem('almatarid_me_id') === id;
   const meBtn = isMe ? '<button type="button" class="ghost" data-act="unset-me" style="color:#10b981;font-weight:700">⭐ مسجل كـ «أنا» (إلغاء)</button>' : isLiving ? '<button type="button" class="ghost" data-act="set-me">👤 هذا أنا</button>' : '';
   const womenBtn = fem && isLiving ? '<button type="button" class="ghost" data-act="women-code">🔑 كود بوابة النساء</button>' : '';
@@ -2697,13 +2706,13 @@ function show2faPrompt(onSuccess) {
     <div style="display:flex;flex-direction:column;gap:12px;padding:4px 0;text-align:center">
       <div style="font-size:2rem">🔐</div>
       <h2 style="color:var(--gold);margin:0;font-size:1.25rem">المصادقة الثنائية لحساب المالك (2FA)</h2>
-      <p style="font-size:.84rem;color:#cbd5e1;margin:0;line-height:1.6">
+      <p style="font-size:.875rem;color:#cbd5e1;margin:0;line-height:1.6">
         هذا القسم يحتوي على إعدادات حساسة لحماية الشجرة. يرجى إدخال رمز التحقق الإضافي للمالك.
       </p>
 
       <div style="max-width:260px;margin:8px auto;width:100%">
         <input type="password" id="owner-2fa-input" placeholder="أدخل رمز 2FA الإضافي" maxlength="8" style="width:100%;font-size:1.2rem;text-align:center;letter-spacing:4px;padding:10px;border-radius:8px;border:2px solid var(--gold);background:var(--bg);color:#fff">
-        <p id="owner-2fa-err" style="color:#ef4444;font-size:.78rem;margin:6px 0" hidden></p>
+        <p id="owner-2fa-err" style="color:#f87171;font-size:.875rem;margin:6px 0" hidden></p>
       </div>
 
       <div style="display:flex;gap:8px;margin-top:6px">
@@ -2866,6 +2875,9 @@ function hijriToGreg(y, m, d) {
 }
 /* fix27: عرض التواريخ بأسماء الأشهر — «2026-12-23» بعد كلام عربي كان يُرسم «23-12-2026»، والأرقام وحدها لا تبيّن اليوم من الشهر */
 const hijriShort = d => { try { return hjWords(isoOf(utcDay(d))); } catch (e) { console.warn('[almatarid]', e); return ''; } };
+/* fix82: كل تاريخ بتقويم مكتوب معه. للعائلة: هجري «هـ»، وللسجلات والنسخ: ميلادي مع الساعة */
+const dayBoth = d => { const x = new Date(d); return isNaN(x) ? '' : dateWords(isoOf(utcDay(x))); }, dayHj = d => { const x = new Date(d); return isNaN(x) ? '' : hijriShort(x); }, dayGr = d => { const x = new Date(d); return isNaN(x) ? '' : grWords(isoOf(utcDay(x))); };
+const logWhen = d => new Date(d).toLocaleString(dloc('ar-SA-u-ca-gregory'), { dateStyle: 'medium', timeStyle: 'short' });
 const datePair = iso => { if (!iso) return ''; try { return dateWords(iso); } catch (e) { return String(iso); } };
 const dateShow = s => { const d = textIso(s); return d ? dateWords(d) : String(s ?? ''); }; /* تاريخ محفوظ نصاً: يُعرض بالكلمات إن قُرئ، وإلا كما كُتب */
 const localDT = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -3105,7 +3117,7 @@ async function openUsersPanel() {
   const groupHtml = PERM_GROUPS.map(g => ({ ...g, perms: g.perms.filter(p => permLive(p[0])) })).filter(g => g.perms.length).map(g => `
     <fieldset class="perm-group" data-group="${esc(g.key)}" style="border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:8px 0">
       <legend style="padding:0 6px;font-weight:700">${g.name}
-        <button type="button" class="ghost perm-all" data-group="${esc(g.key)}" style="font-size:.74rem;padding:2px 10px">اختيار الكل</button></legend>
+        <button type="button" class="ghost perm-all" data-group="${esc(g.key)}" style="font-size:.875rem;padding:2px 10px">اختيار الكل</button></legend>
       ${g.perms.map(([k]) => `<label style="display:flex;gap:8px;align-items:center;padding:5px 0;cursor:pointer"><input type="checkbox" class="perm-cb" value="${k}" style="width:20px;height:20px;flex:none"><span>${esc(permLabel(k))}</span></label>`).join('')}
     </fieldset>`).join('');
   const listHtml = users.length ? users.map(u => `
@@ -3244,7 +3256,7 @@ function eventsList() {
         </div>
         <div class="cd-sub">📅 ${esc(evWhen(nextEv))} · ${esc(hijriShort(new Date(nextEv.event_date)))}${nextEv.location_name ? ' · 📍 ' + esc(nextEv.location_name) : ''}</div>
         <div class="ev-actions" style="justify-content:center">
-          <a href="${makeGoogleCalUrl(nextEv)}" target="_blank" rel="noopener" class="ev-btn cal">📅 إضافة للتقويم</a>
+          <button type="button" class="ev-btn cal" data-ics="${esc(nextEv.id)}">📅 إضافة للتقويم</button>
           <button type="button" class="ev-btn wa" data-ev-wa="${esc(nextEv.id)}">💬 مشاركة واتساب</button>
           <button type="button" class="ev-btn" data-evopen="${esc(nextEv.id)}" style="background:var(--gold);color:#1c1204">👥 تفاصيل الحضور</button>
         </div>
@@ -3302,11 +3314,11 @@ function eventsList() {
         <p>🔔 هل ترغب في استقبال إشعارات الأسرة على جهازك؟</p>
         <button type="button" id="btn-enable-notif" class="ghost">تفعيل التنبيهات</button>
       </div>
-      ${S.role === 'owner' ? '<button type="button" id="btn-push-send" class="ghost" style="align-self:flex-start;font-size:.82rem">📣 إرسال إشعار للمشتركين</button>' : ''}
+      ${S.role === 'owner' ? '<button type="button" id="btn-push-send" class="ghost" style="align-self:flex-start;font-size:.875rem">📣 إرسال إشعار للمشتركين</button>' : ''}
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px">
         <h3 style="font-size:1rem;color:var(--gold)">🎉 المناسبات القادمة (${upcoming.length})</h3>
-        ${canEvents() ? '<button type="button" data-ea="1" style="font-size:.78rem;padding:4px 10px">➕ مناسبة جديدة</button>' : ''}
+        ${canEvents() ? '<button type="button" data-ea="1" style="font-size:.875rem;padding:4px 10px">➕ مناسبة جديدة</button>' : ''}
       </div>
 
       ${upcoming.length ? upcoming.map(e => renderEvCard(e, false)).join('') : '<p class="sub" style="padding:10px 0;text-align:center">لا توجد مناسبات قادمة مجدولة حالياً.</p>'}
@@ -3371,7 +3383,7 @@ const corrFieldLabel = k => (CORR_FIELDS.find(([v]) => v === k) || [, k])[1];
 function memberFieldText(m, k) {
   if (!m) return '—';
   if (k === 'gender') return isFemale(m) ? 'أنثى' : 'ذكر';
-  if (k === 'is_alive') return m.is_alive === false ? 'متوفى' : 'حي';
+  if (k === 'is_alive') return m.is_alive === false ? (isFemale(m) ? 'متوفاة' : 'متوفى') : (isFemale(m) ? 'حية' : 'حي');
   if (k === 'badge_is_job') return m.achievement_badge ? (m.badge_is_job ? 'وظيفة' : 'شارة') : '—';
   if (k === 'wife_mother_id') return S.byId.get(m.wife_mother_id)?.full_name || '—';
   const v = m[k];
@@ -3465,8 +3477,8 @@ async function inbox() {
     if (pd.note) detail += `<small>${esc(pd.note)}</small>`;
     detail += pd.from ? `<small>المُرسل: ${esc(pd.from)}${pd.from_member_name ? ' (بالشجرة: ' + esc(pd.from_member_name) + ')' : ''}</small>` : '<small>المُرسل: غير معروف (رسالة قديمة)</small>';
     const st = s.status || 'pending';
-    const stTxt = st === 'applied' ? `<small style="color:var(--green)">✅ اعتُمد وطُبّق${s.decided_at ? ' · ' + new Date(s.decided_at).toLocaleDateString(dloc('ar-SA')) : ''} — محفوظ بالأرشيف</small>`
-      : st === 'rejected' ? `<small style="color:#fb7185">مؤرشف كمرفوض${s.decided_at ? ' · ' + new Date(s.decided_at).toLocaleDateString(dloc('ar-SA')) : ''}</small>` : '';
+    const stTxt = st === 'applied' ? `<small style="color:var(--green)">✅ اعتُمد وطُبّق${s.decided_at ? ' · ' + dayHj(s.decided_at) : ''} — محفوظ بالأرشيف</small>`
+      : st === 'rejected' ? `<small style="color:#fb7185">مؤرشف كمرفوض${s.decided_at ? ' · ' + dayHj(s.decided_at) : ''}</small>` : '';
     const btns = st !== 'pending' ? stTxt
       : structured
       ? `${m ? `<button class="x" data-so="${esc(m.id)}">فتح</button>` : ''}<button class="x" data-sa="${esc(s.id)}">اعتماد وتطبيق ✅</button><button class="x" data-sd="${esc(s.id)}">رفض وأرشفة</button>`
@@ -4172,7 +4184,7 @@ function openAiKinAssistant() {
       <div id="ai-chat-box" class="ai-kin-chat">
         <div class="ai-msg bot">
           <div>أهلاً بك يا ابن العم في <b>بحث القرابة لآل مطارد</b>! 🌿</div>
-          <div style="font-size:.82rem;color:var(--mut);margin-top:4px">
+          <div style="font-size:.875rem;color:var(--mut);margin-top:4px">
             يمكنك سؤالي مثلاً:<br>
             • «ما هي صلة القرابة بين سالم وفهد؟»<br>
             • «من هم أبناء فلان بن فلان؟»<br>
@@ -4575,7 +4587,7 @@ function openFamilyTimeline() {
       </div>
 
       <div class="tl-controls">
-        <span style="font-size:.85rem;color:var(--mut)">المحطات التاريخية: <b>${milestones.length} محطات</b></span>
+        <span style="font-size:.875rem;color:var(--mut)">المحطات التاريخية: <b>${milestones.length} محطات</b></span>
         <button type="button" id="btn-tl-tour" class="tl-btn-tour">▶️ تشغيل الجولة التلقائية</button>
       </div>
 
@@ -4585,7 +4597,7 @@ function openFamilyTimeline() {
             <div class="tl-dot"></div>
             <div style="display:flex;justify-content:space-between;align-items:center">
               <span class="tl-badge">${esc(m.era)}</span>
-              <span style="font-size:.75rem;color:var(--mut)">${esc(m.time)}</span>
+              <span style="font-size:.875rem;color:var(--mut)">${esc(m.time)}</span>
             </div>
             <div class="tl-title">${m.title}</div>
             <div class="tl-desc">${m.desc}</div>
@@ -4749,7 +4761,7 @@ async function openAudioStories(selectedStoryId = null, loaded = false) {
             <h3>${esc(curStory.title)}</h3>
             <p>الراوي: <b>${esc(curStory.speaker || speakerMember?.full_name || 'أحد الأعيان')}</b> · ${esc(curStory.date)}${curStory.hidden ? ' · <b style="color:#fbbf24">مخفية عن العائلة</b>' : ''}${curStory.hidden && curStory.added_by ? ` · أضافها: ${esc(curStory.added_by)}` : ''}</p>
           </div>
-          ${(curStory.srv ? srv.can_edit : curStory.mine && canEdit()) ? '<button type="button" class="x" id="as-edit" style="font-size:.74rem;color:var(--gold);font-weight:700;margin-inline-start:auto;flex:none">✏️ تعديل</button>' : ''}
+          ${(curStory.srv ? srv.can_edit : curStory.mine && canEdit()) ? '<button type="button" class="x" id="as-edit" style="font-size:.875rem;color:var(--gold);font-weight:700;margin-inline-start:auto;flex:none">✏️ تعديل</button>' : ''}
         </div>
 
         ${curStory.srv && !curStory.audio_url ? (curStory.has_audio ? `<button type="button" class="gold" id="as-play">▶️ تشغيل ${esc(curStory.duration)}</button>` : '') : `<audio class="as-audio-el" controls preload="none" src="${esc(curStory.audio_url || (speakerMember && speakerMember.audio_url) || '')}">
@@ -4771,20 +4783,20 @@ async function openAudioStories(selectedStoryId = null, loaded = false) {
       ${srv && !srv.can_add ? '<p class="sub" style="margin:0">🎙️ إضافة القصص للمالك والمحرر — أرسل لهم تسجيلك ليحفظوه هنا.</p>' : `<div class="as-record-box">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <span style="font-weight:700;font-size:.9rem;color:var(--gold)">🎙️ توثيق قصة صوتية جديدة</span>
-          <span style="font-size:.75rem;color:var(--mut)">${srv ? (srv.can_edit ? 'تُحفظ على الخادم' : 'تظهر بعد موافقة المالك') : 'من كبار الأسرة'}</span>
+          <span style="font-size:.875rem;color:var(--mut)">${srv ? (srv.can_edit ? 'تُحفظ على الخادم' : 'تظهر بعد موافقة المالك') : 'من كبار الأسرة'}</span>
         </div>
-        <input type="text" id="rec-story-title" placeholder="عنوان القصة أو الذكرى…" style="padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:.82rem" />
-        <input type="text" id="rec-story-speaker" placeholder="اسم الراوي (ثلاثي يربطه بسجله)…" style="padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:.82rem" />
-        <textarea id="rec-story-text" placeholder="نص القصة أو ملخص الرواية…" rows="2" style="padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:.82rem;font-family:inherit"></textarea>
+        <input type="text" id="rec-story-title" placeholder="عنوان القصة أو الذكرى…" style="padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:.875rem" />
+        <input type="text" id="rec-story-speaker" placeholder="اسم الراوي (ثلاثي يربطه بسجله)…" style="padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:.875rem" />
+        <textarea id="rec-story-text" placeholder="نص القصة أو ملخص الرواية…" rows="2" style="padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:.875rem;font-family:inherit"></textarea>
         <div style="display:flex;gap:6px">
           <button type="button" id="btn-record-audio" class="as-record-btn">
             ⏺️ ابدأ التسجيل المباشر
           </button>
-          <button type="button" id="btn-save-story" class="ghost" style="font-size:.82rem">
+          <button type="button" id="btn-save-story" class="ghost" style="font-size:.875rem">
             💾 حفظ القصة بالمكتبة
           </button>
         </div>
-        <div id="rec-status" style="font-size:.78rem;color:var(--mut);display:none"></div>
+        <div id="rec-status" style="font-size:.875rem;color:var(--mut);display:none"></div>
       </div>`}
 
       <div style="font-size:.95rem;font-weight:700;color:var(--txt);margin-top:4px">
@@ -4797,9 +4809,9 @@ async function openAudioStories(selectedStoryId = null, loaded = false) {
             <div class="as-item ${isSel ? 'active' : ''}" data-story-id="${esc(s.id)}" tabindex="0" role="button">
               <div>
                 <b style="color:${isSel ? 'var(--gold)' : 'var(--txt)'}">🎙️ ${esc(s.title)}</b>
-                <div style="font-size:.75rem;color:var(--mut)">${esc(s.speaker)} · ${esc(s.duration)}</div>
+                <div style="font-size:.875rem;color:var(--mut)">${esc(s.speaker)} · ${esc(s.duration)}</div>
               </div>
-              <button type="button" style="padding:4px 10px;font-size:.75rem;border-radius:6px;background:${isSel ? 'var(--gold)' : 'rgba(255,255,255,.08)'};color:${isSel ? '#1c1204' : 'var(--txt)'}">
+              <button type="button" style="padding:4px 10px;font-size:.875rem;border-radius:6px;background:${isSel ? 'var(--gold)' : 'rgba(255,255,255,.08)'};color:${isSel ? '#1c1204' : 'var(--txt)'}">
                 ${isSel ? 'المعروضة ▲' : 'استماع 🎧'}
               </button>
             </div>`;
@@ -4961,15 +4973,15 @@ function open3dView() {
           <span style="font-size:1.3rem">🌌</span>
           <div>
             <b style="color:var(--gold);font-size:.95rem">المشجر السينمائي ثلاثي الأبعاد</b>
-            <div style="font-size:.72rem;color:var(--mut)">إبحار حر 360° بين أجيال وأعلام الأسرة</div>
+            <div style="font-size:.875rem;color:var(--mut)">إبحار حر 360° بين أجيال وأعلام الأسرة</div>
           </div>
         </div>
         <div style="display:flex;gap:6px;align-items:center">
-          <select id="v3d-gen-filter" style="font-size:.78rem;padding:4px 8px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt)">
+          <select id="v3d-gen-filter" style="font-size:.875rem;padding:4px 8px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt)">
             <option value="0">جميع الأجيال (1 - ${Math.max(1, ...S.members.map(gen))})</option>
             ${Array.from({ length: Math.max(1, ...S.members.map(gen)) }, (_, i) => `<option value="${i + 1}">الجيل ${i + 1}${i ? '' : ' (المؤسسون)'}</option>`).join('')}
           </select>
-          <button type="button" id="btn-v3d-orbit" style="font-size:.78rem;padding:4px 10px;border-radius:6px;background:var(--gold);color:#1c1204">
+          <button type="button" id="btn-v3d-orbit" style="font-size:.875rem;padding:4px 10px;border-radius:6px;background:var(--gold);color:#1c1204">
             ⏸️ إيقاف مؤقت
           </button>
         </div>
@@ -5075,9 +5087,9 @@ function open3dView() {
       infoCard.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
           <b style="color:var(--gold)">${esc(m.full_name)}</b>
-          <button type="button" class="x" data-m04="hide-v3d-info" style="font-size:.7rem;padding:0 4px">✕</button>
+          <button type="button" class="x" data-m04="hide-v3d-info" style="font-size:.875rem;padding:0 4px">✕</button>
         </div>
-        <div style="font-size:.75rem;color:#cbd5e1">الجيل ${closest.g}${m.gender === 'male' ? ' · ' + esc(m.city || 'المدينة غير محددة') : ''}</div>
+        <div style="font-size:.875rem;color:#cbd5e1">الجيل ${closest.g}${m.gender === 'male' ? ' · ' + esc(m.city || 'المدينة غير محددة') : ''}</div>
         <div style="margin-top:6px;display:flex;justify-content:flex-end">
           ${nameBtn(m)}
         </div>`;
@@ -5219,11 +5231,11 @@ function openPdfExport() {
             <div class="pdf-preview-summary">توثيق الأنساب والتراث · ${S.members.length} ${fardW(S.members.length)} · ${maxGen} أجيال</div>
           </div>
         </div>
-        <div style="font-size:.78rem;color:#475569;margin-top:4px">
+        <div style="font-size:.875rem;color:#475569;margin-top:4px">
           « ذُرِّيَّةً بَعْضُهَا مِن بَعْضٍ »
         </div>
-        <div style="font-size:.72rem;color:#94a3b8;margin-top:6px">
-          تاريخ التوثيق: ${new Date().toLocaleDateString(isEn() ? 'en-GB' : 'ar-SA')} م
+        <div style="font-size:.875rem;color:#94a3b8;margin-top:6px">
+          تاريخ التوثيق: ${dayBoth(new Date())}
         </div>
       </div>
 
@@ -5269,7 +5281,7 @@ function openPdfExport() {
           🖼️ تنزيل مشجر فيكتور (SVG)
         </button>
       </div>
-      <p class="sub" style="font-size:.75rem;text-align:center">
+      <p class="sub" style="font-size:.875rem;text-align:center">
         💡 عند الضغط على "طباعة / حفظ كـ PDF"، اختر الوجهة <b>Save as PDF</b> في نافذة الطباعة لاقتناء نسخة PDF عالية الدقة.
       </p>
     </div>`;
@@ -5310,7 +5322,7 @@ $('#m-csv').onclick = menuClose(() => {
   const en = isEn(), w = (ar, x) => (en ? x : ar); /* العناوين والكلمات الثابتة بلغة الواجهة، والأسماء والمدن كما هي */
   const head = [...(en ? ['Name', 'Nickname', 'Father', 'Generation', 'Gender', 'Status', 'Born', 'Died', 'City', 'Badge', 'Badge type'] : ['الاسم', 'الكنية', 'الأب', 'الجيل', 'الجنس', 'الحالة', 'الميلاد', 'الوفاة', 'المدينة', 'الشارة', 'نوع الشارة']), ...(canEdit() ? [w('الهاتف', 'Phone')] : [])];
   const rows = S.members.slice().sort(byName).map(m => [m.full_name, m.nickname, enT(parentCell(S.byId.get(m.father_id))), gen(m), isFemale(m) ? w('أنثى', 'Female') : w('ذكر', 'Male'),
-    m.is_alive === false ? w('متوفى', 'Deceased') : w('حي', 'Alive'), m.birth_year_text || (m.birth_date || '').slice(0, 4), m.death_year_text || (m.death_date || '').slice(0, 4), cityOf(m), m.achievement_badge, m.achievement_badge ? (m.badge_is_job ? w('وظيفة', 'Job') : w('شارة', 'Badge')) : '', ...(canEdit() ? [m.phone] : [])]);
+    m.is_alive === false ? w(isFemale(m) ? 'متوفاة' : 'متوفى', 'Deceased') : w(isFemale(m) ? 'حية' : 'حي', 'Alive'), m.birth_year_text || (m.birth_date || '').slice(0, 4), m.death_year_text || (m.death_date || '').slice(0, 4), cityOf(m), m.achievement_badge, m.achievement_badge ? (m.badge_is_job ? w('وظيفة', 'Job') : w('شارة', 'Badge')) : '', ...(canEdit() ? [m.phone] : [])]);
   const blob = new Blob(['\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `al-matarid-names-${new Date().toISOString().slice(0, 10)}.csv` });
   a.click(); URL.revokeObjectURL(a.href);
@@ -5372,7 +5384,7 @@ function openBranchPerms(rootId) {
   const branches = S.branches || [];
   let selRoot = rootId || (S.role === 'branch' ? S.branch?.root_id : (branches[0]?.root_id || ''));
   const branchName = r => S.byId.get(r)?.full_name || '؟';
-  const renderList = (items, cls, col) => items.map((t, i) => `<label style="display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border-bottom:1px solid var(--line);font-size:.82rem;cursor:pointer"><input type="checkbox" class="perm-chk" data-col="${col}" data-i="${i}" style="margin-top:3px"><span>${esc(t)}</span></label>`).join('');
+  const renderList = (items, cls, col) => items.map((t, i) => `<label style="display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border-bottom:1px solid var(--line);font-size:.875rem;cursor:pointer"><input type="checkbox" class="perm-chk" data-col="${col}" data-i="${i}" style="margin-top:3px"><span>${esc(t)}</span></label>`).join('');
   const scopeLine = () => {
     if (!selRoot) return `<p class="sub">${T('permEmpty')}</p>`;
     const b = branches.find(x => x.root_id === selRoot);
@@ -5382,20 +5394,20 @@ function openBranchPerms(rootId) {
     <p class="sub">${T('permSub')}</p>
     ${S.role === 'branch' ? `<p class="sub">${T('permYourBranch')}: <b>${esc(branchName(selRoot))}</b> — ${T('permScope')}</p>` : `
     <div style="display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap">
-      <label style="font-size:.82rem;color:var(--gold);font-weight:700">${T('permChoose')}</label>
-      <select id="perm-branch-sel" style="padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.82rem">
+      <label style="font-size:.875rem;color:var(--gold);font-weight:700">${T('permChoose')}</label>
+      <select id="perm-branch-sel" style="padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.875rem">
         ${branches.map(b => `<option value="${esc(b.root_id)}" ${b.root_id === selRoot ? 'selected' : ''}>${esc(branchName(b.root_id))}</option>`).join('') || `<option value="">${T('permEmpty')}</option>`}
       </select>
     </div>
     <div id="perm-scope-line">${scopeLine()}</div>`}
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">
-      <button type="button" id="perm-sel-all" class="fstats-btn" style="padding:5px 10px;font-size:.78rem">${T('permSelectAll')}</button>
-      <button type="button" id="perm-copy" class="fstats-btn" style="padding:5px 10px;font-size:.78rem">${T('permCopySel')}</button>
-      <button type="button" id="perm-print" class="fstats-btn" style="padding:5px 10px;font-size:.78rem">${T('permPrint')}</button>
+      <button type="button" id="perm-sel-all" class="fstats-btn" style="padding:5px 10px;font-size:.875rem">${T('permSelectAll')}</button>
+      <button type="button" id="perm-copy" class="fstats-btn" style="padding:5px 10px;font-size:.875rem">${T('permCopySel')}</button>
+      <button type="button" id="perm-print" class="fstats-btn" style="padding:5px 10px;font-size:.875rem">${T('permPrint')}</button>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-      <div><h3 style="color:#10b981;margin:6px 0">${T('permColYes')} <span style="font-size:.7rem;color:var(--mut)">(${T('permFixed')})</span></h3><div style="border:1px solid var(--line);border-radius:8px">${renderList(BRANCH_PERMS_YES, 'yes', 'yes')}</div></div>
-      <div><h3 style="color:#ef4444;margin:6px 0">${T('permColNo')} <span style="font-size:.7rem;color:var(--mut)">(${T('permFixed')})</span></h3><div style="border:1px solid var(--line);border-radius:8px">${renderList(BRANCH_PERMS_NO, 'no', 'no')}</div></div>
+      <div><h3 style="color:#10b981;margin:6px 0">${T('permColYes')} <span style="font-size:.875rem;color:var(--mut)">(${T('permFixed')})</span></h3><div style="border:1px solid var(--line);border-radius:8px">${renderList(BRANCH_PERMS_YES, 'yes', 'yes')}</div></div>
+      <div><h3 style="color:#f87171;margin:6px 0">${T('permColNo')} <span style="font-size:.875rem;color:var(--mut)">(${T('permFixed')})</span></h3><div style="border:1px solid var(--line);border-radius:8px">${renderList(BRANCH_PERMS_NO, 'no', 'no')}</div></div>
     </div>`);
   const sel = $('#perm-branch-sel');
   if (sel) sel.onchange = () => { selRoot = sel.value; const l = $('#perm-scope-line'); if (l) l.innerHTML = scopeLine(); };
@@ -6507,7 +6519,7 @@ function openFeaturesTable(keepSec) {
     .tiles button{grid-column:span 2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:126px;padding:8px 6px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--txt);font-size:1rem;font-weight:700;line-height:1.35;text-align:center;overflow-wrap:anywhere}
     .tiles button:hover,.tiles button:focus-visible{border-color:var(--gold);background:rgba(245,158,11,.10)}
     .tiles .em{font-size:2rem;line-height:1.25}
-    .tiles small{color:var(--mut);font-weight:400;font-size:.78rem}
+    .tiles small{color:var(--mut);font-weight:400;font-size:.875rem}
     .tiles button.x{grid-column:span 3;height:58px;flex-direction:row;gap:8px;font-size:.9rem;line-height:1.25;border-style:dashed;color:var(--gold)}
     .tiles button.x.solo{grid-column:1/-1}
     .tiles button.x .em{font-size:1.25rem}
@@ -6518,22 +6530,22 @@ function openFeaturesTable(keepSec) {
     .sec-bar b{font-size:1.1rem;font-weight:800;min-width:0}
     #feat-list.one .fcat:not(.on){display:none}
     #feat-list.one .fcat-h{display:none}
-    .fcnt{font-size:.72rem;padding:2px 8px;border-radius:99px;background:rgba(245,158,11,.15);color:var(--gold);white-space:nowrap;font-weight:600}
+    .fcnt{font-size:.875rem;padding:2px 8px;border-radius:99px;background:rgba(245,158,11,.15);color:var(--gold);white-space:nowrap;font-weight:600}
     .ftbl{width:100%;border-collapse:separate;border-spacing:0;margin:0}
-    .ftbl .fsub td{padding:10px 10px 4px;color:var(--mut);font-size:.8rem;font-weight:700;border-top:1px dashed var(--line)}
+    .ftbl .fsub td{padding:10px 10px 4px;color:var(--mut);font-size:.875rem;font-weight:700;border-top:1px dashed var(--line)}
     .ftbl tbody.fsubg:first-child .fsub td{border-top:0}
     .ftbl td{padding:8px 10px;vertical-align:middle;border-radius:8px}
     .ftbl tr:hover td{background:rgba(245,158,11,.06)}
     .ftbl .fname{cursor:pointer}
     .ftbl .fname b{display:block;font-size:.95rem;font-weight:600}
-    .ftbl .fname small{display:block;color:var(--mut);font-size:.8rem;margin-top:1px}
+    .ftbl .fname small{display:block;color:var(--mut);font-size:.875rem;margin-top:1px}
     .ftbl .fctl{white-space:nowrap;text-align:left;width:1%}
-    .ftg{border:1px solid var(--line);background:transparent;color:var(--mut);border-radius:99px;padding:3px 10px;margin-inline-start:4px;cursor:pointer;font-size:.78rem;font-weight:600}
+    .ftg{border:1px solid var(--line);background:transparent;color:var(--mut);border-radius:99px;padding:3px 10px;margin-inline-start:4px;cursor:pointer;font-size:.875rem;font-weight:600}
     .ftg.on{border-color:rgba(245,158,11,.55);background:rgba(245,158,11,.10);color:var(--gold)}
-    .ftag{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:0 8px;font-size:.72rem;color:var(--mut);margin-top:4px}
+    .ftag{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:0 8px;font-size:.875rem;color:var(--mut);margin-top:4px}
     .ftag.on{color:var(--gold);border-color:rgba(245,158,11,.55)}
     #feat-search{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--txt);font-size:1rem;margin:6px 0 12px}
-    @media (max-width:640px){.ftbl,.ftbl tbody{display:block;width:100%}.ftbl tr{display:flex;flex-wrap:wrap;align-items:center}.ftbl td{display:block}.ftbl .fname{flex:1 1 200px;min-width:0}.ftbl .fctl{width:auto;padding-top:2px}.fcat-h{padding:12px;font-size:1rem}.ftbl td{padding:10px 12px}.tiles{gap:8px}.tiles button{height:104px;font-size:.88rem;padding:6px 4px}.tiles .em{font-size:1.7rem}.tiles small{font-size:.74rem}.tiles button.x{height:54px;font-size:.82rem;gap:5px}.tiles button.x small{display:none}.sec-bar{flex-direction:column;align-items:stretch;gap:6px;background:#1e2c47}.sec-bar b{text-align:center}}
+    @media (max-width:640px){.ftbl,.ftbl tbody{display:block;width:100%}.ftbl tr{display:flex;flex-wrap:wrap;align-items:center}.ftbl td{display:block}.ftbl .fname{flex:1 1 200px;min-width:0}.ftbl .fctl{width:auto;padding-top:2px}.fcat-h{padding:12px;font-size:1rem}.ftbl td{padding:10px 12px}.tiles{gap:8px}.tiles button{height:104px;font-size:.88rem;padding:6px 4px}.tiles .em{font-size:1.7rem}.tiles small{font-size:.875rem}.tiles button.x{height:54px;font-size:.875rem;gap:5px}.tiles button.x small{display:none}.sec-bar{flex-direction:column;align-items:stretch;gap:6px;background:#1e2c47}.sec-bar b{text-align:center}}
   </style>
   <h2>${T('ftTitle')}</h2>
   <input id="feat-search" type="search" placeholder="${T('ftSearchPh')}" autocomplete="off">
@@ -6728,24 +6740,24 @@ function openLineageCard(targetId = null) {
 
       <div class="lcard-box" id="lcard-display">
         <div class="lcard-top">
-          <div style="font-size:.78rem;color:var(--gold);letter-spacing:1px;font-weight:700">« ذُرِّيَّةً بَعْضُهَا مِن بَعْضٍ »</div>
-          <div style="font-size:.82rem;color:var(--mut)">شجرة أسرة آل مطارد - بنو عمرو</div>
+          <div style="font-size:.875rem;color:var(--gold);letter-spacing:1px;font-weight:700">« ذُرِّيَّةً بَعْضُهَا مِن بَعْضٍ »</div>
+          <div style="font-size:.875rem;color:var(--mut)">شجرة أسرة آل مطارد - بنو عمرو</div>
           <div class="lcard-name">${esc(shownName)}</div>
           <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:4px 0">
-            <span class="bd" style="background:rgba(245,158,11,.15);border:1px solid var(--gold);color:var(--gold);padding:2px 8px;border-radius:99px;font-size:.75rem">الجيل ${gNum}</span>
-            <span class="bd" style="background:rgba(56,189,248,.15);border:1px solid #38bdf8;color:#38bdf8;padding:2px 8px;border-radius:99px;font-size:.75rem">${esc(branchName || 'الجد المؤسس')}</span>
-            ${cityOf(target) ? `<span class="bd" style="background:rgba(148,163,184,.15);border:1px solid var(--line);color:var(--txt);padding:2px 8px;border-radius:99px;font-size:.75rem">📍 ${esc(cityOf(target))}</span>` : ''}
+            <span class="bd" style="background:rgba(245,158,11,.15);border:1px solid var(--gold);color:var(--gold);padding:2px 8px;border-radius:99px;font-size:.875rem">الجيل ${gNum}</span>
+            <span class="bd" style="background:rgba(56,189,248,.15);border:1px solid #38bdf8;color:#38bdf8;padding:2px 8px;border-radius:99px;font-size:.875rem">${esc(branchName || 'الجد المؤسس')}</span>
+            ${cityOf(target) ? `<span class="bd" style="background:rgba(148,163,184,.15);border:1px solid var(--line);color:var(--txt);padding:2px 8px;border-radius:99px;font-size:.875rem">📍 ${esc(cityOf(target))}</span>` : ''}
           </div>
           ${status ? `<div class="lcard-status"><div>الحالة: <b>${status}</b></div><div class="lcard-dua">${dua}</div></div>` : ''}
         </div>
 
         <div class="lcard-chain">
-          <div style="font-size:.75rem;color:var(--gold);margin-bottom:4px;font-weight:700">📜 سلسلة النسب المتصل:</div>
+          <div style="font-size:.875rem;color:var(--gold);margin-bottom:4px;font-weight:700">📜 سلسلة النسب المتصل:</div>
           <div><b>${esc(fullLineageText)}</b></div>
-          <div style="font-size:.78rem;color:var(--mut);margin-top:6px">الفرع: <b>${esc(branchLine)}</b></div>
+          <div style="font-size:.875rem;color:var(--mut);margin-top:6px">الفرع: <b>${esc(branchLine)}</b></div>
         </div>
 
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;text-align:center;font-size:.8rem;background:rgba(0,0,0,.2);border-radius:8px;padding:8px">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;text-align:center;font-size:.875rem;background:rgba(0,0,0,.2);border-radius:8px;padding:8px">
           <div><span style="color:var(--mut)">الأبناء:</span> <b>${kidsCount}</b></div>
           <div><span style="color:var(--mut)">الكنية:</span> <b>${esc(target.nickname || '—')}</b></div>
           <div><span style="color:var(--mut)">سنة الميلاد:</span> <b>${esc(target.birth_year_text || (target.birth_date ? target.birth_date.slice(0,4) : '—'))}</b></div>
@@ -6890,7 +6902,7 @@ function renderEventRSVP(e, container) {
     <div class="rsvp-box">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
         <b style="color:var(--gold);font-size:.92rem">📋 تأكيد الحضور (RSVP)</b>
-        <button type="button" class="btn ghost" id="btn-rsvp-wa-share" style="padding:4px 8px;font-size:.75rem">
+        <button type="button" class="btn ghost" id="btn-rsvp-wa-share" style="padding:4px 8px;font-size:.875rem">
           💬 إرسال بطاقة الدعوة للواتساب
         </button>
       </div>
@@ -6905,18 +6917,18 @@ function renderEventRSVP(e, container) {
       </div>
 
       <form id="rsvp-form" style="background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px">
-        <div style="font-size:.78rem;color:var(--mut);margin-bottom:6px">سجّل تأكيد حضورك للاجتماع:</div>
+        <div style="font-size:.875rem;color:var(--mut);margin-bottom:6px">سجّل تأكيد حضورك للاجتماع:</div>
         <div class="rsvp-form-row">
           <div>
-            <label style="font-size:.75rem;color:var(--mut)">الاسم:</label>
-            <input list="rsvp-mem-list" id="rsvp-name" placeholder="ابحث أو اكتب اسمك" required style="width:100%;font-size:.82rem;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt)">
+            <label style="font-size:.875rem;color:var(--mut)">الاسم:</label>
+            <input list="rsvp-mem-list" id="rsvp-name" placeholder="ابحث أو اكتب اسمك" required style="width:100%;font-size:.875rem;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt)">
             <datalist id="rsvp-mem-list">
               ${memOptions.map(m => `<option value="${esc(m.full_name)}">`).join('')}
             </datalist>
           </div>
           <div>
-            <label style="font-size:.75rem;color:var(--mut)">حالة الحضور:</label>
-            <select id="rsvp-status" style="width:100%;font-size:.82rem;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt)">
+            <label style="font-size:.875rem;color:var(--mut)">حالة الحضور:</label>
+            <select id="rsvp-status" style="width:100%;font-size:.875rem;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt)">
               <option value="yes">سأحضر بإذن الله ✅</option>
               <option value="maybe">حضور محتمل ⏳</option>
               <option value="no">أعتذر لظرف ❌</option>
@@ -6925,22 +6937,22 @@ function renderEventRSVP(e, container) {
         </div>
         <div class="rsvp-form-row" style="margin-top:6px">
           <div>
-            <label for="rsvp-guests" style="font-size:.75rem;color:var(--mut)">عدد المرافقين (من الأسرة/الأبناء):</label>
-            <input type="number" id="rsvp-guests" min="0" max="20" value="0" style="width:100%;font-size:.82rem;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt)">
+            <label for="rsvp-guests" style="font-size:.875rem;color:var(--mut)">عدد المرافقين (من الأسرة/الأبناء):</label>
+            <input type="number" id="rsvp-guests" min="0" max="20" value="0" style="width:100%;font-size:.875rem;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt)">
           </div>
           <div>
-            <label style="font-size:.75rem;color:var(--mut)">ملاحظة أو تبريكات:</label>
-            <input type="text" id="rsvp-note" placeholder="مثلاً: سنحضر بعد صلاة المغرب" style="width:100%;font-size:.82rem;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt)">
+            <label style="font-size:.875rem;color:var(--mut)">ملاحظة أو تبريكات:</label>
+            <input type="text" id="rsvp-note" placeholder="مثلاً: سنحضر بعد صلاة المغرب" style="width:100%;font-size:.875rem;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt)">
           </div>
         </div>
         <div style="margin-top:8px;text-align:end">
-          <button type="submit" style="background:var(--gold);color:#1c1204;font-size:.8rem;padding:6px 16px;border-radius:6px;font-weight:700">
+          <button type="submit" style="background:var(--gold);color:#1c1204;font-size:.875rem;padding:6px 16px;border-radius:6px;font-weight:700">
             ✓ حفظ تأكيد الحضور
           </button>
         </div>
       </form>
 
-      <div style="font-size:.8rem;color:var(--gold);font-weight:700;margin-bottom:6px">
+      <div style="font-size:.875rem;color:var(--gold);font-weight:700;margin-bottom:6px">
         قائمة المسجلين (${rsvps.length}):
       </div>
       <div class="rsvp-list">
@@ -6948,8 +6960,8 @@ function renderEventRSVP(e, container) {
           <div class="rsvp-item">
             <div>
               <b>${esc(r.name)}</b>
-              ${Number(r.guests) > 0 ? `<span style="font-size:.72rem;color:var(--mut)"> (+${r.guests} مرافقين)</span>` : ''}
-              ${r.note ? `<div style="font-size:.72rem;color:var(--mut)">«${esc(r.note)}»</div>` : ''}
+              ${Number(r.guests) > 0 ? `<span style="font-size:.875rem;color:var(--mut)"> (+${r.guests} مرافقين)</span>` : ''}
+              ${r.note ? `<div style="font-size:.875rem;color:var(--mut)">«${esc(r.note)}»</div>` : ''}
             </div>
             <span class="rsvp-pill ${esc(r.status)}">
               ${r.status === 'yes' ? 'حاضر ✅' : (r.status === 'maybe' ? 'محتمل ⏳' : 'معتذر ❌')}
@@ -6967,12 +6979,12 @@ function renderEventRSVP(e, container) {
   const privileged = closed && ['owner', 'editor', 'branch'].includes(S.role);
   if (form && closed && !privileged) {
     const div = document.createElement('div');
-    div.style.cssText = 'background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:10px;font-size:.85rem;color:var(--mut);text-align:center';
+    div.style.cssText = 'background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:10px;font-size:.875rem;color:var(--mut);text-align:center';
     div.textContent = T('rsvpClosed');
     form.replaceWith(div);
   } else if (form && privileged) {
     const note = document.createElement('div');
-    note.style.cssText = 'font-size:.78rem;color:var(--gold);margin-bottom:8px';
+    note.style.cssText = 'font-size:.875rem;color:var(--gold);margin-bottom:8px';
     note.textContent = rsvpPrivilegeNote();
     form.before(note);
   }
@@ -7024,23 +7036,23 @@ function openInvites(selectedEventId = null) {
       </div>
 
       <div style="display:flex;gap:8px;align-items:center;margin:6px 0">
-        <label for="invite-sel" style="font-size:.84rem;font-weight:700">${T('invChoose')}</label>
+        <label for="invite-sel" style="font-size:.875rem;font-weight:700">${T('invChoose')}</label>
         <select id="invite-sel" style="flex:1;padding:6px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--line);color:var(--txt)">
-          ${activeEvents.map(e => `<option value="${esc(e.id)}" ${e.id === curEv.id ? 'selected' : ''}>${esc(e.title)} (${new Date(e.event_date).toLocaleDateString(isEn() ? 'en-GB' : 'ar-SA')})</option>`).join('')}
+          ${activeEvents.map(e => `<option value="${esc(e.id)}" ${e.id === curEv.id ? 'selected' : ''}>${esc(e.title)} (${dayGr(e.event_date)})</option>`).join('')}
         </select>
       </div>
 
       <div class="invite-card">
         <div class="invite-head">
           <div>
-            <div style="font-size:.78rem;color:var(--gold);font-weight:700">${T('invHead')}</div>
+            <div style="font-size:.875rem;color:var(--gold);font-weight:700">${T('invHead')}</div>
             <h3 style="font-size:1.15rem;color:#fff;margin:4px 0">${esc(curEv.title)}</h3>
           </div>
           <span style="font-size:1.8rem">💌</span>
           ${canEvents() ? `<button type="button" data-ee="${esc(curEv.id)}" style="flex:none">✏️ تعديل</button>` : ''}
         </div>
 
-        <div style="background:rgba(0,0,0,.3);border-radius:8px;padding:10px;font-size:.84rem;line-height:1.7;color:#cbd5e1;margin-bottom:8px">
+        <div style="background:rgba(0,0,0,.3);border-radius:8px;padding:10px;font-size:.875rem;line-height:1.7;color:#cbd5e1;margin-bottom:8px">
           <div>${T('invDate')} ${f(isEn() ? 'en-u-ca-islamic-umalqura' : 'ar-SA-u-ca-islamic-umalqura', { dateStyle: 'full' })}</div>
           <div>${T('invGreg')} ${f(isEn() ? 'en-GB' : 'ar-SA-u-ca-gregory', { dateStyle: 'full', timeStyle: 'short' })}</div>
           ${curEv.location_name ? `<div>${T('invPlace')} ${esc(curEv.location_name)}</div>` : ''}
@@ -7104,11 +7116,11 @@ function openArchiveItemDetail(item) {
     <div class="arch-modal-view">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
         <div>
-          <span class="bd" style="background:rgba(245,158,11,.15);border:1px solid var(--gold);color:var(--gold);padding:2px 8px;border-radius:99px;font-size:.75rem">
+          <span class="bd" style="background:rgba(245,158,11,.15);border:1px solid var(--gold);color:var(--gold);padding:2px 8px;border-radius:99px;font-size:.875rem">
             ${esc(item.typeIcon)} ${esc(item.typeName)}
           </span>
           <h2 style="font-size:1.15rem;color:#fff;margin:6px 0">${esc(item.title)}</h2>
-          <div style="font-size:.8rem;color:var(--mut)">
+          <div style="font-size:.875rem;color:var(--mut)">
             📅 ${item.year_hijri ? esc(item.year_hijri) + ' هـ' : 'بلا تاريخ'}${item.year_greg ? ' (' + esc(item.year_greg) + ' م)' : ''} · ${esc(item.eraLabel)}
           </div>
         </div>
@@ -7117,7 +7129,7 @@ function openArchiveItemDetail(item) {
 
       <img src="${esc(shownImg(item.image_url))}" alt="${esc(item.title)}" class="arch-modal-img">
 
-      <div style="font-size:.84rem;color:#e2e8f0;line-height:1.7;background:rgba(255,255,255,.03);padding:10px;border-radius:8px">
+      <div style="font-size:.875rem;color:#e2e8f0;line-height:1.7;background:rgba(255,255,255,.03);padding:10px;border-radius:8px">
         ${esc(item.description)}
       </div>
 
@@ -7126,7 +7138,7 @@ function openArchiveItemDetail(item) {
         «${esc(item.transcription)}»
       </div>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--mut);border-top:1px solid var(--line);padding-top:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:.875rem;color:var(--mut);border-top:1px solid var(--line);padding-top:8px">
         <span><b>المصدر:</b> ${esc(item.source || 'أرشيف الأسرة')}</span>
         <span><b>الصلة:</b> ${esc(item.members_linked || 'عام للأسرة')}</span>
       </div>
@@ -7185,7 +7197,7 @@ function openFamilyArchive() {
           <div class="arch-desc">${esc(it.description)}</div>
           <div class="arch-meta">
             <span>📅 ${it.year_hijri ? esc(it.year_hijri) + ' هـ' : 'بلا تاريخ'}${it.year_greg ? ' (' + esc(it.year_greg) + ' م)' : ''}</span>
-            ${canEdit() ? `<button type="button" class="x" data-edit-arch="${esc(it.id)}" style="font-size:.74rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
+            ${canEdit() ? `<button type="button" class="x" data-edit-arch="${esc(it.id)}" style="font-size:.875rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
             <span style="color:var(--gold)">عرض التفاصيل ←</span>
           </div>
         </div>
@@ -7201,21 +7213,21 @@ function openFamilyArchive() {
       </div>
 
       <div class="archive-filters">
-        <input type="search" id="arch-q" placeholder="🔍 ابحث في عنوان أو نص الوثيقة…" style="flex:1;min-width:160px;padding:6px 10px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.8rem">
-        <select id="arch-era-filter" style="padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.8rem">
+        <input type="search" id="arch-q" placeholder="🔍 ابحث في عنوان أو نص الوثيقة…" style="flex:1;min-width:160px;padding:6px 10px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.875rem">
+        <select id="arch-era-filter" style="padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.875rem">
           <option value="all">جميع الفترات الزمنية</option>
           <option value="pre1350">ما قبل 1350 هـ (أوائل القرن 14)</option>
           <option value="1350_1380">1350 - 1380 هـ</option>
           <option value="1380_1410">1380 - 1410 هـ</option>
           <option value="post1410">1410 هـ فصاعداً</option>
         </select>
-        <select id="arch-type-filter" style="padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.8rem">
+        <select id="arch-type-filter" style="padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.875rem">
           <option value="all">جميع أنواع الوثائق</option>
           <option value="doc">📜 صكوك ومخطوطات</option>
           <option value="photo">📷 صور تاريخية</option>
           <option value="letter">✉️ رسائل ومكاتبات</option>
         </select>
-        <select id="arch-sort" style="padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.8rem">
+        <select id="arch-sort" style="padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.875rem">
           <option value="asc">الأقدم تاريخاً أولاً</option>
           <option value="desc">الأحدث تاريخاً أولاً</option>
         </select>
@@ -7226,7 +7238,7 @@ function openFamilyArchive() {
       </div>
       ${canEdit() ? `
       <div style="display:flex;justify-content:flex-end;margin-top:12px">
-        <button type="button" class="fstats-btn" id="btn-add-archive" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.8rem">➕ إضافة وثيقة أو صورة للأرشيف</button>
+        <button type="button" class="fstats-btn" id="btn-add-archive" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.875rem">➕ إضافة وثيقة أو صورة للأرشيف</button>
       </div>` : ''}
     </div>
   `;
@@ -7521,8 +7533,8 @@ function openKioskMode() {
             ${elders.slice(0, 6).map(m => `
               <div style="background:rgba(15,23,42,.75);border:1px solid var(--gold);border-radius:12px;padding:14px;text-align:center">
                 <div style="font-size:1.15rem;font-weight:800;color:var(--gold)">${esc(m.full_name)}</div>
-                <div style="font-size:.82rem;color:#cbd5e1;margin-top:4px">${T('genWord')} ${gen(m)} · ${m.is_alive === false ? ripText(m) : keepText(m)}</div>
-                <div style="font-size:.76rem;color:var(--mut);margin-top:4px">${esc(cityOf(m) || '—')}</div>
+                <div style="font-size:.875rem;color:#cbd5e1;margin-top:4px">${T('genWord')} ${gen(m)} · ${m.is_alive === false ? ripText(m) : keepText(m)}</div>
+                <div style="font-size:.875rem;color:var(--mut);margin-top:4px">${esc(cityOf(m) || '—')}</div>
               </div>
             `).join('')}
           </div>
@@ -7541,7 +7553,7 @@ function openKioskMode() {
               <div style="background:rgba(15,23,42,.8);border:1.5px solid var(--gold);border-radius:12px;padding:16px;text-align:start;display:flex;justify-content:space-between;align-items:center">
                 <div>
                   <h3 style="font-size:1.25rem;color:#fff;margin:0 0 6px 0">${esc(e.title)}</h3>
-                  <div style="font-size:.9rem;color:#cbd5e1">📅 ${new Date(e.event_date).toLocaleDateString(dloc('ar-SA'))} · ${esc(e.location_name || 'المقر الرئيسي')}</div>
+                  <div style="font-size:.9rem;color:#cbd5e1">📅 ${dayBoth(e.event_date)} · ${esc(e.location_name || 'المكان لم يُحدد')}</div>
                 </div>
                 <span style="font-size:2rem">💌</span>
               </div>
@@ -7722,7 +7734,7 @@ function openFamilyBook(activeTab = 'births') {
       </div>
 
       <div style="display:flex;gap:8px;align-items:center;margin:4px 0">
-        <input type="search" id="fbook-q" placeholder="🔍 تصفية وبحث في السجل الحالي…" style="flex:1;padding:6px 10px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.82rem">
+        <input type="search" id="fbook-q" placeholder="🔍 تصفية وبحث في السجل الحالي…" style="flex:1;padding:6px 10px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.875rem">
       </div>
 
       <div id="fbook-content"></div>
@@ -7846,7 +7858,7 @@ function openFamilyBook(activeTab = 'births') {
 
     return `
       ${topFams.length ? `
-        <div style="background:rgba(245,158,11,.08);border:1px solid var(--gold);border-radius:8px;padding:8px 12px;margin-bottom:8px;font-size:.78rem">
+        <div style="background:rgba(245,158,11,.08);border:1px solid var(--gold);border-radius:8px;padding:8px 12px;margin-bottom:8px;font-size:.875rem">
           🏛️ <b>أبرز العائلات والقبائل المصاهرة لأسرة آل مطارد:</b> ${topFams.map(([f, c]) => `${esc(f)} (${c})`).join(' · ')}
         </div>
       ` : ''}
@@ -7872,7 +7884,7 @@ function openFamilyBook(activeTab = 'births') {
                   <td>${i + 1}</td>
                   <td><b>${husband ? nameBtn(husband) : '—'}</b></td>
                   <td>${esc(w.full_name)}</td>
-                  <td><span class="bd" style="background:rgba(56,189,248,.12);border:1px solid #38bdf8;color:#38bdf8;padding:2px 8px;border-radius:99px;font-size:.72rem">${esc(w.family_name || 'غير محددة')}</span></td>
+                  <td><span class="bd" style="background:rgba(56,189,248,.12);border:1px solid #38bdf8;color:#38bdf8;padding:2px 8px;border-radius:99px;font-size:.875rem">${esc(w.family_name || 'غير محددة')}</span></td>
                   <td>${w.marriage_status === 'divorced' ? '<span style="color:#f87171">زوجة سابقة (طلاق)</span>' : '<span style="color:#34d399">زواج قائم</span>'}</td>
                   <td>${kids.length ? `${kids.length} أبناء (${kids.map(k => esc(k.first || k.full_name.split(' ')[0])).join('، ')})` : '—'}</td>
                 </tr>
@@ -7924,12 +7936,12 @@ function renderDuaCards(list, sampleDua) {
       <div class="dua-card">
         <div style="display:flex;justify-content:space-between;align-items:flex-start">
           <div class="dua-card-title">${nameBtn(m)}</div>
-          <span class="bd" style="background:rgba(52,211,153,.15);border:1px solid #34d399;color:#34d399;padding:2px 8px;border-radius:99px;font-size:.7rem">${T('genWord')} ${gen(m)}</span>
+          <span class="bd" style="background:rgba(52,211,153,.15);border:1px solid #34d399;color:#34d399;padding:2px 8px;border-radius:99px;font-size:.875rem">${T('genWord')} ${gen(m)}</span>
         </div>
         <div class="dua-card-chain">
           <b>النسب:</b> ${esc(chainNames)}
         </div>
-        <div style="font-size:.76rem;color:var(--mut)">
+        <div style="font-size:.875rem;color:var(--mut)">
           📅 تاريخ/سنة الوفاة: <b>${esc(dDate)}</b> ${cityOf(m) ? `· 📍 ${esc(cityOf(m))}` : ''}
         </div>
         <div class="dua-text-box">
@@ -7979,14 +7991,14 @@ function openDuaMemorial() {
       <div class="dua-banner">
         <div style="font-size:1.6rem;margin-bottom:4px">🤲</div>
         <h2 style="font-size:1.3rem;margin:0 0 6px 0;font-weight:800">«إِذَا مَاتَ ابْنُ آدَمَ انْقَطَعَ عَمَلُهُ إِلَّا مِنْ ثَلَاثٍ... أَوْ وَلَدٍ صَالِحٍ يَدْعُو لَهُ»</h2>
-        <p style="font-size:.85rem;margin:0;line-height:1.6;opacity:.95">
+        <p style="font-size:.875rem;margin:0;line-height:1.6;opacity:.95">
           تذكير بالدعاء والصدقة والبر لأموات وأجداد أسرة آل مطارد - بنو عمرو الذين سبقونا بالإيمان<br>
           الشهر الهجري الحالي: <b>${HJ_MONTHS[curHijri.m - 1]} ${curHijri.y} هـ</b>
         </p>
       </div>
 
       <div style="display:flex;gap:8px;align-items:center;margin:4px 0">
-        <input type="search" id="dua-q" placeholder="🔍 ابحث بالاسم عن قريب أو جد متوفى…" style="flex:1;padding:6px 10px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.82rem">
+        <input type="search" id="dua-q" placeholder="🔍 ابحث بالاسم عن قريب أو جد متوفى…" style="flex:1;padding:6px 10px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.875rem">
       </div>
 
       <div class="dua-grid" id="dua-grid-box">
@@ -8087,7 +8099,7 @@ function openAnnualCalendar(viewYear = null, viewMonth = null) {
           <button type="button" class="btn ghost" id="btn-cal-next" style="padding:4px 10px">الشهر التالي ›</button>
         </div>
         <div style="display:flex;gap:6px">
-          <button type="button" class="btn ghost" id="btn-cal-today" style="padding:4px 10px;font-size:.78rem">اليوم</button>
+          <button type="button" class="btn ghost" id="btn-cal-today" style="padding:4px 10px;font-size:.875rem">اليوم</button>
         </div>
       </div>
 
@@ -8097,15 +8109,15 @@ function openAnnualCalendar(viewYear = null, viewMonth = null) {
       </div>
 
       <div style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:6px">
-        <b style="color:var(--gold);font-size:.85rem;display:block;margin-bottom:6px">🎉 مناسبات هذا الشهر (${events.length}):</b>
+        <b style="color:var(--gold);font-size:.875rem;display:block;margin-bottom:6px">🎉 مناسبات هذا الشهر (${events.length}):</b>
         ${events.length ? events.map(e => `
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:.82rem">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:.875rem">
             <div>
-              <b>${esc(e.title)}</b> · <span style="color:var(--mut)">📅 ${new Date(e.event_date).toLocaleDateString(dloc('ar-SA'))}</span>
+              <b>${esc(e.title)}</b> · <span style="color:var(--mut)">📅 ${dayBoth(e.event_date)}</span>
             </div>
             <button type="button" class="x" data-evopen="${esc(e.id)}" style="color:var(--gold)">التفاصيل ←</button>
           </div>
-        `).join('') : '<p class="sub" style="margin:0;font-size:.78rem">لا توجد اجتماعات عائلية مجدولة في هذا الشهر.</p>'}
+        `).join('') : '<p class="sub" style="margin:0;font-size:.875rem">لا توجد اجتماعات عائلية مجدولة في هذا الشهر.</p>'}
       </div>
     </div>
   `;
@@ -8169,7 +8181,7 @@ function openKidsMode(selectedMid = null) {
         <span style="font-size:2rem">🧒</span>
         <div>
           <b style="color:#facc15;font-size:1.2rem">وضع أبطال العائلة المبسط للأطفال</b>
-          <div style="font-size:.8rem;color:#cbd5e1">استكشف أسرتك وأجدادك وتعلّم شجرتك بأمتع طريقة!</div>
+          <div style="font-size:.875rem;color:#cbd5e1">استكشف أسرتك وأجدادك وتعلّم شجرتك بأمتع طريقة!</div>
         </div>
       </div>
       <button type="button" id="btn-kids-exit" style="background:rgba(239,68,68,.25);border:2px solid #ef4444;color:#fca5a5;border-radius:12px;padding:8px 18px;font-size:.9rem;font-weight:800;cursor:pointer">
@@ -8199,7 +8211,7 @@ function openKidsMode(selectedMid = null) {
         <div class="kids-card-avatar">🧔</div>
         <span class="kids-card-rel">أبي</span>
         <div class="kids-card-name">${father ? esc(father.full_name) : 'الجد المؤسس'}</div>
-        <div style="font-size:.78rem;color:#94a3b8;margin-top:4px">اضغط للتعرف على عائلته</div>
+        <div style="font-size:.875rem;color:#94a3b8;margin-top:4px">اضغط للتعرف على عائلته</div>
       </div>
 
       <!-- الجد -->
@@ -8207,7 +8219,7 @@ function openKidsMode(selectedMid = null) {
         <div class="kids-card-avatar">👴</div>
         <span class="kids-card-rel">جدي</span>
         <div class="kids-card-name">${grandfather ? esc(grandfather.full_name) : 'من كبار الأجداد'}</div>
-        <div style="font-size:.78rem;color:#94a3b8;margin-top:4px">فخرنا وتاريخنا</div>
+        <div style="font-size:.875rem;color:#94a3b8;margin-top:4px">فخرنا وتاريخنا</div>
       </div>
 
       <!-- الأبناء -->
@@ -8424,19 +8436,19 @@ function openWaAnnouncements(activeTplKey = 'meeting') {
         </div>
 
         <div style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px">
-          <b style="color:var(--gold);font-size:.85rem;display:block;margin-bottom:8px">📝 بيانات الرسالة:</b>
+          <b style="color:var(--gold);font-size:.875rem;display:block;margin-bottom:8px">📝 بيانات الرسالة:</b>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px" id="wa-form-inputs">
             ${tpl.fields.map(f => `
               <div>
-                <label for="${f.id}" style="font-size:.74rem;color:var(--mut)">${esc(f.label)}:</label>
-                <input type="text" id="${f.id}" value="${esc(f.val)}" style="width:100%;font-size:.82rem;padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt)">
+                <label for="${f.id}" style="font-size:.875rem;color:var(--mut)">${esc(f.label)}:</label>
+                <input type="text" id="${f.id}" value="${esc(f.val)}" style="width:100%;font-size:.875rem;padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt)">
               </div>
             `).join('')}
           </div>
         </div>
 
         <div>
-          <b style="color:var(--gold);font-size:.85rem;display:block;margin-bottom:6px">💬 معاينة مباشرة كما ستظهر في واتساب:</b>
+          <b style="color:var(--gold);font-size:.875rem;display:block;margin-bottom:6px">💬 معاينة مباشرة كما ستظهر في واتساب:</b>
           <div class="wa-preview-box">
             <div class="wa-bubble" id="wa-preview-text"></div>
           </div>
@@ -8556,7 +8568,7 @@ function showWomenDirectory() {
       const items = (r && r.items) || [];
       if (!items.length) { codesBox.innerHTML = '<p class="sub">لا توجد أكواد صادرة بعد — أصدر كوداً من ملف العضوة (زر «🔑 كود بوابة النساء»).</p>'; return; }
       codesBox.innerHTML = items.map(c => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)">
-        <span>${esc(c.member_name)} <small style="color:var(--mut)">· ${esc(new Date(c.issued_at).toLocaleDateString(dloc('ar-SA')))}${c.used_at ? ' · استُخدم' : ''}${c.revoked_at ? ' · ملغى' : ''}</small></span>
+        <span>${esc(c.member_name)} <small style="color:var(--mut)">· ${esc(dayBoth(c.issued_at))}${c.used_at ? ' · استُخدم' : ''}${c.revoked_at ? ' · ملغى' : ''}</small></span>
         ${c.revoked_at ? '' : `<button type="button" class="x" data-revoke-code="${esc(c.id)}" style="color:#f87171">إلغاء</button>`}
       </div>`).join('');
       codesBox.querySelectorAll('[data-revoke-code]').forEach(btn => btn.onclick = async () => {
@@ -8876,29 +8888,29 @@ function confirmRestoreBackup(bk) {
   if (!bk || !bk.data) return;
   if (S.role !== 'owner') { toast('الاستعادة المحلية للمالك فقط وبعد التحقق الثنائي'); return; }
   const count = bk.stats?.members || (bk.data.members || []).length;
-  const dateStr = new Date(bk.date).toLocaleString(dloc('ar-SA'));
+  const dateStr = logWhen(bk.date);
 
   const html = `
     <div style="display:flex;flex-direction:column;gap:12px;padding:4px 0">
       <div class="fstats-head">
-        <h2 style="color:#ef4444">⚠️ تأكيد استعادة النسخة الاحتياطية</h2>
+        <h2 style="color:#f87171">⚠️ تأكيد استعادة النسخة الاحتياطية</h2>
         <p class="sub">سيتم استبدال البيانات الحالية بالبيانات المحفوظة في هذه النسخة</p>
       </div>
 
-      <div style="background:rgba(239,68,68,.1);border:1.5px solid #ef4444;border-radius:10px;padding:14px;color:#fca5a5;font-size:.85rem;line-height:1.7">
+      <div style="background:rgba(239,68,68,.1);border:1.5px solid #ef4444;border-radius:10px;padding:14px;color:#fca5a5;font-size:.875rem;line-height:1.7">
         <b>تفاصيل النسخة المختارة:</b><br>
         📅 تاريخ النسخة: <b>${dateStr}</b><br>
         👥 عدد أفراد الأسرة: <b>${count} ${fardW(count)}</b><br>
         💍 عدد الزوجات: <b>${bk.stats?.wives || (bk.data.wives || []).length}</b><br>
         🎉 عدد المناسبات: <b>${bk.stats?.events || (bk.data.events || []).length}</b><br>
-        <div style="margin-top:8px;border-top:1px dashed rgba(239,68,68,.4);padding-top:6px;font-size:.78rem">
+        <div style="margin-top:8px;border-top:1px dashed rgba(239,68,68,.4);padding-top:6px;font-size:.875rem">
           تنبيه: يُنصح بالتأكد قبل الاسترجاع. سيتم حفظ الحالة الحالية كنسخة تلقائية قبل التبديل.<br>
           ⚠️ هذه استعادة محلية مؤقتة — تُفقد عند إعادة تحميل الصفحة. للاستعادة الدائمة استخدم «لقطات القاعدة» من سجل النسخ.
         </div>
       </div>
 
       <div style="display:flex;gap:8px;margin-top:8px">
-        <button type="button" id="btn-do-restore" style="flex:1;background:#ef4444;color:#fff;border:none;border-radius:8px;padding:10px;font-weight:800;font-size:.9rem;cursor:pointer">
+        <button type="button" id="btn-do-restore" style="flex:1;background:#dc2626;color:#fff;border:none;border-radius:8px;padding:10px;font-weight:800;font-size:.9rem;cursor:pointer">
           ↺ تأكيد الاستعادة والرجوع للبيانات
         </button>
         <button type="button" class="btn ghost" id="btn-cancel-restore" style="padding:10px 16px">
@@ -8945,13 +8957,13 @@ function openBackupsManager() {
       </div>
 
       <div style="display:flex;gap:8px;align-items:center;margin:4px 0;padding:10px;border:1px solid var(--gold);border-radius:10px">
-        <span style="flex:1;font-size:.82rem;line-height:1.6">📸 <b>لقطات القاعدة</b> — استعادة دائمة تُحفظ في القاعدة (مع لقطة «قبل الاستعادة» تلقائياً).</span>
-        <button type="button" class="btn" id="btn-db-snaps" style="font-size:.78rem;padding:6px 12px">فتح لقطات القاعدة</button>
+        <span style="flex:1;font-size:.875rem;line-height:1.6">📸 <b>لقطات القاعدة</b> — استعادة دائمة تُحفظ في القاعدة (مع لقطة «قبل الاستعادة» تلقائياً).</span>
+        <button type="button" class="btn" id="btn-db-snaps" style="font-size:.875rem;padding:6px 12px">فتح لقطات القاعدة</button>
       </div>
       ${!local ? '' : `
       <div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0">
-        <span style="font-size:.82rem;color:var(--gold);font-weight:700">النسخ المحفوظة (${list.length} / ${MAX_AUTO_BACKUPS}):</span>
-        <button type="button" class="btn" id="btn-create-manual-bk" style="font-size:.78rem;padding:6px 12px;background:var(--gold);color:#1c1204;font-weight:700">
+        <span style="font-size:.875rem;color:var(--gold);font-weight:700">النسخ المحفوظة (${list.length} / ${MAX_AUTO_BACKUPS}):</span>
+        <button type="button" class="btn" id="btn-create-manual-bk" style="font-size:.875rem;padding:6px 12px;background:var(--gold);color:#1c1204;font-weight:700">
           ➕ إنشاء نسخة فورية الآن
         </button>
       </div>
@@ -8964,14 +8976,14 @@ function openBackupsManager() {
                 #${i + 1} · نسخة ${bk.is_manual ? 'يدوية' : 'تلقائية يومية'}
               </div>
               <div class="backup-meta">
-                📅 ${new Date(bk.date).toLocaleString(dloc('ar-SA'))} · 👥 ${bk.stats.members} ${fardW(bk.stats.members)} · 💍 ${bk.stats.wives} زوجات · 🎉 ${bk.stats.events} مناسبات
+                📅 ${logWhen(bk.date)} · 👥 ${bk.stats.members} ${fardW(bk.stats.members)} · 💍 ${bk.stats.wives} زوجات · 🎉 ${bk.stats.events} مناسبات
               </div>
             </div>
             <div style="display:flex;gap:6px">
-              ${S.role !== 'owner' ? '' : `<button type="button" class="btn" data-restore-bk="${esc(bk.id)}" style="background:#0284c7;color:#fff;padding:4px 10px;font-size:.75rem;border-radius:6px;font-weight:700">
+              ${S.role !== 'owner' ? '' : `<button type="button" class="btn" data-restore-bk="${esc(bk.id)}" style="background:#0284c7;color:#fff;padding:4px 10px;font-size:.875rem;border-radius:6px;font-weight:700">
                 ↺ استعادة
               </button>`}
-              <button type="button" class="btn ghost" data-dl-bk="${esc(bk.id)}" style="padding:4px 8px;font-size:.75rem">
+              <button type="button" class="btn ghost" data-dl-bk="${esc(bk.id)}" style="padding:4px 8px;font-size:.875rem">
                 📥 تحميل JSON
               </button>
             </div>
@@ -9205,9 +9217,9 @@ function openDataQualityDashboard() {
       </div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0">
-        <b style="font-size:.85rem;color:var(--gold)">قائمة الملاحظات والحلول الفورية:</b>
+        <b style="font-size:.875rem;color:var(--gold)">قائمة الملاحظات والحلول الفورية:</b>
         ${ed && autoN ? `
-          <button type="button" class="btn" id="btn-fix-all-dq" style="background:#047857;color:#fff;font-size:.76rem;padding:6px 14px;border-radius:6px;font-weight:700">
+          <button type="button" class="btn" id="btn-fix-all-dq" style="background:#047857;color:#fff;font-size:.875rem;padding:6px 14px;border-radius:6px;font-weight:700">
             ⚡ إصلاح الكل بنقرة واحدة
           </button>
         ` : ''}
@@ -9217,10 +9229,10 @@ function openDataQualityDashboard() {
         ${issues.length ? issues.map((iss, i) => `
           <div class="dq-issue-item">
             <div>
-              <span class="bd" style="background:rgba(245,158,11,.15);border:1px solid var(--gold);color:var(--gold);padding:2px 8px;border-radius:99px;font-size:.7rem">
+              <span class="bd" style="background:rgba(245,158,11,.15);border:1px solid var(--gold);color:var(--gold);padding:2px 8px;border-radius:99px;font-size:.875rem">
                 ${iss.icon} ${iss.typeName}
               </span>
-              <div style="font-size:.84rem;color:#e2e8f0;margin-top:4px">${esc(iss.desc)}</div>
+              <div style="font-size:.875rem;color:#e2e8f0;margin-top:4px">${esc(iss.desc)}</div>
             </div>
             ${ed || (iss.form && canMember(iss.form)) ? `<button type="button" class="dq-fix-btn" data-fix-idx="${i}">
               ${iss.form ? '✏️' : '⚡'} ${esc(iss.fixLabel)}
@@ -9230,7 +9242,7 @@ function openDataQualityDashboard() {
           <div style="background:rgba(16,185,129,.1);border:1.5px solid #10b981;border-radius:10px;padding:24px;text-align:center;color:#6ee7b7">
             <div style="font-size:2.2rem;margin-bottom:6px">✓</div>
             <b style="font-size:1.1rem">ممتاز! جودة بيانات الشجرة 100%</b>
-            <div style="font-size:.82rem;margin-top:4px;color:#a7f3d0">لا توجد أسماء مكررة أو روابط متعارضة في شجرة العائلة حالياً.</div>
+            <div style="font-size:.875rem;margin-top:4px;color:#a7f3d0">لا توجد أسماء مكررة أو روابط متعارضة في شجرة العائلة حالياً.</div>
           </div>
         `}
       </div>
@@ -9393,23 +9405,23 @@ function openCsvImportModal() {
       <div class="import-dropzone" id="csv-drop-zone" tabindex="0" role="button">
         <span style="font-size:2rem">📁</span>
         <div style="font-weight:700;color:#fff;margin-top:6px">اسحب وأفلت ملف CSV هنا أو اضغط للاختيار</div>
-        <div style="font-size:.76rem;color:var(--mut);margin-top:4px">يدعم صيغ .csv و .txt وملفات الإكسل المصدرة كـ CSV</div>
+        <div style="font-size:.875rem;color:var(--mut);margin-top:4px">يدعم صيغ .csv و .txt وملفات الإكسل المصدرة كـ CSV</div>
         <input type="file" id="csv-file-input" accept=".csv,.txt" style="display:none">
       </div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0">
-        <button type="button" class="btn ghost" id="btn-dl-template" style="font-size:.75rem;padding:4px 10px">
+        <button type="button" class="btn ghost" id="btn-dl-template" style="font-size:.875rem;padding:4px 10px">
           📄 تحميل قالب CSV النموذجي
         </button>
-        <button type="button" class="btn ghost" id="btn-paste-csv" style="font-size:.75rem;padding:4px 10px">
+        <button type="button" class="btn ghost" id="btn-paste-csv" style="font-size:.875rem;padding:4px 10px">
           📋 لصق نص CSV يدوياً
         </button>
       </div>
 
       <div id="import-preview-area" style="display:none">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
-          <b style="font-size:.85rem;color:var(--gold)" id="import-count-lbl">معاينة الأفراد الجدد (0):</b>
-          <button type="button" class="btn" id="btn-do-import" style="background:#047857;color:#fff;font-size:.8rem;padding:6px 16px;border-radius:6px;font-weight:700">
+          <b style="font-size:.875rem;color:var(--gold)" id="import-count-lbl">معاينة الأفراد الجدد (0):</b>
+          <button type="button" class="btn" id="btn-do-import" style="background:#047857;color:#fff;font-size:.875rem;padding:6px 16px;border-radius:6px;font-weight:700">
             ✓ تأكيد استيراد الأفراد المحددين
           </button>
         </div>
@@ -9523,7 +9535,7 @@ function openCsvImportModal() {
     tbody.innerHTML = parsedCandidates.map((c, idx) => `
       <tr style="${c.dup_id || c.twice || c.blocked ? 'opacity:.75;background:rgba(239,68,68,.08)' : ''}">
         <td><input type="checkbox" data-c-idx="${idx}" aria-label="${esc(c.full_name)}" ${c.selected ? 'checked' : ''}${c.blocked || c.done ? ' disabled' : ''}></td>
-        <td><b>${esc(c.full_name)}</b> ${c.done ? '<span style="color:#34d399;font-size:.7rem">✓ حُفظ</span>' : c.dup_id ? '<span style="color:#f87171;font-size:.7rem">(مسجل لهذا الأب من قبل)</span>' : c.twice ? '<span style="color:#f87171;font-size:.7rem">(مكرر في الملف)</span>' : c.is_duplicate ? '<span style="color:#fbbf24;font-size:.7rem">(الاسم نفسه مسجل لأب آخر)</span>' : ''}</td>
+        <td><b>${esc(c.full_name)}</b> ${c.done ? '<span style="color:#34d399;font-size:.875rem">✓ حُفظ</span>' : c.dup_id ? '<span style="color:#f87171;font-size:.875rem">(مسجل لهذا الأب من قبل)</span>' : c.twice ? '<span style="color:#f87171;font-size:.875rem">(مكرر في الملف)</span>' : c.is_duplicate ? '<span style="color:#fbbf24;font-size:.875rem">(الاسم نفسه مسجل لأب آخر)</span>' : ''}</td>
         <td>${esc(c.father_name || 'غير محدد')}${c.father_note ? `<br><small style="color:${c.blocked ? '#fbbf24' : '#34d399'}">${esc(c.father_note)}</small>` : ''}</td>
         <td>${isFemale(c) ? 'أنثى' : 'ذكر'}</td>
         <td>${esc(c.city)}</td>
@@ -9711,8 +9723,8 @@ function renderDescendantsTreeHtml(m) {
         <div style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer" data-m04="alt-charts" data-m04-id="${esc(person.id)}" data-m04-kind="descendants">
           <span style="font-size:1.1rem">${isFemale(person) ? '🌸' : '🌿'}</span>
           <b style="color:${depth === 0 ? 'var(--gold)' : '#fff'};font-size:.88rem">${esc(person.full_name)}</b>
-          <span class="bd" style="font-size:.68rem">الجيل ${gen(person)}</span>
-          ${children.length ? `<span style="font-size:.7rem;color:var(--mut)">(${children.length} أبناء)</span>` : ''}
+          <span class="bd" style="font-size:.875rem">الجيل ${gen(person)}</span>
+          ${children.length ? `<span style="font-size:.875rem;color:var(--mut)">(${children.length} أبناء)</span>` : ''}
         </div>
         ${children.length ? `
           <div style="margin-top:4px">
@@ -9755,9 +9767,9 @@ function openAlternativeCharts(memberId = null, chartType = 'fan') {
         </div>
 
         <div style="display:flex;gap:6px;align-items:center">
-          <button type="button" class="fstats-btn" id="btn-alt-wide" style="padding:5px 12px;font-size:.78rem">${$('#profile').classList.contains('wide') ? '↩ عرض عادي' : '⛶ ملء الشاشة'}</button>
-          <label style="font-size:.8rem;color:var(--gold);font-weight:700">الفرد:</label>
-          <select id="alt-chart-mem-sel" style="padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.8rem">
+          <button type="button" class="fstats-btn" id="btn-alt-wide" style="padding:5px 12px;font-size:.875rem">${$('#profile').classList.contains('wide') ? '↩ عرض عادي' : '⛶ ملء الشاشة'}</button>
+          <label style="font-size:.875rem;color:var(--gold);font-weight:700">الفرد:</label>
+          <select id="alt-chart-mem-sel" style="padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.875rem">
             ${S.members.filter(m => !m.name_masked).map(m => `
               <option value="${esc(m.id)}" ${m.id === member.id ? 'selected' : ''}>${esc(m.full_name)} (${T('genWord')} ${gen(m)})</option>
             `).join('')}
@@ -9807,7 +9819,7 @@ let _netReset = null, _netAbort = null;
 function showNetError(msg) {
   if (_netAnimId) { cancelAnimationFrame(_netAnimId); _netAnimId = null; }
   const box = $('#net-box');
-  if (box) box.innerHTML = `<div style="padding:28px 16px;text-align:center;color:var(--gold);font-size:.92rem;line-height:1.9">⚠️ تعذر رسم شبكة العلاقات<br><span style="font-size:.78rem;color:var(--mut)">${esc(String(msg || 'خطأ غير معروف'))}</span><br><span style="font-size:.74rem;color:var(--mut)">أغلق اللوحة وأعد فتحها، أو أبلغ المالك بالرسالة أعلاه.</span></div>`;
+  if (box) box.innerHTML = `<div style="padding:28px 16px;text-align:center;color:var(--gold);font-size:.92rem;line-height:1.9">⚠️ تعذر رسم شبكة العلاقات<br><span style="font-size:.875rem;color:var(--mut)">${esc(String(msg || 'خطأ غير معروف'))}</span><br><span style="font-size:.875rem;color:var(--mut)">أغلق اللوحة وأعد فتحها، أو أبلغ المالك بالرسالة أعلاه.</span></div>`;
 }
 function initNetworkCanvas(focalId, _retried) {
   const box = $('#net-box');
@@ -10224,20 +10236,20 @@ function openNetworkGraph(focalId) {
 
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-          <label style="font-size:.8rem;color:var(--gold);font-weight:700">المركز:</label>
-          <select id="net-focal-sel" style="padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.8rem">
+          <label style="font-size:.875rem;color:var(--gold);font-weight:700">المركز:</label>
+          <select id="net-focal-sel" style="padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.875rem">
             ${S.members.filter(m => !m.name_masked).map(m => `
               <option value="${esc(m.id)}" ${m.id === focal.id ? 'selected' : ''}>${esc(m.full_name)} (${T('genWord')} ${gen(m)})</option>
             `).join('')}
           </select>
-          <select id="net-depth-sel" style="padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.8rem">
+          <select id="net-depth-sel" style="padding:6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--txt);font-size:.875rem">
             <option value="2">درجتا قرابة (مباشرة)</option>
             <option value="3" selected>3 درجات قرابة (فرع موسع)</option>
             <option value="all">الفرع بالكامل</option>
           </select>
         </div>
 
-        <div style="display:flex;gap:8px;align-items:center;font-size:.78rem">
+        <div style="display:flex;gap:8px;align-items:center;font-size:.875rem">
           <label style="display:flex;align-items:center;gap:3px;cursor:pointer">
             <input type="checkbox" id="net-chk-parent" checked> <span style="color:#f59e0b">🟡 بنوة ونسب</span>
           </label>
@@ -10247,7 +10259,7 @@ function openNetworkGraph(focalId) {
           <label style="display:flex;align-items:center;gap:3px;cursor:pointer">
             <input type="checkbox" id="net-chk-sibling" checked> <span style="color:#38bdf8">🔵 إخوة وأشقاء</span>
           </label>
-          <button id="net-export-btn" class="fstats-btn" style="padding:4px 8px;font-size:.75rem">📸 حفظ صورة</button>
+          <button id="net-export-btn" class="fstats-btn" style="padding:4px 8px;font-size:.875rem">📸 حفظ صورة</button>
         </div>
       </div>
 
@@ -10367,7 +10379,7 @@ function updateFilterBanner() {
   const label = isDesc ? `🌿 تصفية النسل فقط لـ: <b>${esc(name)}</b> (${count} ${fardW(count)})` : `📜 تصفية خط الأسلاف لـ: <b>${esc(name)}</b> (${Math.max(0, count - 1)} من الآباء والأجداد)`;
   banner.innerHTML = `
     <span>${label}</span>
-    <button type="button" id="tree-filter-clear-btn" style="background:#ef4444;color:#fff;border:none;border-radius:14px;padding:3px 12px;font-size:.78rem;cursor:pointer;font-weight:700">✕ إلغاء التصفية</button>
+    <button type="button" id="tree-filter-clear-btn" style="background:#dc2626;color:#fff;border:none;border-radius:14px;padding:3px 12px;font-size:.875rem;cursor:pointer;font-weight:700">✕ إلغاء التصفية</button>
   `;
   banner.style.display = 'flex';
   const clearBtn = $('#tree-filter-clear-btn');
@@ -10418,24 +10430,24 @@ function openAncestorsDescendantsModal(selectedId) {
             <div>
               <div style="font-size:1.6rem">🌿</div>
               <b style="color:#10b981;display:block">عرض النسل فقط</b>
-              <p style="font-size:.76rem;color:var(--mut);margin:4px 0">يُظهر هذا الفرد وجميع ذريته (${descCount} ${fardW(descCount)} من الأبناء والأحفاد)</p>
+              <p style="font-size:.875rem;color:var(--mut);margin:4px 0">يُظهر هذا الفرد وجميع ذريته (${descCount} ${fardW(descCount)} من الأبناء والأحفاد)</p>
             </div>
-            <button type="button" id="anc-desc-btn-desc" class="fstats-btn" style="background:#047857;border-color:#047857;color:#fff;font-weight:700;padding:6px 10px;font-size:.82rem">تطبيق عرض النسل ←</button>
+            <button type="button" id="anc-desc-btn-desc" class="fstats-btn" style="background:#047857;border-color:#047857;color:#fff;font-weight:700;padding:6px 10px;font-size:.875rem">تطبيق عرض النسل ←</button>
           </div>
 
           <div style="background:rgba(59,130,246,.1);border:1.5px solid #3b82f6;border-radius:10px;padding:12px;text-align:center;display:flex;flex-direction:column;justify-content:space-between;gap:8px">
             <div>
               <div style="font-size:1.6rem">📜</div>
               <b style="color:#3b82f6;display:block">عرض الأسلاف فقط</b>
-              <p style="font-size:.76rem;color:var(--mut);margin:4px 0">يُظهر خط الآباء والأجداد المباشرين صعوداً حتى المؤسس (${ancCount} أجيال)</p>
+              <p style="font-size:.875rem;color:var(--mut);margin:4px 0">يُظهر خط الآباء والأجداد المباشرين صعوداً حتى المؤسس (${ancCount} أجيال)</p>
             </div>
-            <button type="button" id="anc-desc-btn-anc" class="fstats-btn" style="background:#3b82f6;border-color:#3b82f6;color:#fff;font-weight:700;padding:6px 10px;font-size:.82rem">تطبيق عرض الأسلاف ←</button>
+            <button type="button" id="anc-desc-btn-anc" class="fstats-btn" style="background:#3b82f6;border-color:#3b82f6;color:#fff;font-weight:700;padding:6px 10px;font-size:.875rem">تطبيق عرض الأسلاف ←</button>
           </div>
         </div>
 
         ${S.filterMode ? `
           <div style="margin-top:10px;text-align:center">
-            <button type="button" id="anc-desc-btn-reset" style="background:#ef4444;border:none;border-radius:8px;color:#fff;padding:8px 16px;font-weight:700;font-size:.85rem;cursor:pointer">
+            <button type="button" id="anc-desc-btn-reset" style="background:#dc2626;border:none;border-radius:8px;color:#fff;padding:8px 16px;font-weight:700;font-size:.875rem;cursor:pointer">
               ✕ إلغاء التصفية الحالية وعرض الشجرة بالكامل
             </button>
           </div>
@@ -10562,13 +10574,13 @@ function openSetMeModal() {
       ${currentMe ? `
         <div style="background:rgba(245,158,11,.1);border:1.5px solid var(--gold);border-radius:10px;padding:12px;margin:12px 0;display:flex;align-items:center;justify-content:space-between;gap:8px">
           <div>
-            <div style="font-size:.78rem;color:var(--gold);font-weight:700">موقعك المسجل حالياً:</div>
+            <div style="font-size:.875rem;color:var(--gold);font-weight:700">موقعك المسجل حالياً:</div>
             <b style="font-size:1rem;color:#f8fafc">${esc(triName(currentMe))}</b>
-            <div style="font-size:.75rem;color:var(--mut)">الجيل ${gen(currentMe)} · ${esc(cityOf(currentMe) || 'العائلة')}</div>
+            <div style="font-size:.875rem;color:var(--mut)">الجيل ${gen(currentMe)} · ${esc(cityOf(currentMe) || 'العائلة')}</div>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px">
-            <button type="button" id="me-btn-center-now" class="fstats-btn" style="padding:6px 12px;font-size:.8rem;font-weight:700">🎯 تمركز الآن</button>
-            <button type="button" id="me-btn-lin" class="fstats-btn" aria-pressed="${linOn()}" style="padding:6px 12px;font-size:.8rem;font-weight:700">${linOn() ? '✨ إطفاء نسبي الذهبي' : '✨ أبرز نسبي الذهبي'}</button>
+            <button type="button" id="me-btn-center-now" class="fstats-btn" style="padding:6px 12px;font-size:.875rem;font-weight:700">🎯 تمركز الآن</button>
+            <button type="button" id="me-btn-lin" class="fstats-btn" aria-pressed="${linOn()}" style="padding:6px 12px;font-size:.875rem;font-weight:700">${linOn() ? '✨ إطفاء نسبي الذهبي' : '✨ أبرز نسبي الذهبي'}</button>
           </div>
         </div>
       ` : ''}
@@ -10579,7 +10591,7 @@ function openSetMeModal() {
         </label>
         <button type="button" id="me-btn-cascade" class="fstats-btn" style="width:100%;margin-bottom:8px;padding:8px;font-weight:700">🌳 اختر بالتسلسل من الشجرة (بلا كتابة)</button>
         <input type="text" id="me-search-input" placeholder="اكتب اسمك للبحث السريع..." style="width:100%;padding:8px 12px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.88rem;box-sizing:border-box;margin-bottom:8px">
-        <select id="me-member-sel" size="6" style="width:100%;padding:6px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.85rem;box-sizing:border-box">
+        <select id="me-member-sel" size="6" style="width:100%;padding:6px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.875rem;box-sizing:border-box">
           ${S.members.filter(m => !m.name_masked).map(m => `
             <option value="${esc(m.id)}" ${currentMe && m.id === currentMe.id ? 'selected' : ''}>${esc(triGenLabel(m))}</option>
           `).join('')}
@@ -10587,11 +10599,11 @@ function openSetMeModal() {
       </div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:16px;flex-wrap:wrap">
-        <button type="button" id="me-btn-save" class="fstats-btn" style="background:var(--gold);color:#0f172a;font-weight:700;padding:8px 18px;font-size:.85rem">
+        <button type="button" id="me-btn-save" class="fstats-btn" style="background:var(--gold);color:#0f172a;font-weight:700;padding:8px 18px;font-size:.875rem">
           💾 حفظ وتوسيط الشجرة عليّ
         </button>
         ${currentMe ? `
-          <button type="button" id="me-btn-clear" style="background:transparent;border:1px solid #ef4444;color:#ef4444;border-radius:8px;padding:6px 12px;font-size:.8rem;cursor:pointer">
+          <button type="button" id="me-btn-clear" style="background:transparent;border:1px solid #ef4444;color:#f87171;border-radius:8px;padding:6px 12px;font-size:.875rem;cursor:pointer">
             إلغاء هويتي المسجلة
           </button>
         ` : ''}
@@ -10857,10 +10869,10 @@ function renderDirCard(m) {
   const hit = S.hit?.has(m.id);
   return `
     <div class="dir-card${hit ? ' hit' : ''}${isMe ? ' me-highlight' : ''}" data-p="${esc(m.id)}" tabindex="0" role="button">
-      ${photo && !livingHidden(m) ? `<img class="gimg2" src="${esc(photo)}" alt="" style="width:38px;height:38px;border-radius:50%;object-fit:cover;border:1.5px solid var(--gold)">` : `<div style="width:38px;height:38px;border-radius:50%;background:rgba(245,158,11,.15);color:var(--gold);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem">${isFemale(m) ? '👧' : '👤'}</div>`}
+      ${photo && !livingHidden(m) ? `<img class="gimg2" src="${esc(photo)}" alt="" style="width:38px;height:38px;border-radius:50%;object-fit:cover;border:1.5px solid var(--gold)">` : `<div style="width:38px;height:38px;border-radius:50%;background:rgba(245,158,11,.15);color:var(--gold);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.875rem">${isFemale(m) ? '👧' : '👤'}</div>`}
       <div style="flex:1;min-width:0">
         <b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.88rem;color:var(--txt)">${esc(cardName(m))}</b>${_dirLineage.get(m.id) ? `<small class="dir-lin">${esc(_dirLineage.get(m.id))}</small>` : ''}${officeBadgeHtml(m)}
-        <div style="font-size:.72rem;color:var(--mut);display:flex;gap:6px;align-items:center;margin-top:2px;flex-wrap:wrap">
+        <div style="font-size:.875rem;color:var(--mut);display:flex;gap:6px;align-items:center;margin-top:2px;flex-wrap:wrap">
           <span style="color:var(--gold)">${T('genWord')} ${gen(m)}</span>
           ${cityOf(m) && !livingHidden(m) ? `<span>· 📍 ${esc(cityOf(m))}</span>` : ''}
           ${isDead ? `<span style="color:#94a3b8">· ${ripText(m)}</span>` : `<span style="color:#10b981">· ${isFemale(m) ? 'حية' : 'حي'}</span>`}
@@ -11083,9 +11095,9 @@ function openBranchTreesModal() {
       </div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin:12px 0 8px 0">
-        <span style="font-size:.85rem;color:var(--gold);font-weight:700">فروع العائلة الكبرى (${branches.length} فروع):</span>
+        <span style="font-size:.875rem;color:var(--gold);font-weight:700">فروع العائلة الكبرى (${branches.length} فروع):</span>
         <div style="display:flex;gap:6px">
-          <button type="button" id="bmodal-toggle-all" class="fstats-btn" style="padding:4px 10px;font-size:.75rem">${S.hiddenBranches.size ? 'إظهار الكل' : 'إخفاء الكل'}</button>
+          <button type="button" id="bmodal-toggle-all" class="fstats-btn" style="padding:4px 10px;font-size:.875rem">${S.hiddenBranches.size ? 'إظهار الكل' : 'إخفاء الكل'}</button>
         </div>
       </div>
 
@@ -11097,15 +11109,15 @@ function openBranchTreesModal() {
             <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,.85);border:1.5px solid ${isHidden ? 'var(--line)' : 'var(--gold)'};border-radius:10px;padding:10px 14px;gap:10px">
               <div>
                 <b style="font-size:.95rem;color:${isHidden ? 'var(--mut)' : '#f8fafc'}">${esc(b.name)}</b>
-                <div style="font-size:.75rem;color:var(--mut);margin-top:2px">
+                <div style="font-size:.875rem;color:var(--mut);margin-top:2px">
                   رأس الفرع: ${esc(b.root.full_name)} · 👥 ${totalInBranch} ${fardW(totalInBranch)}
                 </div>
               </div>
               <div style="display:flex;gap:8px;align-items:center">
-                <button type="button" class="fstats-btn" data-isolate-branch="${esc(b.id)}" style="padding:4px 10px;font-size:.75rem;background:rgba(245,158,11,.15);border-color:var(--gold);color:var(--gold)">
+                <button type="button" class="fstats-btn" data-isolate-branch="${esc(b.id)}" style="padding:4px 10px;font-size:.875rem;background:rgba(245,158,11,.15);border-color:var(--gold);color:var(--gold)">
                   عزل هذا الفرع فقط
                 </button>
-                <label style="display:flex;align-items:center;gap:4px;cursor:pointer;font-size:.8rem;color:${isHidden ? '#ef4444' : '#10b981'};font-weight:700">
+                <label style="display:flex;align-items:center;gap:4px;cursor:pointer;font-size:.875rem;color:${isHidden ? '#ef4444' : '#10b981'};font-weight:700">
                   <input type="checkbox" data-modal-branch-toggle="${esc(b.id)}" ${isHidden ? '' : 'checked'}>
                   <span>${isHidden ? 'مخفي' : 'ظاهر'}</span>
                 </label>
@@ -11181,7 +11193,7 @@ function openSiblingReorderModal(selectedParentId) {
       </div>
 
       <div style="margin:12px 0">
-        <label style="font-size:.82rem;font-weight:700;color:var(--gold);display:block;margin-bottom:6px">اختر الأسرة (الوالد):</label>
+        <label style="font-size:.875rem;font-weight:700;color:var(--gold);display:block;margin-bottom:6px">اختر الأسرة (الوالد):</label>
         <select id="reorder-parent-sel" style="width:100%;padding:8px 12px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.88rem">
           ${eligibleParents.map(p => `
             <option value="${esc(p.id)}" ${p.id === parentId ? 'selected' : ''}>
@@ -11191,7 +11203,7 @@ function openSiblingReorderModal(selectedParentId) {
         </select>
       </div>
 
-      <div style="font-size:.78rem;color:var(--mut);margin-bottom:6px">
+      <div style="font-size:.875rem;color:var(--mut);margin-bottom:6px">
         💡 اسحب العنصر للأعلى/الأسفل لتغيير موقعه، أو استخدم أسهم الترتيب السريع (⬆️ ⬇️):
       </div>
 
@@ -11202,7 +11214,7 @@ function openSiblingReorderModal(selectedParentId) {
             <span class="dnd-rank">#${idx + 1}</span>
             <div style="flex:1;min-width:0">
               <b style="display:block;font-size:.9rem;color:#f8fafc">${esc(cardName(child))}</b>
-              <div style="font-size:.73rem;color:var(--mut)">
+              <div style="font-size:.875rem;color:var(--mut)">
                 ${isFemale(child) ? '👧 أنثى' : '👦 ذكر'}
                 ${child.birth_year_text ? ` · مواليد ${esc(child.birth_year_text)}` : ''}
               </div>
@@ -11244,7 +11256,7 @@ function openSiblingReorderModal(selectedParentId) {
         <span class="dnd-rank">#${idx + 1}</span>
         <div style="flex:1;min-width:0">
           <b style="display:block;font-size:.9rem;color:#f8fafc">${esc(cardName(child))}</b>
-          <div style="font-size:.73rem;color:var(--mut)">
+          <div style="font-size:.875rem;color:var(--mut)">
             ${isFemale(child) ? '👧 أنثى' : '👦 ذكر'}
             ${child.birth_year_text ? ` · مواليد ${esc(child.birth_year_text)}` : ''}
           </div>
@@ -12268,15 +12280,15 @@ function openAdvancedSearchModal() {
 
       <div style="display:flex;flex-direction:column;gap:12px;margin:14px 0">
         <div>
-          <label style="font-weight:700;color:var(--gold);font-size:.82rem;display:block;margin-bottom:4px">الاسم أو اللقب (مع دعم البدائل الإملائية):</label>
+          <label style="font-weight:700;color:var(--gold);font-size:.875rem;display:block;margin-bottom:4px">الاسم أو اللقب (مع دعم البدائل الإملائية):</label>
           <input type="text" id="adv-q-input" value="${esc($('#q')?.value || '')}" placeholder="اكتب اسماً للبحث (مثل: عبدالله، إبراهيم، علي...)" style="width:100%;padding:8px 12px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.88rem;box-sizing:border-box">
-          <div id="adv-spell-hints" style="margin-top:6px;font-size:.75rem;color:var(--mut)"></div>
+          <div id="adv-spell-hints" style="margin-top:6px;font-size:.875rem;color:var(--mut)"></div>
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
           <div>
-            <label style="font-weight:700;color:var(--gold);font-size:.82rem;display:block;margin-bottom:4px">فرع العائلة:</label>
-            <select id="adv-branch-sel" style="width:100%;padding:8px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.82rem">
+            <label style="font-weight:700;color:var(--gold);font-size:.875rem;display:block;margin-bottom:4px">فرع العائلة:</label>
+            <select id="adv-branch-sel" style="width:100%;padding:8px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.875rem">
               <option value="">جميع الفروع</option>
               ${branches.map(b => `
                 <option value="${esc(b.id)}" ${f.branchId === b.id ? 'selected' : ''}>${esc(b.name)}</option>
@@ -12285,8 +12297,8 @@ function openAdvancedSearchModal() {
           </div>
 
           <div>
-            <label style="font-weight:700;color:var(--gold);font-size:.82rem;display:block;margin-bottom:4px">المدينة / الإقامة:</label>
-            <select id="adv-city-sel" style="width:100%;padding:8px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.82rem">
+            <label style="font-weight:700;color:var(--gold);font-size:.875rem;display:block;margin-bottom:4px">المدينة / الإقامة:</label>
+            <select id="adv-city-sel" style="width:100%;padding:8px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.875rem">
               <option value="">جميع المدن</option>
               ${cities.map(c => `
                 <option value="${esc(c)}" ${f.city === c ? 'selected' : ''}>📍 ${esc(c)}</option>
@@ -12297,8 +12309,8 @@ function openAdvancedSearchModal() {
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
           <div>
-            <label style="font-weight:700;color:var(--gold);font-size:.82rem;display:block;margin-bottom:4px">الجيل:</label>
-            <select id="adv-gen-sel" style="width:100%;padding:8px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.82rem">
+            <label style="font-weight:700;color:var(--gold);font-size:.875rem;display:block;margin-bottom:4px">الجيل:</label>
+            <select id="adv-gen-sel" style="width:100%;padding:8px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.875rem">
               <option value="">جميع الأجيال</option>
               ${gens.map(g => `
                 <option value="${g}" ${String(f.gen) === String(g) ? 'selected' : ''}>الجيل ${g}</option>
@@ -12307,8 +12319,8 @@ function openAdvancedSearchModal() {
           </div>
 
           <div>
-            <label style="font-weight:700;color:var(--gold);font-size:.82rem;display:block;margin-bottom:4px">الحالة:</label>
-            <select id="adv-status-sel" style="width:100%;padding:8px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.82rem">
+            <label style="font-weight:700;color:var(--gold);font-size:.875rem;display:block;margin-bottom:4px">الحالة:</label>
+            <select id="adv-status-sel" style="width:100%;padding:8px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.875rem">
               <option value="all" ${f.aliveStatus === 'all' ? 'selected' : ''}>الجميع (أحياء ومتوفون)</option>
               <option value="alive" ${f.aliveStatus === 'alive' ? 'selected' : ''}>الأحياء فقط</option>
               <option value="deceased" ${f.aliveStatus === 'deceased' ? 'selected' : ''}>المتوفون رحمهم الله</option>
@@ -12317,15 +12329,15 @@ function openAdvancedSearchModal() {
         </div>
 
         <div>
-          <label style="font-weight:700;color:var(--gold);font-size:.82rem;display:block;margin-bottom:4px">الجنس:</label>
-          <select id="adv-gender-sel" style="width:100%;padding:8px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.82rem">
+          <label style="font-weight:700;color:var(--gold);font-size:.875rem;display:block;margin-bottom:4px">الجنس:</label>
+          <select id="adv-gender-sel" style="width:100%;padding:8px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.875rem">
             <option value="all" ${!f.gender || f.gender === 'all' ? 'selected' : ''}>الكل</option>
             <option value="male" ${f.gender === 'male' ? 'selected' : ''}>ذكور فقط</option>
             <option value="female" ${f.gender === 'female' ? 'selected' : ''}>إناث فقط</option>
           </select>
         </div>
 
-        <div id="adv-match-count" style="background:rgba(245,158,11,.1);border:1px solid var(--gold);border-radius:8px;padding:8px 12px;font-size:.82rem;color:var(--gold);text-align:center">
+        <div id="adv-match-count" style="background:rgba(245,158,11,.1);border:1px solid var(--gold);border-radius:8px;padding:8px 12px;font-size:.875rem;color:var(--gold);text-align:center">
           ...
         </div>
 
@@ -12333,7 +12345,7 @@ function openAdvancedSearchModal() {
           <button type="button" id="adv-apply-btn" class="fstats-btn" style="background:var(--gold);color:#0f172a;font-weight:700;padding:8px 20px;font-size:.88rem">
             تطبيق البحث والتصفية ←
           </button>
-          <button type="button" id="adv-reset-btn" class="fstats-btn" style="background:transparent;border-color:#ef4444;color:#ef4444">
+          <button type="button" id="adv-reset-btn" class="fstats-btn" style="background:transparent;border-color:#ef4444;color:#f87171">
             إعادة ضبط الكل
           </button>
         </div>
@@ -12466,7 +12478,7 @@ function openEventsTimelineMap(targetYear = null, cumulative = true, keepPlaying
       </div>
 
       <div class="evmap-slider-wrap">
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:.82rem">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:.875rem">
           <span style="font-weight:700;color:var(--gold)">⏱️ تحريك الخط الزمني:</span>
           <label style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--txt)">
             <input type="checkbox" id="evmap-cum-chk" ${cumulative ? 'checked' : ''}>
@@ -12500,7 +12512,7 @@ function openEventsTimelineMap(targetYear = null, cumulative = true, keepPlaying
       </div>
 
       <div style="margin-top:10px">
-        <div style="font-weight:700;color:var(--gold);font-size:.85rem">
+        <div style="font-weight:700;color:var(--gold);font-size:.875rem">
           📋 ${cumulative ? 'المناسبات حتى هذا العام' : 'مناسبات العام'} (${activeEvents.length} مناسبة):
         </div>
         <div class="evmap-cards-list" id="evmap-list-box">
@@ -12508,11 +12520,11 @@ function openEventsTimelineMap(targetYear = null, cumulative = true, keepPlaying
             <div class="evmap-card">
               <div>
                 <b style="color:#f8fafc;font-size:.88rem">${esc(e.title)}</b>
-                <div style="font-size:.73rem;color:var(--mut);margin-top:2px">
+                <div style="font-size:.875rem;color:var(--mut);margin-top:2px">
                   📍 ${esc(e.place || 'بلا موقع محدد')} · 📅 ${e.day || e.year}
                 </div>
               </div>
-              ${(e.attendees || e._attendees || []).length ? `<span style="background:rgba(245,158,11,.15);color:var(--gold);border-radius:12px;padding:3px 8px;font-size:.75rem">
+              ${(e.attendees || e._attendees || []).length ? `<span style="background:rgba(245,158,11,.15);color:var(--gold);border-radius:12px;padding:3px 8px;font-size:.875rem">
                 ${(e.attendees || e._attendees).length} حضور
               </span>` : ''}
             </div>
@@ -12663,9 +12675,9 @@ function openAntiqueMapLayerModal(initialOpacity = 75) {
           <b id="antique-opacity-val" style="color:#fbbf24;min-width:38px">${opacity}%</b>
         </div>
         <div style="display:flex;gap:6px">
-          <button type="button" id="ant-btn-max" class="fstats-btn" style="padding:4px 8px;font-size:.75rem">📜 قديم كامل</button>
-          <button type="button" id="ant-btn-split" class="fstats-btn" style="padding:4px 8px;font-size:.75rem">⚖️ دمج 50%</button>
-          <button type="button" id="ant-btn-min" class="fstats-btn" style="padding:4px 8px;font-size:.75rem">🗺️ حديث فقط</button>
+          <button type="button" id="ant-btn-max" class="fstats-btn" style="padding:4px 8px;font-size:.875rem">📜 قديم كامل</button>
+          <button type="button" id="ant-btn-split" class="fstats-btn" style="padding:4px 8px;font-size:.875rem">⚖️ دمج 50%</button>
+          <button type="button" id="ant-btn-min" class="fstats-btn" style="padding:4px 8px;font-size:.875rem">🗺️ حديث فقط</button>
         </div>
       </div>
 
@@ -12673,7 +12685,7 @@ function openAntiqueMapLayerModal(initialOpacity = 75) {
         ${renderAntiqueSvg(opacity)}
       </div>
 
-      <div style="background:rgba(245,158,11,.08);border:1px solid var(--gold);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:.8rem;color:var(--txt)">
+      <div style="background:rgba(245,158,11,.08);border:1px solid var(--gold);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:.875rem;color:var(--txt)">
         <b style="color:var(--gold);display:block;margin-bottom:4px">💡 معالم الخريطة التاريخية:</b>
         <p style="margin:2px 0">📍 <b>سراة بني عمرو والنماص:</b> الموطن التاريخي وقرى الأسرة الحصينة على قمم جبال السروات.</p>
         <p style="margin:2px 0">🐪 <b>دروب القوافل القديمة:</b> مسارات التجارة والحج القديمة الرابطة بين جنوب الجزيرة ومكة والمدينة وبلاد الشام.</p>
@@ -12734,7 +12746,7 @@ function getBranchAlerts() {
       id: alertId,
       type: 'new_member',
       icon: isFemale(k) ? '👧' : '👶',
-      title: `إضافة قريب جديد: «${k.full_name}»`,
+      title: `${isFemale(k) ? 'إضافة قريبة جديدة' : 'إضافة قريب جديد'}: «${k.full_name}»`,
       desc: parent ? `${isFemale(k) ? 'ابنة' : 'ابن'} لـ «${parent.full_name}» في الجيل ${gen(k)}` : 'مؤسس الشجرة',
       isMyBranch,
       date: added > 1e11 ? hijriShort(new Date(added)) : 'حديثاً',
@@ -12780,13 +12792,13 @@ function openBranchAlertsModal() {
 
       <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(245,158,11,.1);border:1px solid var(--gold);border-radius:10px;padding:10px 14px;margin:12px 0">
         <div>
-          <span style="font-size:.78rem;color:var(--gold);font-weight:700">الفرع المتابع للتنبيهات:</span>
+          <span style="font-size:.875rem;color:var(--gold);font-weight:700">الفرع المتابع للتنبيهات:</span>
           <b style="display:block;font-size:.95rem;color:#f8fafc">🌿 ${esc(branchName)}</b>
-          <div style="font-size:.72rem;color:var(--mut)">
+          <div style="font-size:.875rem;color:var(--mut)">
             ${me ? `أنت: ${esc(me.full_name)}` : userBranchRootId ? 'فرع حسابك' : 'حدّد اسمك من 👤 في الأعلى ليظهر فرعك'}
           </div>
         </div>
-        <button type="button" id="alerts-mark-all" class="fstats-btn" style="padding:6px 10px;font-size:.75rem">
+        <button type="button" id="alerts-mark-all" class="fstats-btn" style="padding:6px 10px;font-size:.875rem">
           ✓ تعليم الكل كمقروء
         </button>
       </div>
@@ -12798,20 +12810,20 @@ function openBranchAlertsModal() {
             <div style="flex:1;min-width:0">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
                 <b style="color:#f8fafc;font-size:.88rem">${esc(a.title)}</b>
-                ${a.isMyBranch ? `<span style="background:rgba(16,185,129,.2);color:#10b981;border-radius:10px;padding:1px 6px;font-size:.68rem">فرعك</span>` : ''}
+                ${a.isMyBranch ? `<span style="background:#064e3b;color:#a7f3d0;border-radius:10px;padding:1px 8px;font-size:.875rem">فرعك</span>` : ''}
               </div>
-              <p style="font-size:.78rem;color:var(--mut);margin:3px 0 0 0">${esc(a.desc)}</p>
-              <div style="font-size:.7rem;color:var(--gold);margin-top:4px">
+              <p style="font-size:.875rem;color:var(--mut);margin:3px 0 0 0">${esc(a.desc)}</p>
+              <div style="font-size:.875rem;color:var(--gold);margin-top:4px">
                 ${a.unread ? '🔵 غير مقروء · ' : ''}🕒 ${esc(a.date)}
               </div>
             </div>
-            ${a.memberId ? `<button type="button" class="fstats-btn" data-open-member="${esc(a.memberId)}" style="padding:4px 8px;font-size:.72rem">ملفه ←</button>` : ''}
+            ${a.memberId ? `<button type="button" class="fstats-btn" data-open-member="${esc(a.memberId)}" style="padding:4px 8px;font-size:.875rem">ملفه ←</button>` : ''}
           </div>
         `).join('')}
       </div>
 
       ${featOn('web-push') ? `<div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--line)">
-        <button type="button" class="fstats-btn" id="alerts-browser-push" style="padding:6px 12px;font-size:.78rem">📲 إشعارات المتصفح</button>
+        <button type="button" class="fstats-btn" id="alerts-browser-push" style="padding:6px 12px;font-size:.875rem">📲 إشعارات المتصفح</button>
       </div>` : ''}
     </div>
   `;
@@ -13000,8 +13012,8 @@ async function openWebPushModal() {
     : denied ? 'ممنوعة من إعدادات هذا الجهاز ⚠️' : sub ? 'مفعّلة على هذا الجهاز ✅' : 'غير مفعّلة على هذا الجهاز';
   showInfo(`<h2>📲 إشعارات المتصفح</h2>
     <p class="sub">الحالة: <b>${esc(status)}</b></p>
-    ${iosTab ? '<p style="font-size:.86rem;color:var(--txt);line-height:1.8">على الآيفون والآيباد: اضغط زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية»، ثم افتح الموقع من أيقونته وفعّل الإشعارات من هنا. يلزم الإصدار 16.4 أو أحدث.</p>' : ''}
-    <p style="font-size:.82rem;color:var(--txt);line-height:1.7">عند تفعيلها تصلك الإشعارات التي ترسلها إدارة الموقع على هذا الجهاز حتى والموقع مغلق. الإذن يُطلب من المتصفح، ويمكن إلغاؤه في أي وقت من إعدادات المتصفح أو من هنا.</p>
+    ${iosTab ? '<p style="font-size:.875rem;color:var(--txt);line-height:1.8">على الآيفون والآيباد: اضغط زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية»، ثم افتح الموقع من أيقونته وفعّل الإشعارات من هنا. يلزم الإصدار 16.4 أو أحدث.</p>' : ''}
+    <p style="font-size:.875rem;color:var(--txt);line-height:1.7">عند تفعيلها تصلك الإشعارات التي ترسلها إدارة الموقع على هذا الجهاز حتى والموقع مغلق. الإذن يُطلب من المتصفح، ويمكن إلغاؤه في أي وقت من إعدادات المتصفح أو من هنا.</p>
     ${denied ? `<p class="wp-help">${pushHelp()}</p>` : ''}
     ${sub && !denied && S.role === 'owner' ? '<div class="row adm"><button type="button" id="wp-test">🧪 جرّب على هذا الجهاز</button></div><p id="wp-msg" class="wp-help" role="status"></p>' : ''}
     ${!supported ? '' : `<div class="row adm">
@@ -13041,7 +13053,7 @@ async function openPushSend(toRem) {
     <p class="sub">${none ? 'لا يوجد جهاز مشترك بعد.' : `يصل إلى كل المشتركين الآن: <b>${dev(info.total)}</b>. لا يمكن سحبه بعد الإرسال.`}</p>
     <label class="fl">العنوان (حتى 60 حرفاً)<input id="ps-title" type="text" maxlength="60" autocomplete="off" value="🌳 شجرة آل مطارد"></label>
     <label class="fl">النص (حتى 200 حرف)<textarea id="ps-body" rows="4" maxlength="200"></textarea></label>
-    <p id="ps-msg" role="status" style="font-size:.86rem;line-height:1.7;min-height:1.7em"></p>
+    <p id="ps-msg" role="status" style="font-size:.875rem;line-height:1.7;min-height:1.7em"></p>
     <div class="row adm"><button type="button" id="ps-go"${none ? ' disabled' : ''}>📣 إرسال</button></div>
     <div id="ps-rem" class="ps-rem" hidden></div>`);
   pushReminderBox().then(() => { const b = $('#ps-rem'); if (toRem === true && b) { if (b.hidden) toast('تعذر فتح بطاقة التذكير. حدّث الصفحة ثم أعد المحاولة'); else b.scrollIntoView({ block: 'end' }); } });
@@ -13276,8 +13288,8 @@ function openRelativesHelpBoard() {
       </div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin:12px 0 8px 0;flex-wrap:wrap;gap:8px">
-        <span style="font-weight:700;color:var(--gold);font-size:.85rem">الطلبات النشطة (${requests.filter(r => r.status === 'open').length}):</span>
-        <button type="button" id="help-btn-create" class="fstats-btn" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.82rem">
+        <span style="font-weight:700;color:var(--gold);font-size:.875rem">الطلبات النشطة (${requests.filter(r => r.status === 'open').length}):</span>
+        <button type="button" id="help-btn-create" class="fstats-btn" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.875rem">
           ➕ إضافة طلب مساعدة جديد
         </button>
       </div>
@@ -13295,17 +13307,17 @@ function openRelativesHelpBoard() {
                 </div>
                 <span class="help-req-badge">${isOpen ? '🟢 مفتوح للمساهمة' : '✅ تم الإنجاز'}</span>
               </div>
-              <p style="font-size:.8rem;color:var(--mut);margin:2px 0">${esc(r.desc)}</p>
-              <div style="font-size:.73rem;color:var(--txt);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;border-top:1px dashed var(--line);padding-top:6px;margin-top:2px">
+              <p style="font-size:.875rem;color:var(--mut);margin:2px 0">${esc(r.desc)}</p>
+              <div style="font-size:.875rem;color:var(--txt);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;border-top:1px dashed var(--line);padding-top:6px;margin-top:2px">
                 <span>👤 صاحب الطلب: <b>${esc(r.requester)}</b> · 🎯 النطاق: ${esc(r.target)}</span>
                 <span style="color:var(--gold)">📅 ${esc(dateShow(r.date))}</span>
               </div>
               <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap">
-                ${canEdit() ? `<button type="button" class="fstats-btn" data-help-edit="${esc(r.id)}" style="padding:4px 10px;font-size:.75rem">✏️ تعديل</button>` : ''}
-                <button type="button" class="fstats-btn" data-help-share="${esc(r.id)}" style="padding:4px 10px;font-size:.75rem;background:#15803d;border-color:#15803d;color:#fff">
+                ${canEdit() ? `<button type="button" class="fstats-btn" data-help-edit="${esc(r.id)}" style="padding:4px 10px;font-size:.875rem">✏️ تعديل</button>` : ''}
+                <button type="button" class="fstats-btn" data-help-share="${esc(r.id)}" style="padding:4px 10px;font-size:.875rem;background:#15803d;border-color:#15803d;color:#fff">
                   💬 نشر في قروب واتساب
                 </button>
-                <button type="button" class="fstats-btn" data-help-respond="${esc(r.id)}" style="padding:4px 10px;font-size:.75rem">
+                <button type="button" class="fstats-btn" data-help-respond="${esc(r.id)}" style="padding:4px 10px;font-size:.875rem">
                   🤝 تقديم مساعدة / إرسال ملف
                 </button>
               </div>
@@ -13365,14 +13377,14 @@ function openCreateHelpRequestForm() {
 
       <div style="display:flex;flex-direction:column;gap:12px;margin:14px 0">
         <div>
-          <label style="font-weight:700;color:var(--gold);font-size:.82rem;display:block;margin-bottom:4px">عنوان الطلب:</label>
+          <label style="font-weight:700;color:var(--gold);font-size:.875rem;display:block;margin-bottom:4px">عنوان الطلب:</label>
           <input type="text" id="hform-title" placeholder="مثال: تصوير وصية الجد فلان أو وثيقة قديمة..." style="width:100%;padding:8px 12px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.88rem;box-sizing:border-box">
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
           <div>
-            <label style="font-weight:700;color:var(--gold);font-size:.82rem;display:block;margin-bottom:4px">نوع المساعدة:</label>
-            <select id="hform-type" style="width:100%;padding:8px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.85rem">
+            <label style="font-weight:700;color:var(--gold);font-size:.875rem;display:block;margin-bottom:4px">نوع المساعدة:</label>
+            <select id="hform-type" style="width:100%;padding:8px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.875rem">
               <option value="وثيقة">📜 تصوير وثيقة / صك / حجة</option>
               <option value="صورة">🖼️ صورة شخصية أو قديمة</option>
               <option value="تسجيل">🎙️ تسجيل صوتي أو رواية</option>
@@ -13381,18 +13393,18 @@ function openCreateHelpRequestForm() {
           </div>
 
           <div>
-            <label style="font-weight:700;color:var(--gold);font-size:.82rem;display:block;margin-bottom:4px">الفرع أو الشخص المعني:</label>
-            <input type="text" id="hform-target" placeholder="مثال: فرع فلان، أو الجيل الثالث..." style="width:100%;padding:8px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.85rem;box-sizing:border-box">
+            <label style="font-weight:700;color:var(--gold);font-size:.875rem;display:block;margin-bottom:4px">الفرع أو الشخص المعني:</label>
+            <input type="text" id="hform-target" placeholder="مثال: فرع فلان، أو الجيل الثالث..." style="width:100%;padding:8px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.875rem;box-sizing:border-box">
           </div>
         </div>
 
         <div>
-          <label style="font-weight:700;color:var(--gold);font-size:.82rem;display:block;margin-bottom:4px">تفاصيل الطلب وما تبحث عنه بدقة:</label>
-          <textarea id="hform-desc" rows="3" placeholder="اشرح ما تبحث عنه لمساعدة الأقارب في التعرف عليه..." style="width:100%;padding:8px 12px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.85rem;box-sizing:border-box"></textarea>
+          <label style="font-weight:700;color:var(--gold);font-size:.875rem;display:block;margin-bottom:4px">تفاصيل الطلب وما تبحث عنه بدقة:</label>
+          <textarea id="hform-desc" rows="3" placeholder="اشرح ما تبحث عنه لمساعدة الأقارب في التعرف عليه..." style="width:100%;padding:8px 12px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.875rem;box-sizing:border-box"></textarea>
         </div>
 
         <div>
-          <label style="font-weight:700;color:var(--gold);font-size:.82rem;display:block;margin-bottom:4px">اسمك (صاحب الطلب):</label>
+          <label style="font-weight:700;color:var(--gold);font-size:.875rem;display:block;margin-bottom:4px">اسمك (صاحب الطلب):</label>
           <input type="text" id="hform-requester" placeholder="اكتب اسمك ليتمكن الأقارب من معرفتك..." style="width:100%;padding:8px 12px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.88rem;box-sizing:border-box">
         </div>
 
@@ -13560,17 +13572,17 @@ function openMemberPhotoAlbum(memberId, groupBy = 'event') {
 
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px">
         <div style="display:flex;gap:6px">
-          <button type="button" class="fstats-btn ${groupBy === 'event' ? 'active' : ''}" id="album-grp-ev" style="padding:4px 10px;font-size:.78rem">
+          <button type="button" class="fstats-btn ${groupBy === 'event' ? 'active' : ''}" id="album-grp-ev" style="padding:4px 10px;font-size:.875rem">
             🎉 حسب المناسبة
           </button>
-          <button type="button" class="fstats-btn ${groupBy === 'year' ? 'active' : ''}" id="album-grp-yr" style="padding:4px 10px;font-size:.78rem">
+          <button type="button" class="fstats-btn ${groupBy === 'year' ? 'active' : ''}" id="album-grp-yr" style="padding:4px 10px;font-size:.875rem">
             📅 حسب السنة
           </button>
         </div>
 
         ${canMember(m) ? `
           <div>
-            <label class="fstats-btn" style="padding:4px 10px;font-size:.78rem;cursor:pointer;background:var(--gold);color:#0f172a;font-weight:700">
+            <label class="fstats-btn" style="padding:4px 10px;font-size:.875rem;cursor:pointer;background:var(--gold);color:#0f172a;font-weight:700">
               ➕ إضافة صورة للألبوم
               <input type="file" id="album-upload-input" accept="image/*" style="display:none">
             </label>
@@ -13581,9 +13593,9 @@ function openMemberPhotoAlbum(memberId, groupBy = 'event') {
       <div style="max-height:450px;overflow-y:auto;padding-left:4px">
         ${photos.length ? Array.from(groups.entries()).map(([grpTitle, list]) => `
           <div style="margin-bottom:14px">
-            <div style="font-size:.85rem;font-weight:700;color:var(--gold);border-bottom:1px solid var(--line);padding-bottom:4px;display:flex;justify-content:space-between">
+            <div style="font-size:.875rem;font-weight:700;color:var(--gold);border-bottom:1px solid var(--line);padding-bottom:4px;display:flex;justify-content:space-between">
               <span>${esc(grpTitle)}</span>
-              <span style="font-size:.75rem;color:var(--mut)">${list.length} صورة</span>
+              <span style="font-size:.875rem;color:var(--mut)">${list.length} صورة</span>
             </div>
             <div class="mem-album-grid">
               ${list.map(p => `
@@ -13598,13 +13610,13 @@ function openMemberPhotoAlbum(memberId, groupBy = 'event') {
           <div style="text-align:center;padding:30px 10px;color:var(--mut)">
             <div style="font-size:2.5rem;margin-bottom:8px">📷</div>
             <p style="margin:0">لا توجد صور مضافة في هذا الألبوم بعد.</p>
-            ${canMember(m) ? '<p style="font-size:.8rem;color:var(--gold);margin-top:4px">يمكنك إضافة أول صورة عبر الزر أعلاه!</p>' : ''}
+            ${canMember(m) ? '<p style="font-size:.875rem;color:var(--gold);margin-top:4px">يمكنك إضافة أول صورة عبر الزر أعلاه!</p>' : ''}
           </div>
         `}
       </div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;border-top:1px solid var(--line);padding-top:10px">
-        <button type="button" data-m04="profile" data-m04-id="${esc(m.id)}" class="fstats-btn" style="padding:6px 14px;font-size:.8rem">
+        <button type="button" data-m04="profile" data-m04-id="${esc(m.id)}" class="fstats-btn" style="padding:6px 14px;font-size:.875rem">
           ← رجوع لملف العضو
         </button>
       </div>
@@ -13825,7 +13837,7 @@ function openPhotoExifMapModal() {
           </h2>
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
           تقرأ الأداة بيانات التقاط الصور (إحداثيات GPS، تاريخ الالتقاط، وطراز الكاميرا/الهاتف) وترسم على خريطة المملكة الصور التي تحمل إحداثيات GPS فقط؛ والصور بلا GPS تظهر في القائمة دون موقع.
         </p>
 
@@ -13834,14 +13846,14 @@ function openPhotoExifMapModal() {
             📷 رفع صور لقراءة إحداثياتها (GPS)
             <input type="file" id="exif-upload-input" accept="image/*" multiple style="display:none">
           </label>
-          <span style="font-size:.78rem;color:var(--mut)">يمكنك رفع عدة صور دفعة واحدة — تُرسم على الخريطة فقط الصور التي تحمل إحداثيات GPS</span>
+          <span style="font-size:.875rem;color:var(--mut)">يمكنك رفع عدة صور دفعة واحدة — تُرسم على الخريطة فقط الصور التي تحمل إحداثيات GPS</span>
         </div>
 
         <div class="exif-photo-list" id="exif-list-container">
           ${photos.map((p, idx) => `
             <div class="exif-photo-item ${p === activePhoto ? 'active' : ''}" data-exif-idx="${idx}">
               <img src="${esc(p.url)}" class="exif-photo-thumb" alt="${esc(p.title)}" loading="lazy">
-              <div style="font-size:.72rem;font-weight:700;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.title)}</div>
+              <div style="font-size:.875rem;font-weight:700;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.title)}</div>
               <div class="exif-meta-pill">${p.isExifLive ? '🛰️ GPS دقيق' : (p.memberId ? '👤 مدينة العضو: ' + esc(p.city) : '📍 بلا إحداثيات GPS')}</div>
             </div>
           `).join('')}
@@ -13889,17 +13901,17 @@ function openPhotoExifMapModal() {
           ${activePhoto ? `
             <div style="position:absolute;bottom:10px;right:10px;left:10px;background:rgba(15,23,42,.94);border:1.5px solid var(--gold);border-radius:10px;padding:10px 14px;display:flex;align-items:center;gap:12px;backdrop-filter:blur(6px)">
               <img src="${esc(activePhoto.url)}" style="width:65px;height:65px;object-fit:cover;border-radius:8px;border:1px solid var(--gold)">
-              <div style="flex:1;min-width:0;font-size:.8rem;line-height:1.5">
+              <div style="flex:1;min-width:0;font-size:.875rem;line-height:1.5">
                 <b style="color:var(--gold);font-size:.9rem;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(activePhoto.title)}</b>
                 <div style="color:var(--txt)">${activePhoto.isExifLive && activePhoto.lat != null ? `📍 الموقع: <b>${esc(activePhoto.city)}</b> (${activePhoto.lat.toFixed(3)}° N, ${activePhoto.lng.toFixed(3)}° E)` : '📍 بلا إحداثيات GPS في هذه الصورة'}</div>
-                <div style="color:var(--mut);font-size:.74rem">📅 التاريخ: ${esc(activePhoto.dateTaken)} · 📷 الجهاز: ${esc(activePhoto.camera)}</div>
+                <div style="color:var(--mut);font-size:.875rem">📅 التاريخ: ${esc(activePhoto.dateTaken)} · 📷 الجهاز: ${esc(activePhoto.camera)}</div>
               </div>
               <div style="display:flex;flex-direction:column;gap:4px">
                 ${activePhoto.isExifLive && activePhoto.lat != null ? `
-                <a href="https://www.google.com/maps?q=${esc(activePhoto.lat)},${esc(activePhoto.lng)}" target="_blank" rel="noopener" class="fstats-btn" style="text-decoration:none;font-size:.72rem;padding:4px 8px;background:rgba(245,158,11,.15);color:var(--gold);border-color:var(--gold);white-space:nowrap">
+                <a href="https://www.google.com/maps?q=${esc(activePhoto.lat)},${esc(activePhoto.lng)}" target="_blank" rel="noopener" class="fstats-btn" style="text-decoration:none;font-size:.875rem;padding:4px 8px;background:rgba(245,158,11,.15);color:var(--gold);border-color:var(--gold);white-space:nowrap">
                   🗺️ خرائط Google ↗
                 </a>` : ''}
-                ${activePhoto.memberId ? `<button type="button" class="fstats-btn" style="font-size:.72rem;padding:4px 8px" data-m04="profile" data-m04-id="${esc(activePhoto.memberId)}">ملف العضو</button>` : ''}
+                ${activePhoto.memberId ? `<button type="button" class="fstats-btn" style="font-size:.875rem;padding:4px 8px" data-m04="profile" data-m04-id="${esc(activePhoto.memberId)}">ملف العضو</button>` : ''}
               </div>
             </div>
           ` : ''}
@@ -14017,7 +14029,7 @@ function openTranscribeModal(initialTab = 'docs') {
           </h2>
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
           أرشيف رقمي للنسخ: ارفع الوثيقة أو التسجيل ثم اكتب نسخها بنفسك في حقل التحرير، وتُحفظ نصاً قابلاً للبحث والنسخ.
         </p>
 
@@ -14037,13 +14049,13 @@ function openTranscribeModal(initialTab = 'docs') {
         <!-- Toolbar for active tab -->
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:rgba(15,23,42,.7);padding:10px 14px;border-radius:8px;border:1px solid var(--line)">
           ${currentTab === 'search' ? `
-            <input type="text" id="transcribe-search-inp" value="${esc(searchQuery)}" placeholder="ابحث باسم الوثيقة، اسم شخص، مكان، أو سنة (مثال: النماص، 1342، حوطة)..." class="fstats-btn" style="flex:1;background:#0f172a;color:var(--txt);border:1px solid var(--line);text-align:right;padding:8px 12px;font-size:.84rem">
+            <input type="text" id="transcribe-search-inp" value="${esc(searchQuery)}" placeholder="ابحث باسم الوثيقة، اسم شخص، مكان، أو سنة (مثال: النماص، 1342، حوطة)..." class="fstats-btn" style="flex:1;background:#0f172a;color:var(--txt);border:1px solid var(--line);text-align:right;padding:8px 12px;font-size:.875rem">
           ` : `
             <label class="ai-restore-btn" style="cursor:pointer;margin:0;background:var(--gold);color:#0f172a;font-weight:700">
               ${currentTab === 'docs' ? '📄 رفع وثيقة جديدة لنسخها' : '🎙️ رفع تسجيل صوتي لتفريغه'}
               <input type="file" id="transcribe-upload-input" accept="${currentTab === 'docs' ? 'image/*,.pdf' : 'audio/*,.mp3,.m4a,.wav'}" style="display:none">
             </label>
-            <span style="font-size:.78rem;color:var(--mut)">
+            <span style="font-size:.875rem;color:var(--mut)">
               ${currentTab === 'docs' ? 'ارفع الوثيقة ثم اكتب نسخها بنفسك في حقل التحرير واحفظها' : 'ارفع التسجيل ثم اكتب تفريغه بنفسك في حقل التحرير واحفظه'}
             </span>
           `}
@@ -14053,16 +14065,16 @@ function openTranscribeModal(initialTab = 'docs') {
         <div class="cols-stack" style="display:grid;grid-template-columns:260px 1fr;gap:14px">
           <!-- Side list -->
           <div class="cols-list" style="max-height:420px;overflow-y:auto;border-left:1px solid var(--line);padding-left:10px">
-            <div style="font-size:.78rem;color:var(--mut);margin-bottom:8px">
+            <div style="font-size:.875rem;color:var(--mut);margin-bottom:8px">
               القائمة (${filteredList.length} سجل متاح):
             </div>
             ${filteredList.map(item => `
               <div class="transcribe-item-row" data-tr-id="${esc(item.id)}" tabindex="0" role="button" style="cursor:pointer;border-color:${item === activeItem ? 'var(--gold)' : 'var(--line)'};background:${item === activeItem ? 'rgba(245,158,11,.1)' : 'rgba(15,23,42,.7)'}">
                 <div style="min-width:0;flex:1">
-                  <div style="font-size:.8rem;font-weight:700;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+                  <div style="font-size:.875rem;font-weight:700;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
                     ${item.type === 'audio' ? '🎙️' : '📜'} ${esc(item.title)}
                   </div>
-                  <div style="font-size:.7rem;color:var(--mut);margin-top:2px">${esc(item.dateText)}</div>
+                  <div style="font-size:.875rem;color:var(--mut);margin-top:2px">${esc(item.dateText)}</div>
                 </div>
               </div>
             `).join('')}
@@ -14074,13 +14086,13 @@ function openTranscribeModal(initialTab = 'docs') {
               <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;border-bottom:1px solid var(--line);padding-bottom:8px">
                 <div>
                   <h3 style="margin:0 0 4px 0;color:var(--gold);font-size:.95rem">${esc(activeItem.title)}</h3>
-                  <div style="font-size:.75rem;color:var(--mut)">📅 ${esc(activeItem.dateText)} · 🏷️ ${esc((Array.isArray(activeItem.tags) ? activeItem.tags : []).join('، '))}</div>
+                  <div style="font-size:.875rem;color:var(--mut)">📅 ${esc(activeItem.dateText)} · 🏷️ ${esc((Array.isArray(activeItem.tags) ? activeItem.tags : []).join('، '))}</div>
                 </div>
                 <div style="display:flex;gap:6px">
-                  <button type="button" class="fstats-btn" id="btn-copy-transcription" style="padding:4px 10px;font-size:.76rem;background:var(--gold);color:#0f172a;font-weight:700">
+                  <button type="button" class="fstats-btn" id="btn-copy-transcription" style="padding:4px 10px;font-size:.875rem;background:var(--gold);color:#0f172a;font-weight:700">
                     📋 نسخ النص
                   </button>
-                  <button type="button" class="fstats-btn" id="btn-dl-transcription" style="padding:4px 10px;font-size:.76rem">
+                  <button type="button" class="fstats-btn" id="btn-dl-transcription" style="padding:4px 10px;font-size:.875rem">
                     💾 تنزيل ملف
                   </button>
                 </div>
@@ -14092,16 +14104,16 @@ function openTranscribeModal(initialTab = 'docs') {
                 </div>
               ` : ''}
 
-              <div style="font-size:.76rem;color:var(--gold);margin-bottom:4px;font-weight:700">
+              <div style="font-size:.875rem;color:var(--gold);margin-bottom:4px;font-weight:700">
                 النص المفرغ القابل للتحرير والبحث:
               </div>
               <textarea id="transcribe-edit-text" aria-label="النص المستخرج" class="transcribe-text-area" rows="7">${esc(drafts.get(activeItem.id) ?? activeItem.extractedText)}</textarea>
 
               <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
-                <button type="button" class="fstats-btn" id="btn-save-edits" style="font-size:.76rem;padding:4px 10px">
+                <button type="button" class="fstats-btn" id="btn-save-edits" style="font-size:.875rem;padding:4px 10px">
                   💾 حفظ التعديلات على النص
                 </button>
-                <span id="transcribe-save-status" style="font-size:.74rem;color:#22c55e">${drafts.has(activeItem.id) ? '● تعديل لم يُحفظ بعد' : ''}</span>
+                <span id="transcribe-save-status" style="font-size:.875rem;color:#22c55e">${drafts.has(activeItem.id) ? '● تعديل لم يُحفظ بعد' : ''}</span>
               </div>
             ` : `
               <div style="text-align:center;padding:40px 10px;color:var(--mut)">
@@ -14209,7 +14221,7 @@ function openTranscribeModal(initialTab = 'docs') {
           id: 'tr_user_' + Date.now(),
           type: isAudio ? 'audio' : 'doc',
           title: file.name.replace(/\.[^/.]+$/, ""),
-          dateText: 'تاريخ الإدراج: ' + new Date().toLocaleDateString('ar-SA'),
+          dateText: 'تاريخ الإدراج: ' + dayHj(new Date()),
           category: isAudio ? 'تسجيلات صوتية' : 'وثائق ومخطوطات',
           extractedText: '',
           tags: ['وثيقة مضافة', isAudio ? 'صوت' : 'مخطوط']
@@ -14277,19 +14289,19 @@ function openCemeteriesModal() {
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:rgba(15,23,42,.7);padding:8px 14px;border-radius:8px;border:1px solid var(--line);flex-wrap:wrap">
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-            <span style="font-size:.78rem;color:var(--mut)">المدينة:</span>
-            <button type="button" class="fstats-btn ${selectedCity === 'all' ? 'active' : ''}" id="cem-filter-all" style="padding:4px 10px;font-size:.76rem">الكل</button>
+            <span style="font-size:.875rem;color:var(--mut)">المدينة:</span>
+            <button type="button" class="fstats-btn ${selectedCity === 'all' ? 'active' : ''}" id="cem-filter-all" style="padding:4px 10px;font-size:.875rem">الكل</button>
             ${cities.map(c => `
-              <button type="button" class="fstats-btn ${selectedCity === c ? 'active' : ''}" data-cem-city="${esc(c)}" style="padding:4px 10px;font-size:.76rem">
+              <button type="button" class="fstats-btn ${selectedCity === c ? 'active' : ''}" data-cem-city="${esc(c)}" style="padding:4px 10px;font-size:.875rem">
                 ${esc(c)}
               </button>
             `).join('')}
           </div>
 
           <div style="display:flex;gap:8px;align-items:center">
-            <input type="text" id="cem-search-inp" value="${esc(searchQuery)}" placeholder="بحث باسم المقبرة أو المدينة..." style="background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:4px 10px;font-size:.78rem">
+            <input type="text" id="cem-search-inp" value="${esc(searchQuery)}" placeholder="بحث باسم المقبرة أو المدينة..." style="background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:4px 10px;font-size:.875rem">
             ${canEdit() ? `
-              <button type="button" class="fstats-btn" id="btn-add-cemetery" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.76rem;padding:4px 10px">
+              <button type="button" class="fstats-btn" id="btn-add-cemetery" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.875rem;padding:4px 10px">
                 ➕ إضافة موقع مقبرة
               </button>
             ` : ''}
@@ -14308,34 +14320,34 @@ function openCemeteriesModal() {
                     <span style="font-size:1.2rem">🌿</span>
                     <div>
                       <h3 style="margin:0;font-size:.95rem;color:var(--gold)">${esc(cem.name)}</h3>
-                      <div style="font-size:.74rem;color:var(--mut)">📍 ${esc(cem.city)} · ${esc(cem.region)}</div>
+                      <div style="font-size:.875rem;color:var(--mut)">📍 ${esc(cem.city)} · ${esc(cem.region)}</div>
                     </div>
                   </div>
 
                   <div style="display:flex;gap:8px;align-items:center">
                     ${(cem.lat != null && cem.lng != null) ? `
-                    <a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(cem.lat + ',' + cem.lng)}" target="_blank" rel="noopener" class="fstats-btn" style="text-decoration:none;background:rgba(245,158,11,.15);color:var(--gold);border-color:var(--gold);font-weight:700;font-size:.76rem;padding:4px 10px;display:flex;align-items:center;gap:4px">
+                    <a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(cem.lat + ',' + cem.lng)}" target="_blank" rel="noopener" class="fstats-btn" style="text-decoration:none;background:rgba(245,158,11,.15);color:var(--gold);border-color:var(--gold);font-weight:700;font-size:.875rem;padding:4px 10px;display:flex;align-items:center;gap:4px">
                       <span>🗺️ الاتجاهات والموقع (خرائط Google) ↗</span>
-                    </a>` : '<span style="font-size:.74rem;color:var(--mut)">الإحداثيات غير مسجلة</span>'}
-                    ${canEdit() ? `<button type="button" class="x" data-edit-cem="${esc(cem.id)}" style="font-size:.74rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
+                    </a>` : '<span style="font-size:.875rem;color:var(--mut)">الإحداثيات غير مسجلة</span>'}
+                    ${canEdit() ? `<button type="button" class="x" data-edit-cem="${esc(cem.id)}" style="font-size:.875rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
                   </div>
                 </div>
 
-                <div style="font-size:.8rem;color:var(--txt);line-height:1.5">
+                <div style="font-size:.875rem;color:var(--txt);line-height:1.5">
                   ${esc(cem.description)}
                 </div>
 
-                <div style="font-size:.73rem;color:var(--mut);display:flex;align-items:center;gap:12px;background:rgba(0,0,0,.3);padding:6px 10px;border-radius:6px">
+                <div style="font-size:.875rem;color:var(--mut);display:flex;align-items:center;gap:12px;background:rgba(0,0,0,.3);padding:6px 10px;border-radius:6px">
                   ${(cem.lat != null && cem.lng != null) ? `<span>🌐 الإحداثيات: <b>${(+cem.lat).toFixed(4)}° N, ${(+cem.lng).toFixed(4)}° E</b></span>` : '<span>🌐 الإحداثيات: غير مسجلة</span>'}
                   ${cem.isHistorical ? '<span style="color:var(--gold)">🏛️ مقبرة تاريخية قديمة</span>' : ''}
                 </div>
 
                 ${relatedDeceased.length ? `
                   <div style="border-top:1px dashed var(--line);padding-top:6px;margin-top:2px">
-                    <div style="font-size:.74rem;color:var(--mut);margin-bottom:4px">من المتوفين المسجلة مدينتهم هنا (رحمهم الله) — لا يعني الدفن في هذه المقبرة:</div>
+                    <div style="font-size:.875rem;color:var(--mut);margin-bottom:4px">من المتوفين المسجلة مدينتهم هنا (رحمهم الله) — لا يعني الدفن في هذه المقبرة:</div>
                     <div style="display:flex;flex-wrap:wrap;gap:6px">
                       ${relatedDeceased.map(m => `
-                        <button type="button" class="x" style="font-size:.76rem;color:var(--gold);font-weight:700;background:rgba(245,158,11,.08);padding:2px 8px;border-radius:4px" data-m04="profile" data-m04-id="${esc(m.id)}">
+                        <button type="button" class="x" style="font-size:.875rem;color:var(--gold);font-weight:700;background:rgba(245,158,11,.08);padding:2px 8px;border-radius:4px" data-m04="profile" data-m04-id="${esc(m.id)}">
                           🤲 ${esc(m.full_name)}
                         </button>
                       `).join('')}
@@ -14352,7 +14364,7 @@ function openCemeteriesModal() {
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px">
-          <span style="font-size:.76rem;color:var(--mut)">
+          <span style="font-size:.875rem;color:var(--mut)">
             * يُعرض فقط الموقع الجغرافي للمقبرة للتسهيل على الراغبين بالزيارة الشرعية والدعاء للأموات.
           </span>
         </div>
@@ -14552,7 +14564,7 @@ function openQrShareModal(targetMemberId = null) {
           </h2>
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
           توليد بطاقة رمز استجابة سريعة (QR Code) عالية الدقة لمشاركتها في الواتساب أو طباعتها في مجالس واجتماعات العائلة. كود الدخول لا يُضمَّن في الرابط أو الصورة — شاركه بشكل منفصل برسالة خاصة.
         </p>
 
@@ -14560,8 +14572,8 @@ function openQrShareModal(targetMemberId = null) {
           <!-- Controls Column -->
           <div style="display:flex;flex-direction:column;gap:10px">
             <div>
-              <label style="font-size:.78rem;color:var(--gold);display:block;margin-bottom:4px">وجهة الرمز (الهدف):</label>
-              <select id="qr-target-select" class="fstats-btn" style="width:100%;background:#0f172a;color:var(--txt);border:1px solid var(--line);padding:6px 10px;font-size:.8rem">
+              <label style="font-size:.875rem;color:var(--gold);display:block;margin-bottom:4px">وجهة الرمز (الهدف):</label>
+              <select id="qr-target-select" class="fstats-btn" style="width:100%;background:#0f172a;color:var(--txt);border:1px solid var(--line);padding:6px 10px;font-size:.875rem">
                 <option value="" ${!activeMid ? 'selected' : ''}>🌐 شجرة العائلة بالكامل (الرئيسية)</option>
                 ${S.members.map(m => `
                   <option value="${esc(m.id)}" ${m.id === activeMid ? 'selected' : ''}>
@@ -14572,15 +14584,15 @@ function openQrShareModal(targetMemberId = null) {
             </div>
 
             <div>
-              <label style="font-size:.78rem;color:var(--gold);display:block;margin-bottom:4px">سمة وألوان الرمز:</label>
+              <label style="font-size:.875rem;color:var(--gold);display:block;margin-bottom:4px">سمة وألوان الرمز:</label>
               <div style="display:flex;gap:6px">
-                <button type="button" class="fstats-btn ${activeTheme === 'gold' ? 'active' : ''}" id="qr-thm-gold" style="flex:1;padding:4px 8px;font-size:.76rem">👑 ذهبي ملكي</button>
-                <button type="button" class="fstats-btn ${activeTheme === 'emerald' ? 'active' : ''}" id="qr-thm-emerald" style="flex:1;padding:4px 8px;font-size:.76rem">🌿 أخضر سعودي</button>
-                <button type="button" class="fstats-btn ${activeTheme === 'dark' ? 'active' : ''}" id="qr-thm-dark" style="flex:1;padding:4px 8px;font-size:.76rem">🖤 كلاسيكي</button>
+                <button type="button" class="fstats-btn ${activeTheme === 'gold' ? 'active' : ''}" id="qr-thm-gold" style="flex:1;padding:4px 8px;font-size:.875rem">👑 ذهبي ملكي</button>
+                <button type="button" class="fstats-btn ${activeTheme === 'emerald' ? 'active' : ''}" id="qr-thm-emerald" style="flex:1;padding:4px 8px;font-size:.875rem">🌿 أخضر سعودي</button>
+                <button type="button" class="fstats-btn ${activeTheme === 'dark' ? 'active' : ''}" id="qr-thm-dark" style="flex:1;padding:4px 8px;font-size:.875rem">🖤 كلاسيكي</button>
               </div>
             </div>
 
-            <div style="background:rgba(15,23,42,.5);border:1px dashed var(--line);border-radius:8px;padding:8px 10px;font-size:.74rem;color:var(--mut)">
+            <div style="background:rgba(15,23,42,.5);border:1px dashed var(--line);border-radius:8px;padding:8px 10px;font-size:.875rem;color:var(--mut)">
               🔗 الرابط المضمن:
               <div style="color:var(--gold);word-break:break-all;direction:ltr;text-align:left;margin-top:2px;font-family:monospace">
                 ${esc(shareUrl)}
@@ -14594,13 +14606,13 @@ function openQrShareModal(targetMemberId = null) {
               <div style="color:var(--gold);font-weight:700;font-size:.95rem">
                 ${curM ? 'بطاقة نسب رقمية' : 'شجرة أسرة آل مطارد'}
               </div>
-              ${curM ? `<div style="font-size:.8rem;color:#e2e8f0;margin-top:-6px">${esc(curM.full_name)}</div>` : ''}
+              ${curM ? `<div style="font-size:.875rem;color:#e2e8f0;margin-top:-6px">${esc(curM.full_name)}</div>` : ''}
 
               <div class="qr-canvas-box">
                 <canvas id="qr-share-canvas" style="display:block;width:180px;height:180px"></canvas>
               </div>
 
-              <div style="font-size:.68rem;color:var(--mut)">امسح بالكاميرا للدخول المباشر</div>
+              <div style="font-size:.875rem;color:var(--mut)">امسح بالكاميرا للدخول المباشر</div>
             </div>
           </div>
         </div>
@@ -14608,13 +14620,13 @@ function openQrShareModal(targetMemberId = null) {
         <!-- Action Buttons -->
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;flex-wrap:wrap;gap:8px">
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="fstats-btn" id="btn-qr-download" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.8rem">
+            <button type="button" class="fstats-btn" id="btn-qr-download" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.875rem">
               💾 تحميل الرمز (PNG)
             </button>
-            <button type="button" class="fstats-btn" id="btn-qr-wa" style="background:#25d366;color:#0f172a;font-weight:700;padding:6px 14px;font-size:.8rem">
+            <button type="button" class="fstats-btn" id="btn-qr-wa" style="background:#25d366;color:#0f172a;font-weight:700;padding:6px 14px;font-size:.875rem">
               📲 مشاركة عبر واتساب
             </button>
-            <button type="button" class="fstats-btn" id="btn-qr-copy" style="padding:6px 14px;font-size:.8rem">
+            <button type="button" class="fstats-btn" id="btn-qr-copy" style="padding:6px 14px;font-size:.875rem">
               📋 نسخ الرابط
             </button>
           </div>
@@ -14728,11 +14740,11 @@ function checkPersonalInvitation() {
         <h3 style="margin:0 0 6px 0;color:var(--gold);font-size:1.25rem">
           أهلاً وسهلاً بك يا ${esc(title)} / ${esc(guest)}
         </h3>
-        <p style="margin:0 0 10px 0;font-size:.86rem;color:var(--txt);line-height:1.6">
+        <p style="margin:0 0 10px 0;font-size:.875rem;color:var(--txt);line-height:1.6">
           يتشرف ${esc(host)} بدعوتكم الكريمة للاطلاع على <b>${esc(ev)}</b> في موقع شجرة عائلة آل مطارد المباركة.
         </p>
         <div style="display:flex;justify-content:center;gap:8px;margin-top:10px">
-          <button type="button" class="fstats-btn" data-m04="close-profile" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 16px;font-size:.85rem">
+          <button type="button" class="fstats-btn" data-m04="close-profile" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 16px;font-size:.875rem">
             تصفح الشجرة الآن 🌳
           </button>
         </div>
@@ -14795,7 +14807,7 @@ function openPersonalInvitesModal() {
           </h2>
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
           أنشئ دعوة شخصية فريدة لكل قريب تحمل اسمه ولقبه التقديري ورسالة ترحيب خاصة تظهر له فور فتح الرابط، لتصل به إلى الشجرة بكل حفاوة وتقدير.
         </p>
 
@@ -14803,48 +14815,48 @@ function openPersonalInvitesModal() {
           <!-- Inputs Form -->
           <div style="display:flex;flex-direction:column;gap:10px">
             <div>
-              <label style="font-size:.78rem;color:var(--gold);display:block;margin-bottom:4px">اسم المدعو (الضيف / القريب):</label>
-              <input type="text" id="pinv-name-inp" value="${esc(guestName)}" placeholder="مثال: فلان بن فلان المطارد" style="width:100%;box-sizing:border-box;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.84rem">
+              <label style="font-size:.875rem;color:var(--gold);display:block;margin-bottom:4px">اسم المدعو (الضيف / القريب):</label>
+              <input type="text" id="pinv-name-inp" value="${esc(guestName)}" placeholder="مثال: فلان بن فلان المطارد" style="width:100%;box-sizing:border-box;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.875rem">
             </div>
 
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
               <div>
-                <label style="font-size:.78rem;color:var(--gold);display:block;margin-bottom:4px">اللقب / صفة القرابة:</label>
-                <select id="pinv-title-sel" class="fstats-btn" style="width:100%;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:.78rem">
+                <label style="font-size:.875rem;color:var(--gold);display:block;margin-bottom:4px">اللقب / صفة القرابة:</label>
+                <select id="pinv-title-sel" class="fstats-btn" style="width:100%;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:.875rem">
                   ${TITLES.map(t => `<option value="${esc(t)}" ${t === guestTitle ? 'selected' : ''}>${esc(t)}</option>`).join('')}
                 </select>
               </div>
 
               <div>
-                <label style="font-size:.78rem;color:var(--gold);display:block;margin-bottom:4px">المُرسل (الداعي):</label>
-                <input type="text" id="pinv-host-inp" value="${esc(hostName)}" placeholder="مجلس الأسرة / ابنكم..." style="width:100%;box-sizing:border-box;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:.78rem">
+                <label style="font-size:.875rem;color:var(--gold);display:block;margin-bottom:4px">المُرسل (الداعي):</label>
+                <input type="text" id="pinv-host-inp" value="${esc(hostName)}" placeholder="مجلس الأسرة / ابنكم..." style="width:100%;box-sizing:border-box;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:.875rem">
               </div>
             </div>
 
             <div>
-              <label style="font-size:.78rem;color:var(--gold);display:block;margin-bottom:4px">المناسبة أو الغرض:</label>
-              <select id="pinv-ev-sel" class="fstats-btn" style="width:100%;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:.78rem">
+              <label style="font-size:.875rem;color:var(--gold);display:block;margin-bottom:4px">المناسبة أو الغرض:</label>
+              <select id="pinv-ev-sel" class="fstats-btn" style="width:100%;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:.875rem">
                 ${EVENTS.map(ev => `<option value="${esc(ev)}" ${ev === eventType ? 'selected' : ''}>${esc(ev)}</option>`).join('')}
               </select>
             </div>
 
             <div>
-              <label style="font-size:.78rem;color:var(--gold);display:block;margin-bottom:4px">رسالة الدعوة والترحيب المخصصة:</label>
-              <textarea id="pinv-note-inp" rows="3" style="width:100%;box-sizing:border-box;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.8rem;line-height:1.5;resize:none">${esc(customNote)}</textarea>
+              <label style="font-size:.875rem;color:var(--gold);display:block;margin-bottom:4px">رسالة الدعوة والترحيب المخصصة:</label>
+              <textarea id="pinv-note-inp" rows="3" style="width:100%;box-sizing:border-box;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.875rem;line-height:1.5;resize:none">${esc(customNote)}</textarea>
             </div>
           </div>
 
           <!-- Preview Card -->
           <div style="display:flex;flex-direction:column;justify-content:center">
             <div class="pinv-card">
-              <div style="font-size:.74rem;color:var(--gold);font-weight:700">بِسْمِ اللَّـهِ الرَّحْمَـٰنِ الرَّحِيمِ</div>
+              <div style="font-size:.875rem;color:var(--gold);font-weight:700">بِسْمِ اللَّـهِ الرَّحْمَـٰنِ الرَّحِيمِ</div>
               <div class="pinv-badge" style="align-self:center">دعوة كريمة وخاصة</div>
               <div class="pinv-guest-title" id="pinv-p-to">إلى: ${esc(guestTitle)} / ${esc(guestName || 'المدعو')}</div>
-              <div style="font-size:.8rem;color:var(--txt);line-height:1.6" id="pinv-p-note">${esc(customNote)}</div>
-              <div style="font-size:.78rem;color:var(--gold);margin-top:4px">
+              <div style="font-size:.875rem;color:var(--txt);line-height:1.6" id="pinv-p-note">${esc(customNote)}</div>
+              <div style="font-size:.875rem;color:var(--gold);margin-top:4px">
                 المناسبة: <b id="pinv-p-ev">${esc(eventType)}</b>
               </div>
-              <div style="font-size:.74rem;color:var(--mut);border-top:1px dashed var(--line);padding-top:6px;margin-top:6px">
+              <div style="font-size:.875rem;color:var(--mut);border-top:1px dashed var(--line);padding-top:6px;margin-top:6px">
                 الداعي: <b id="pinv-p-host">${esc(hostName)}</b>
               </div>
             </div>
@@ -14853,29 +14865,29 @@ function openPersonalInvitesModal() {
 
         <!-- Share & Actions -->
         <div style="background:rgba(15,23,42,.7);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-top:8px">
-          <div style="font-size:.76rem;color:var(--gold);margin-bottom:4px;font-weight:700">🔗 رابط الدعوة الشخصي المولد:</div>
-          <div style="color:var(--txt);word-break:break-all;direction:ltr;text-align:left;font-family:monospace;font-size:.74rem;background:#06101e;padding:6px 10px;border-radius:6px" id="pinv-p-link">${esc(inviteLink)}</div>
+          <div style="font-size:.875rem;color:var(--gold);margin-bottom:4px;font-weight:700">🔗 رابط الدعوة الشخصي المولد:</div>
+          <div style="color:var(--txt);word-break:break-all;direction:ltr;text-align:left;font-family:monospace;font-size:.875rem;background:#06101e;padding:6px 10px;border-radius:6px" id="pinv-p-link">${esc(inviteLink)}</div>
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;flex-wrap:wrap;gap:8px">
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="fstats-btn" id="btn-pinv-wa" style="background:#25d366;color:#0f172a;font-weight:700;padding:6px 14px;font-size:.8rem">
+            <button type="button" class="fstats-btn" id="btn-pinv-wa" style="background:#25d366;color:#0f172a;font-weight:700;padding:6px 14px;font-size:.875rem">
               📲 إرسال الدعوة عبر واتساب
             </button>
-            <button type="button" class="fstats-btn" id="btn-pinv-copy" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.8rem">
+            <button type="button" class="fstats-btn" id="btn-pinv-copy" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.875rem">
               📋 نسخ رابط الدعوة
             </button>
-            <button type="button" class="fstats-btn" id="btn-pinv-save" style="padding:6px 14px;font-size:.8rem">
+            <button type="button" class="fstats-btn" id="btn-pinv-save" style="padding:6px 14px;font-size:.875rem">
               💾 حفظ في سجل الدعوات
             </button>
           </div>
         </div>
         ${savedInvites.length ? `<div style="border:1px solid var(--line);border-radius:8px;padding:8px 12px">
-          <b style="font-size:.78rem;color:var(--gold)">🗂️ سجل الدعوات المحفوظة (${savedInvites.length}):</b>
+          <b style="font-size:.875rem;color:var(--gold)">🗂️ سجل الدعوات المحفوظة (${savedInvites.length}):</b>
           <div style="max-height:170px;overflow-y:auto;margin-top:4px">${savedInvites.map(v => `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px dashed var(--line);padding:5px 0;font-size:.78rem">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px dashed var(--line);padding:5px 0;font-size:.875rem">
               <span style="min-width:0;overflow-wrap:anywhere">${esc(v.guestTitle)} / <b>${esc(v.guestName)}</b> · ${esc(v.eventType)} · <span style="color:var(--mut)">${esc(v.date)}</span></span>
-              ${canEdit() ? `<button type="button" class="x" data-edit-inv="${esc(v.id)}" style="font-size:.74rem;color:var(--gold);font-weight:700;flex:none">✏️ تعديل</button>` : ''}
+              ${canEdit() ? `<button type="button" class="x" data-edit-inv="${esc(v.id)}" style="font-size:.875rem;color:var(--gold);font-weight:700;flex:none">✏️ تعديل</button>` : ''}
             </div>`).join('')}</div>
         </div>` : ''}
       </div>
@@ -14922,7 +14934,7 @@ function openPersonalInvitesModal() {
     if (saveBtn) {
       saveBtn.onclick = () => {
         if (!named()) return;
-        if (!famDo(() => famAdd('almatarid_personal_invites', { id: 'inv_' + Date.now(), guestName: guestName.trim(), guestTitle, eventType, date: new Date().toLocaleDateString('ar-SA') }))) return;
+        if (!famDo(() => famAdd('almatarid_personal_invites', { id: 'inv_' + Date.now(), guestName: guestName.trim(), guestTitle, eventType, date: dayHj(new Date()) }))) return;
         toast('✅ تم حفظ الدعوة في السجل بنجاح!'); renderModal();
       };
     }
@@ -14971,7 +14983,7 @@ function openFamilyNewsModal(filterCat = 'all') {
   const postValues = (d, p) => { const category = d.category || COND; return { title: d.title.trim(), author: d.author.trim() || 'أحد أفراد الأسرة', body: d.body.trim(), category, categoryLabel: category === COND ? COND_LABEL : POST_CATS[category] || (p && p.categoryLabel) || '📢 إعلانات عامة', imageUrl: d.imageUrl.trim() }; };
   /* «الآن» كانت تُحفظ نصاً فيبقى الخبر «الآن» إلى الأبد — تاريخ ما نُشر قبلها من معرّفه */
   const postComments = p => (Array.isArray(p.comments) ? p.comments : []).filter(c => c && typeof c === 'object');
-  const postWhen = p => { const t = p.dateText === 'الآن' && /^post_user_(\d{13})/.exec(p.id || ''); return t ? new Date(+t[1]).toLocaleDateString(dloc('ar-SA')) : p.dateText; };
+  const postWhen = p => { const t = p.dateText === 'الآن' && /^post_user_(\d{13})/.exec(p.id || ''); return t ? dayHj(+t[1]) : p.dateText; };
 
   let activeCat = filterCat === COND ? 'all' : filterCat, sec = filterCat === COND ? 'cond' : 'news';
 
@@ -14990,19 +15002,19 @@ function openFamilyNewsModal(filterCat = 'all') {
           ${Object.entries(SECS).map(([k, x]) => `<button type="button" class="transcribe-tab-btn ${k === sec ? 'active' : ''}" data-news-sec="${k}" aria-pressed="${k === sec}">${x.tab} (${allPosts.filter(p => secOf(p) === x).length})</button>`).join('')}
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">${G.intro}</p>
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">${G.intro}</p>
 
         <!-- Category Filter & Add Button -->
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(15,23,42,.7);padding:8px 12px;border-radius:8px;border:1px solid var(--line)">
           <div style="display:flex;gap:6px;flex-wrap:wrap"${sec === 'cond' ? ' hidden' : ''}>
-            <button type="button" class="fstats-btn ${activeCat === 'all' ? 'active' : ''}" id="cat-all" style="padding:4px 10px;font-size:.76rem">الكل</button>
-            <button type="button" class="fstats-btn ${activeCat === 'grad' ? 'active' : ''}" id="cat-grad" style="padding:4px 10px;font-size:.76rem">🎓 إنجازات وتخرج</button>
-            <button type="button" class="fstats-btn ${activeCat === 'baby' ? 'active' : ''}" id="cat-baby" style="padding:4px 10px;font-size:.76rem">👶 مواليد</button>
-            <button type="button" class="fstats-btn ${activeCat === 'wedding' ? 'active' : ''}" id="cat-wedding" style="padding:4px 10px;font-size:.76rem">💍 أفراح وزواجات</button>
-            <button type="button" class="fstats-btn ${activeCat === 'meet' ? 'active' : ''}" id="cat-meet" style="padding:4px 10px;font-size:.76rem">🤝 اجتماعات</button>
+            <button type="button" class="fstats-btn ${activeCat === 'all' ? 'active' : ''}" id="cat-all" style="padding:4px 10px;font-size:.875rem">الكل</button>
+            <button type="button" class="fstats-btn ${activeCat === 'grad' ? 'active' : ''}" id="cat-grad" style="padding:4px 10px;font-size:.875rem">🎓 إنجازات وتخرج</button>
+            <button type="button" class="fstats-btn ${activeCat === 'baby' ? 'active' : ''}" id="cat-baby" style="padding:4px 10px;font-size:.875rem">👶 مواليد</button>
+            <button type="button" class="fstats-btn ${activeCat === 'wedding' ? 'active' : ''}" id="cat-wedding" style="padding:4px 10px;font-size:.875rem">💍 أفراح وزواجات</button>
+            <button type="button" class="fstats-btn ${activeCat === 'meet' ? 'active' : ''}" id="cat-meet" style="padding:4px 10px;font-size:.875rem">🤝 اجتماعات</button>
           </div>
 
-          <button type="button" class="fstats-btn" id="btn-add-fnews" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.78rem">
+          <button type="button" class="fstats-btn" id="btn-add-fnews" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.875rem">
             ${G.add}
           </button>
         </div>
@@ -15016,19 +15028,19 @@ function openFamilyNewsModal(filterCat = 'all') {
                   <div class="fnews-author-avatar">${esc(String(post.author || '؟').charAt(0))}</div>
                   <div>
                     <b style="color:var(--txt);font-size:.88rem">${esc(post.author)}</b>
-                    <div style="font-size:.72rem;color:var(--mut)">${esc(post.authorBranch || 'الأسرة')} · 🕒 ${esc(postWhen(post))}</div>
+                    <div style="font-size:.875rem;color:var(--mut)">${esc(post.authorBranch || 'الأسرة')} · 🕒 ${esc(postWhen(post))}</div>
                   </div>
                 </div>
 
                 <span class="fnews-tag" style="${sec === 'cond' ? 'background:rgba(148,163,184,.15);color:#cbd5e1;border:1px solid #94a3b8' : 'background:rgba(245,158,11,.15);color:var(--gold);border:1px solid var(--gold)'}">
                   ${esc(post.categoryLabel)}
                 </span>
-                ${canEdit() ? `<button type="button" class="x" data-edit-post="${esc(post.id)}" style="font-size:.74rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
+                ${canEdit() ? `<button type="button" class="x" data-edit-post="${esc(post.id)}" style="font-size:.875rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
               </div>
 
               <div>
                 <h3 style="margin:0 0 6px 0;color:var(--gold);font-size:.96rem">${esc(post.title)}</h3>
-                <p style="margin:0;font-size:.84rem;color:var(--txt);line-height:1.65;white-space:pre-line">${esc(post.body)}</p>
+                <p style="margin:0;font-size:.875rem;color:var(--txt);line-height:1.65;white-space:pre-line">${esc(post.body)}</p>
               </div>
 
               ${post.imageUrl ? `
@@ -15049,10 +15061,10 @@ function openFamilyNewsModal(filterCat = 'all') {
 
               <!-- Comments Section -->
               <div style="background:rgba(0,0,0,.25);border-radius:8px;padding:8px 12px;margin-top:2px">
-                <div style="font-size:.74rem;color:var(--mut);margin-bottom:6px">${G.comments} (${postComments(post).length}):</div>
+                <div style="font-size:.875rem;color:var(--mut);margin-bottom:6px">${G.comments} (${postComments(post).length}):</div>
                 <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:6px">
                   ${postComments(post).map(c => `
-                    <div style="font-size:.78rem;line-height:1.4">
+                    <div style="font-size:.875rem;line-height:1.4">
                       <b style="color:var(--gold)">${esc(c.name)}:</b>
                       <span style="color:var(--txt)"> ${esc(c.text)}</span>
                     </div>
@@ -15060,8 +15072,8 @@ function openFamilyNewsModal(filterCat = 'all') {
                 </div>
 
                 <div style="display:flex;gap:6px;margin-top:6px">
-                  <input type="text" placeholder="${G.ph}" data-comm-inp="${esc(post.id)}" aria-label="${G.aria}${esc(post.title)}" style="flex:1;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:.76rem">
-                  <button type="button" class="fstats-btn" data-comm-send="${esc(post.id)}" style="font-size:.76rem;padding:4px 10px;background:var(--gold);color:#0f172a;font-weight:700">إرسال</button>
+                  <input type="text" placeholder="${G.ph}" data-comm-inp="${esc(post.id)}" aria-label="${G.aria}${esc(post.title)}" style="flex:1;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:.875rem">
+                  <button type="button" class="fstats-btn" data-comm-send="${esc(post.id)}" style="font-size:.875rem;padding:4px 10px;background:var(--gold);color:#0f172a;font-weight:700">إرسال</button>
                 </div>
               </div>
             </div>
@@ -15135,7 +15147,7 @@ function openFamilyNewsModal(filterCat = 'all') {
     // Add new post
     const addBtn = $('#btn-add-fnews');
     if (addBtn) addBtn.onclick = () => openForm(G.add, postFields({}, sec === 'cond'), async d => {
-      famAdd(POSTS, { id: 'post_user_' + Date.now(), ...postValues(d), authorBranch: 'عائلة آل مطارد', dateText: new Date().toLocaleDateString('ar-SA'), reactions: Object.fromEntries(G.react.map(([k]) => [k, 0])), comments: [] }, allPosts);
+      famAdd(POSTS, { id: 'post_user_' + Date.now(), ...postValues(d), authorBranch: 'عائلة آل مطارد', dateText: dayHj(new Date()), reactions: Object.fromEntries(G.react.map(([k]) => [k, 0])), comments: [] }, allPosts);
       toast(G.posted);
       renderNewsModal();
     });
@@ -15228,16 +15240,16 @@ function openFamilyVoteModal() {
           </h2>
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
           منصة شورى وتصويت تفاعلية لأفراد أسرة آل مطارد للمشاركة في القرارات العائلية، وتحديد مواعيد الاجتماعات، واختيار المبادرات والمشاريع التكافلية بنزاهة وشفافية.
         </p>
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(15,23,42,.7);padding:8px 12px;border-radius:8px;border:1px solid var(--line)">
-          <div style="font-size:.78rem;color:var(--txt)">
+          <div style="font-size:.875rem;color:var(--txt)">
             📊 الاستطلاعات المتاحة: <b>${allPolls.length} تصويتات</b>
           </div>
 
-          <button type="button" class="fstats-btn" id="btn-create-poll" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.78rem">
+          <button type="button" class="fstats-btn" id="btn-create-poll" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.875rem">
             ➕ إنشاء تصويت أو استطلاع جديد
           </button>
         </div>
@@ -15254,15 +15266,15 @@ function openFamilyVoteModal() {
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
                   <div>
                     <h3 style="margin:0 0 4px 0;color:var(--gold);font-size:.98rem">${esc(poll.title)}</h3>
-                    <div style="font-size:.74rem;color:var(--mut)">🕒 ${esc(poll.endDateText)} · إجمالي الأصوات: <b>${totalVotes}</b></div>
+                    <div style="font-size:.875rem;color:var(--mut)">🕒 ${esc(poll.endDateText)} · إجمالي الأصوات: <b>${totalVotes}</b></div>
                   </div>
                   <span class="fnews-tag" style="background:rgba(34,197,94,.15);color:#22c55e;border:1px solid #22c55e">
                     🟢 تصويت متاح
                   </span>
-                  ${canEdit() ? `<button type="button" class="x" data-edit-poll="${esc(poll.id)}" style="font-size:.74rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
+                  ${canEdit() ? `<button type="button" class="x" data-edit-poll="${esc(poll.id)}" style="font-size:.875rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
                 </div>
 
-                <p style="margin:0;font-size:.82rem;color:var(--txt);line-height:1.6">${esc(poll.description)}</p>
+                <p style="margin:0;font-size:.875rem;color:var(--txt);line-height:1.6">${esc(poll.description)}</p>
 
                 <!-- Options -->
                 <div style="display:flex;flex-direction:column;gap:8px">
@@ -15276,12 +15288,12 @@ function openFamilyVoteModal() {
 
                         <div style="position:relative;z-index:2;display:flex;align-items:center;gap:8px">
                           <span style="font-size:.9rem">${isVoted ? '✅' : '🔘'}</span>
-                          <span style="font-size:.82rem;font-weight:${isVoted ? '700' : '400'};color:var(--txt)">${esc(opt.text)}</span>
+                          <span style="font-size:.875rem;font-weight:${isVoted ? '700' : '400'};color:var(--txt)">${esc(opt.text)}</span>
                         </div>
 
-                        <div style="position:relative;z-index:2;font-size:.78rem;font-weight:700;color:var(--gold);display:flex;align-items:center;gap:8px">
+                        <div style="position:relative;z-index:2;font-size:.875rem;font-weight:700;color:var(--gold);display:flex;align-items:center;gap:8px">
                           <span>${pct}%</span>
-                          <span style="font-size:.7rem;color:var(--mut)">(${cnt[opt.id]})</span>
+                          <span style="font-size:.875rem;color:var(--mut)">(${cnt[opt.id]})</span>
                         </div>
                       </div>
                     `;
@@ -15292,23 +15304,23 @@ function openFamilyVoteModal() {
 
                         <div style="position:relative;z-index:2;display:flex;align-items:center;gap:8px">
                           <span style="font-size:.9rem">${isVoted ? '✅' : '🔘'}</span>
-                          <span style="font-size:.82rem;font-weight:${isVoted ? '700' : '400'};color:var(--txt)">أخرى — اقترح رأياً آخر (يُرسل إلى أمين الأسرة على واتساب)</span>
+                          <span style="font-size:.875rem;font-weight:${isVoted ? '700' : '400'};color:var(--txt)">أخرى — اقترح رأياً آخر (يُرسل إلى أمين الأسرة على واتساب)</span>
                         </div>
 
-                        <div style="position:relative;z-index:2;font-size:.78rem;font-weight:700;color:var(--gold);display:flex;align-items:center;gap:8px">
+                        <div style="position:relative;z-index:2;font-size:.875rem;font-weight:700;color:var(--gold);display:flex;align-items:center;gap:8px">
                           <span>${pct}%</span>
-                          <span style="font-size:.7rem;color:var(--mut)">(${otherVotes || 0})</span>
+                          <span style="font-size:.875rem;color:var(--mut)">(${otherVotes || 0})</span>
                         </div>
                       </div>`; })()}
                 </div>
 
                 <!-- Footer & Share -->
                 <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--line);padding-top:8px;margin-top:2px">
-                  <div style="font-size:.74rem;color:${userChoice ? '#22c55e' : 'var(--mut)'}">
+                  <div style="font-size:.875rem;color:${userChoice ? '#22c55e' : 'var(--mut)'}">
                     ${userChoice ? '✓ تم تسجيل صوتك بنجاح في هذا الاستطلاع' : 'انقر على أحد الخيارات أعلاه للتصويت مباشرة'}
                   </div>
 
-                  <button type="button" class="fstats-btn" data-share-poll="${esc(poll.id)}" style="padding:3px 10px;font-size:.74rem;background:#25d366;color:#0f172a;font-weight:700">
+                  <button type="button" class="fstats-btn" data-share-poll="${esc(poll.id)}" style="padding:3px 10px;font-size:.875rem;background:#25d366;color:#0f172a;font-weight:700">
                     📲 دعوة الأقارب للتصويت
                   </button>
                 </div>
@@ -15531,15 +15543,15 @@ function openCareersDirectoryModal() {
           </h2>
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
           شبكة مهنية عائلية للتواصل وتبادل الخبرات بين أبناء وبنات أسرة آل مطارد: ابحث عن قريب بحسب تخصصه أو مهنته للاستشارة والتعاون التجاري وصلة الرحم.
         </p>
 
         <!-- Search Bar and Add Button -->
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(15,23,42,.7);padding:8px 12px;border-radius:8px;border:1px solid var(--line)">
-          <input type="text" id="career-search-inp" value="${esc(searchQuery)}" placeholder="ابحث باسم القريب، المهنة، التخصص، أو المدينة (مثال: طبيب، مهندس، الرياض)..." style="flex:1;min-width:200px;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.82rem">
+          <input type="text" id="career-search-inp" value="${esc(searchQuery)}" placeholder="ابحث باسم القريب، المهنة، التخصص، أو المدينة (مثال: طبيب، مهندس، الرياض)..." style="flex:1;min-width:200px;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.875rem">
 
-          <button type="button" class="fstats-btn" id="btn-add-career" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 12px;font-size:.78rem">
+          <button type="button" class="fstats-btn" id="btn-add-career" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 12px;font-size:.875rem">
             ➕ إضافة مهنتي وتخصصي في الدليل
           </button>
         </div>
@@ -15547,7 +15559,7 @@ function openCareersDirectoryModal() {
         <!-- Category Pills -->
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           ${CAREER_CATS.map(c => `
-            <button type="button" class="fstats-btn ${activeCat === c.key ? 'active' : ''}" data-car-cat="${esc(c.key)}" style="padding:4px 10px;font-size:.76rem">
+            <button type="button" class="fstats-btn ${activeCat === c.key ? 'active' : ''}" data-car-cat="${esc(c.key)}" style="padding:4px 10px;font-size:.875rem">
               ${c.label}
             </button>
           `).join('')}
@@ -15562,29 +15574,29 @@ function openCareersDirectoryModal() {
               <div class="career-card">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">
                   <span class="career-badge">${esc(item.categoryLabel)}</span>
-                  ${item.city ? `<span style="font-size:.72rem;color:var(--mut)">📍 ${esc(item.city)}</span>` : ''}
+                  ${item.city ? `<span style="font-size:.875rem;color:var(--mut)">📍 ${esc(item.city)}</span>` : ''}
                 </div>
 
                 <div>
                   <h3 style="margin:0 0 2px 0;font-size:.9rem;color:var(--gold)">${esc(item.name)}</h3>
-                  <div style="font-size:.8rem;font-weight:700;color:var(--txt)">${esc(item.title)}</div>
+                  <div style="font-size:.875rem;font-weight:700;color:var(--txt)">${esc(item.title)}</div>
                 </div>
 
-                <div style="font-size:.76rem;color:var(--mut);line-height:1.4">
+                <div style="font-size:.875rem;color:var(--mut);line-height:1.4">
                   ${item.workplace ? `<div>🏢 <b>الجهة:</b> ${esc(item.workplace)}</div>` : ''}
                   ${item.specialty ? `<div>🎯 <b>التخصص:</b> ${esc(item.specialty)}</div>` : ''}
                 </div>
 
                 <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--line);padding-top:8px;margin-top:auto">
                   ${matchedMember ? `
-                    <button type="button" class="x" style="font-size:.74rem;color:var(--gold);font-weight:700" data-m04="profile" data-m04-id="${esc(matchedMember.id)}">
+                    <button type="button" class="x" style="font-size:.875rem;color:var(--gold);font-weight:700" data-m04="profile" data-m04-id="${esc(matchedMember.id)}">
                       👤 الملف بالشجرة
                     </button>
                   ` : `<span></span>`}
 
-                  ${canEdit() ? `<button type="button" class="x" data-edit-career="${esc(item.id)}" style="font-size:.74rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
+                  ${canEdit() ? `<button type="button" class="x" data-edit-career="${esc(item.id)}" style="font-size:.875rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
                   ${wa ? `
-                    <a href="https://api.whatsapp.com/send?phone=${wa}&text=${encodeURIComponent('السلام عليكم ورحمة الله، تواصل مهني عبر دليل أسرة آل مطارد.')}" target="_blank" rel="noopener" class="fstats-btn" style="text-decoration:none;font-size:.72rem;padding:3px 8px;background:rgba(37,211,102,.15);color:#25d366;border-color:#25d366">
+                    <a href="https://api.whatsapp.com/send?phone=${wa}&text=${encodeURIComponent('السلام عليكم ورحمة الله، تواصل مهني عبر دليل أسرة آل مطارد.')}" target="_blank" rel="noopener" class="fstats-btn" style="text-decoration:none;font-size:.875rem;padding:3px 8px;background:rgba(37,211,102,.15);color:#25d366;border-color:#25d366">
                       📲 واتساب
                     </a>
                   ` : ''}
@@ -15600,7 +15612,7 @@ function openCareersDirectoryModal() {
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px">
-          <span style="font-size:.74rem;color:var(--mut)">إجمالي الكفاءات المسجلة: <b>${allCareers.length} ${fardW(allCareers.length)}</b></span>
+          <span style="font-size:.875rem;color:var(--mut)">إجمالي الكفاءات المسجلة: <b>${allCareers.length} ${fardW(allCareers.length)}</b></span>
         </div>
       </div>
     `;
@@ -15687,23 +15699,23 @@ function openTimeCapsuleModal(activeFilter = 'all') {
           </h2>
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
           وصايا خالدة وكلمات أبوية غالية كتبها أجداد وكبار الأسرة لتُفتح وتُسلَّم في مناسبات محددة يختارها صاحبها (كالتخرج، الزواج، أو مواعيد مستقبلية) لتبقى قبساً يهتدي به الأبناء والأحفاد.
         </p>
 
-        <p style="margin:6px 0 0;font-size:.78rem;color:#fbbf24;line-height:1.6">
+        <p style="margin:6px 0 0;font-size:.875rem;color:#fbbf24;line-height:1.6">
           ⚠️ تنبيه: قفل الرسالة تنظيمي فقط — الرسالة ورمزها محفوظان كنص صريح في هذا الجهاز، وأي من يصل إلى الجهاز يستطيع قراءتها؛ لا تضع فيها معلومات حساسة.
         </p>
 
         <!-- Filters & Action Toolbar -->
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(15,23,42,.7);padding:8px 12px;border-radius:8px;border:1px solid var(--line)">
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button type="button" class="fstats-btn ${currentTab === 'all' ? 'active' : ''}" id="cap-all" style="padding:4px 10px;font-size:.76rem">الكل</button>
-            <button type="button" class="fstats-btn ${currentTab === 'unlocked' ? 'active' : ''}" id="cap-unlocked" style="padding:4px 10px;font-size:.76rem">🔓 رسائل حان وقتها</button>
-            <button type="button" class="fstats-btn ${currentTab === 'locked' ? 'active' : ''}" id="cap-locked" style="padding:4px 10px;font-size:.76rem">🔒 رسائل موقوتة مغلقة</button>
+            <button type="button" class="fstats-btn ${currentTab === 'all' ? 'active' : ''}" id="cap-all" style="padding:4px 10px;font-size:.875rem">الكل</button>
+            <button type="button" class="fstats-btn ${currentTab === 'unlocked' ? 'active' : ''}" id="cap-unlocked" style="padding:4px 10px;font-size:.875rem">🔓 رسائل حان وقتها</button>
+            <button type="button" class="fstats-btn ${currentTab === 'locked' ? 'active' : ''}" id="cap-locked" style="padding:4px 10px;font-size:.875rem">🔒 رسائل موقوتة مغلقة</button>
           </div>
 
-          <button type="button" class="fstats-btn" id="btn-add-capsule" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.78rem">
+          <button type="button" class="fstats-btn" id="btn-add-capsule" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.875rem">
             ✍️ تدوين رسالة موقوتة جديدة
           </button>
         </div>
@@ -15719,35 +15731,35 @@ function openTimeCapsuleModal(activeFilter = 'all') {
                     <span style="font-size:1.6rem">${isUnlocked ? '📜' : '🔒'}</span>
                     <div>
                       <h3 style="margin:0 0 2px 0;font-size:.95rem;color:var(--gold)">${esc(item.author)}</h3>
-                      <div style="font-size:.74rem;color:var(--mut)">المناسبة: <b>${esc(item.occasion)}</b> · تاريخ التدوين: ${esc(item.writtenDateText)}</div>
+                      <div style="font-size:.875rem;color:var(--mut)">المناسبة: <b>${esc(item.occasion)}</b> · تاريخ التدوين: ${esc(item.writtenDateText)}</div>
                     </div>
                   </div>
 
-                  ${canEdit() ? `<button type="button" class="x" data-edit-cap="${esc(item.id)}" style="font-size:.74rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
+                  ${canEdit() ? `<button type="button" class="x" data-edit-cap="${esc(item.id)}" style="font-size:.875rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
                   <span class="capsule-seal" style="background:${isUnlocked ? 'rgba(34,197,94,.15)' : 'rgba(239,68,68,.15)'};color:${isUnlocked ? '#22c55e' : '#f87171'};border:1px solid ${isUnlocked ? '#22c55e' : '#f87171'}">
                     ${isUnlocked ? '🔓 مفتوحة للقراءة' : '🔒 موقوتة ومحفوظة'}
                   </span>
                 </div>
 
-                <div style="font-size:.78rem;color:var(--gold);background:rgba(0,0,0,.25);padding:4px 8px;border-radius:6px">
+                <div style="font-size:.875rem;color:var(--gold);background:rgba(0,0,0,.25);padding:4px 8px;border-radius:6px">
                   شرط الفتح: <b>${esc(item.unlockConditionText)}</b>
                 </div>
 
-                <div style="font-size:.85rem;color:var(--txt);line-height:1.7;white-space:pre-line;font-style:${isUnlocked ? 'italic' : 'normal'};background:${isUnlocked ? 'rgba(245,158,11,.04)' : 'rgba(0,0,0,.3)'};padding:10px 14px;border-radius:8px">
+                <div style="font-size:.875rem;color:var(--txt);line-height:1.7;white-space:pre-line;font-style:${isUnlocked ? 'italic' : 'normal'};background:${isUnlocked ? 'rgba(245,158,11,.04)' : 'rgba(0,0,0,.3)'};padding:10px 14px;border-radius:8px">
                   ${isUnlocked ? esc(item.body) : '🔒 هذه الرسالة مغلقة في كبسولة الزمن حتى موعد فتحها.'}
                 </div>
 
                 <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--line);padding-top:8px;margin-top:2px">
-                  <span style="font-size:.72rem;color:var(--mut)">
+                  <span style="font-size:.875rem;color:var(--mut)">
                     ${isUnlocked ? '🤲 نسأل الله له المغفرة والرحمة والبركة في عقبه' : '⏳ يفتحها من لديه رمزها عند حلول المناسبة'}
                   </span>
 
                   ${isUnlocked ? `
-                    <button type="button" class="fstats-btn" data-share-cap="${esc(item.id)}" style="padding:3px 10px;font-size:.74rem;background:#25d366;color:#0f172a;font-weight:700">
+                    <button type="button" class="fstats-btn" data-share-cap="${esc(item.id)}" style="padding:3px 10px;font-size:.875rem;background:#25d366;color:#0f172a;font-weight:700">
                       📲 مشاركة الوصية عبر واتساب
                     </button>
                   ` : `
-                    <button type="button" class="fstats-btn" data-unlock-cap="${esc(item.id)}" style="padding:3px 10px;font-size:.74rem">
+                    <button type="button" class="fstats-btn" data-unlock-cap="${esc(item.id)}" style="padding:3px 10px;font-size:.875rem">
                       🔑 فتح برمز خاص
                     </button>
                   `}
@@ -15821,7 +15833,7 @@ function openTimeCapsuleModal(activeFilter = 'all') {
       const secret = d.status === 'locked' ? d.secret.trim() : '';
       /* الجولة 13 (هـ): خزّن تجزئة الرمز لا نصّه (الاحتياط للنص فقط إن غاب crypto.subtle في سياق غير آمن) */
       const secretCode = secret ? ((await sha256Hex(secret)) || secret) : '';
-      famAdd(CAPS, { id: 'cap_user_' + Date.now(), ...capValues(d), status: d.status, writtenDateText: new Date().toLocaleDateString('ar-SA'), secretCode }, allCapsules);
+      famAdd(CAPS, { id: 'cap_user_' + Date.now(), ...capValues(d), status: d.status, writtenDateText: dayHj(new Date()), secretCode }, allCapsules);
       toast('✅ تم حفظ الرسالة الموقوتة في كبسولة زمن العائلة بنجاح!');
       renderModal();
     });
@@ -15935,15 +15947,15 @@ function openLifeStoryModal(targetMemberId = null) {
           </h2>
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
           عرض زمني سردي متكامل يجمع محطات العمر والنشأة، والأحداث الكبرى، وتأسيس الأسرة، ومسيرة العمل والعطاء لكل فرد من أفراد العائلة في خط زمني موحد.
         </p>
 
         <!-- Member Picker & Controls -->
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:rgba(15,23,42,.7);padding:8px 12px;border-radius:8px;border:1px solid var(--line);flex-wrap:wrap">
           <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:220px">
-            <span style="font-size:.78rem;color:var(--gold);font-weight:700">اختر العضو:</span>
-            <select id="lstory-member-sel" class="fstats-btn" style="flex:1;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.82rem">
+            <span style="font-size:.875rem;color:var(--gold);font-weight:700">اختر العضو:</span>
+            <select id="lstory-member-sel" class="fstats-btn" style="flex:1;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.875rem">
               ${S.members.slice().sort(byName).map(mem => `
                 <option value="${esc(mem.id)}" ${mem.id === activeId ? 'selected' : ''}>
                   ${esc(mem.full_name)} (${esc(cityOf(mem) || 'العائلة')})
@@ -15953,10 +15965,10 @@ function openLifeStoryModal(targetMemberId = null) {
           </div>
 
           <div style="display:flex;gap:6px">
-            ${canEdit() ? `<button type="button" class="fstats-btn" id="btn-add-milestone" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.78rem">
+            ${canEdit() ? `<button type="button" class="fstats-btn" id="btn-add-milestone" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.875rem">
               ➕ إضافة محطة حياة جديدة
             </button>` : ''}
-            <button type="button" class="fstats-btn" data-m04="profile" data-m04-id="${esc(m.id)}" style="padding:5px 10px;font-size:.78rem">
+            <button type="button" class="fstats-btn" data-m04="profile" data-m04-id="${esc(m.id)}" style="padding:5px 10px;font-size:.875rem">
               👤 الملف الشخصي
             </button>
           </div>
@@ -15973,7 +15985,7 @@ function openLifeStoryModal(targetMemberId = null) {
           `}
           <div>
             <h3 style="margin:0 0 4px 0;font-size:1.15rem;color:var(--gold)">${esc(m.full_name)}</h3>
-            <div style="font-size:.8rem;color:var(--txt)">
+            <div style="font-size:.875rem;color:var(--txt)">
               ${!lh && cityOf(m) ? '📍 ' + esc(cityOf(m)) + ' · ' : ''}📅 الميلاد: ${lh ? 'محمي 🔒' : esc(birthLabel || 'غير مدون')}${deathLabel ? ' · 🤲 الوفاة: ' + esc(deathLabel) : (m.is_alive === false ? '' : ' · 🌿 ' + aliveText(m))}
             </div>
           </div>
@@ -15992,11 +16004,11 @@ function openLifeStoryModal(targetMemberId = null) {
                 <span class="career-badge" style="background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3)">
                   ${esc(ms.periodText)}
                 </span>
-                ${canEdit() && ms._local ? `<button type="button" class="x" data-edit-ms="${ms._localIdx}" style="font-size:.74rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
+                ${canEdit() && ms._local ? `<button type="button" class="x" data-edit-ms="${ms._localIdx}" style="font-size:.875rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
               </div>
 
-              <div style="font-size:.74rem;color:var(--mut)">📍 ${esc(ms.location)}</div>
-              <div style="font-size:.83rem;color:var(--txt);line-height:1.65;white-space:pre-line;margin-top:2px">
+              <div style="font-size:.875rem;color:var(--mut)">📍 ${esc(ms.location)}</div>
+              <div style="font-size:.875rem;color:var(--txt);line-height:1.65;white-space:pre-line;margin-top:2px">
                 ${esc(ms.desc)}
               </div>
             </div>
@@ -16006,10 +16018,10 @@ function openLifeStoryModal(targetMemberId = null) {
         <!-- Footer Actions -->
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;flex-wrap:wrap;gap:8px">
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="fstats-btn" id="btn-share-lstory" style="background:#25d366;color:#0f172a;font-weight:700;padding:5px 12px;font-size:.78rem">
+            <button type="button" class="fstats-btn" id="btn-share-lstory" style="background:#25d366;color:#0f172a;font-weight:700;padding:5px 12px;font-size:.875rem">
               📲 مشاركة السيرة بالواتساب
             </button>
-            <button type="button" class="fstats-btn" id="btn-copy-lstory" style="padding:5px 12px;font-size:.78rem">
+            <button type="button" class="fstats-btn" id="btn-copy-lstory" style="padding:5px 12px;font-size:.875rem">
               📋 نسخ قصة الحياة
             </button>
           </div>
@@ -16124,15 +16136,15 @@ function openMemberStoriesModal(filterMemberId = null) {
           </h2>
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
           ديوان القصص المكتوبة والحكايات التراثية المنسوبة لأصحابها من أفراد أسرة آل مطارد، يدوّنها أفراد العائلة لحفظ مآثر الأجداد والقدوات الصالحة للأجيال القادمة.
         </p>
 
         <!-- Search Bar and Add Button -->
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(15,23,42,.7);padding:8px 12px;border-radius:8px;border:1px solid var(--line)">
-          <input type="text" id="mstory-search-inp" value="${esc(searchQuery)}" placeholder="ابحث بعنوان القصة، اسم الشخص، الحقبة، أو كلمة مفتاحية..." style="flex:1;min-width:200px;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.82rem">
+          <input type="text" id="mstory-search-inp" value="${esc(searchQuery)}" placeholder="ابحث بعنوان القصة، اسم الشخص، الحقبة، أو كلمة مفتاحية..." style="flex:1;min-width:200px;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.875rem">
 
-          <button type="button" class="fstats-btn" id="btn-add-story" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 12px;font-size:.78rem">
+          <button type="button" class="fstats-btn" id="btn-add-story" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 12px;font-size:.875rem">
             ✍️ تدوين وإضافة قصة جديدة
           </button>
         </div>
@@ -16140,7 +16152,7 @@ function openMemberStoriesModal(filterMemberId = null) {
         <!-- Category Filter Pills -->
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           ${STORY_CATS.map(c => `
-            <button type="button" class="fstats-btn ${activeCat === c.key ? 'active' : ''}" data-story-cat="${esc(c.key)}" style="padding:4px 10px;font-size:.76rem">
+            <button type="button" class="fstats-btn ${activeCat === c.key ? 'active' : ''}" data-story-cat="${esc(c.key)}" style="padding:4px 10px;font-size:.875rem">
               ${c.label}
             </button>
           `).join('')}
@@ -16155,7 +16167,7 @@ function openMemberStoriesModal(filterMemberId = null) {
                   <h3 style="margin:0 0 4px 0;font-size:1.05rem;color:var(--gold);display:flex;align-items:center;gap:6px">
                     <span>📖</span> ${esc(story.title)}
                   </h3>
-                  <div style="font-size:.76rem;color:var(--mut)">
+                  <div style="font-size:.875rem;color:var(--mut)">
                     صاحب القصة: <b style="color:var(--txt)">${esc(story.memberName)}</b> · 🕒 الحقبة: ${esc(story.era || 'زمن الأجداد')}
                   </div>
                 </div>
@@ -16165,29 +16177,29 @@ function openMemberStoriesModal(filterMemberId = null) {
                 </div>
               </div>
 
-              <div style="font-size:.84rem;color:var(--txt);line-height:1.75;white-space:pre-line;background:rgba(0,0,0,.25);padding:12px 14px;border-radius:8px">
+              <div style="font-size:.875rem;color:var(--txt);line-height:1.75;white-space:pre-line;background:rgba(0,0,0,.25);padding:12px 14px;border-radius:8px">
                 ${esc(story.body)}
               </div>
 
               ${story.narrator ? `
-                <div style="font-size:.73rem;color:var(--mut)">
+                <div style="font-size:.875rem;color:var(--mut)">
                   📜 مصدر الرواية: <i>${esc(story.narrator)}</i>
                 </div>
               ` : ''}
 
               <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--line);padding-top:8px;margin-top:2px;flex-wrap:wrap;gap:6px">
                 ${story.memberId ? `
-                  <button type="button" class="x" style="font-size:.74rem;color:var(--gold);font-weight:700" data-m04="profile" data-m04-id="${esc(story.memberId)}">
+                  <button type="button" class="x" style="font-size:.875rem;color:var(--gold);font-weight:700" data-m04="profile" data-m04-id="${esc(story.memberId)}">
                     👤 ملف صاحب القصة بالشجرة
                   </button>
                 ` : `<span></span>`}
 
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
-                  ${canEdit() ? `<button type="button" class="fstats-btn" data-edit-story="${esc(story.id)}" style="padding:4px 10px;font-size:.74rem">✏️ تعديل</button>` : ''}
-                  <button type="button" class="fstats-btn" data-share-story="${esc(story.id)}" style="padding:4px 10px;font-size:.74rem;background:#25d366;color:#0f172a;font-weight:700">
+                  ${canEdit() ? `<button type="button" class="fstats-btn" data-edit-story="${esc(story.id)}" style="padding:4px 10px;font-size:.875rem">✏️ تعديل</button>` : ''}
+                  <button type="button" class="fstats-btn" data-share-story="${esc(story.id)}" style="padding:4px 10px;font-size:.875rem;background:#25d366;color:#0f172a;font-weight:700">
                     📲 مشاركة بالواتساب
                   </button>
-                  <button type="button" class="fstats-btn" data-copy-story="${esc(story.id)}" style="padding:4px 10px;font-size:.74rem">
+                  <button type="button" class="fstats-btn" data-copy-story="${esc(story.id)}" style="padding:4px 10px;font-size:.875rem">
                     📋 نسخ القصة
                   </button>
                 </div>
@@ -16202,7 +16214,7 @@ function openMemberStoriesModal(filterMemberId = null) {
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px">
-          <span style="font-size:.74rem;color:var(--mut)">القصص المدونة: <b>${allStories.length} قصة</b></span>
+          <span style="font-size:.875rem;color:var(--mut)">القصص المدونة: <b>${allStories.length} قصة</b></span>
         </div>
       </div>
     `;
@@ -16354,7 +16366,7 @@ function openFamilyRules() {
           </h2>
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
           ${T('rulesIntro')}
         </p>
 
@@ -16362,18 +16374,18 @@ function openFamilyRules() {
           <div style="display:flex;flex-direction:column;gap:12px">
             <div style="background:rgba(245,158,11,.1);border:1.5px solid var(--gold);border-radius:10px;padding:12px 16px;text-align:center">
               <b style="color:var(--gold);font-size:.95rem">${T('rulesBanner')}</b>
-              <div style="font-size:.78rem;color:var(--txt);margin-top:4px">${T('rulesBannerSub')}</div>
+              <div style="font-size:.875rem;color:var(--txt);margin-top:4px">${T('rulesBannerSub')}</div>
             </div>
 
             ${FAMILY_RULES.map(r => `
               <div class="frules-rule-box">
                 <div style="display:flex;align-items:center;gap:8px">
-                  <span style="background:var(--gold);color:#0f172a;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.78rem">
+                  <span style="background:var(--gold);color:#0f172a;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.875rem">
                     ${r.num}
                   </span>
                   <h3 style="margin:0;color:var(--gold);font-size:.92rem">${esc(r.title)}</h3>
                 </div>
-                <p style="margin:0;font-size:.84rem;color:var(--txt);line-height:1.65;padding-right:32px">
+                <p style="margin:0;font-size:.875rem;color:var(--txt);line-height:1.65;padding-right:32px">
                   ${esc(r.text)}
                 </p>
               </div>
@@ -16383,10 +16395,10 @@ function openFamilyRules() {
 
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;flex-wrap:wrap;gap:8px">
           <div style="display:flex;gap:8px">
-            <button type="button" class="fstats-btn" id="btn-share-charter" style="background:#25d366;color:#0f172a;font-weight:700;padding:5px 12px;font-size:.78rem">
+            <button type="button" class="fstats-btn" id="btn-share-charter" style="background:#25d366;color:#0f172a;font-weight:700;padding:5px 12px;font-size:.875rem">
               ${T('shareWa')}
             </button>
-            <button type="button" class="fstats-btn" id="btn-copy-charter" style="padding:5px 12px;font-size:.78rem">
+            <button type="button" class="fstats-btn" id="btn-copy-charter" style="padding:5px 12px;font-size:.875rem">
               ${T('copyText')}
             </button>
           </div>
@@ -16429,14 +16441,14 @@ function openNotablesBiographies() {
           </h2>
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
           ${T('biosIntro')}
         </p>
 
         <div style="max-height:480px;overflow-y:auto;padding-left:4px">
           <div style="display:flex;flex-direction:column;gap:14px">
             <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,.7);padding:8px 12px;border-radius:8px;border:1px solid var(--line)">
-              <button type="button" class="fstats-btn" id="btn-add-bio" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.76rem;padding:4px 10px">
+              <button type="button" class="fstats-btn" id="btn-add-bio" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.875rem;padding:4px 10px">
                 ${T('biosAdd')}
               </button>
             </div>
@@ -16448,18 +16460,18 @@ function openNotablesBiographies() {
                     <h3 style="margin:0 0 2px 0;color:var(--gold);font-size:1.05rem;display:flex;align-items:center;gap:6px">
                       <span>🏅</span> ${esc(b.name)}
                     </h3>
-                    <div style="font-size:.8rem;font-weight:700;color:var(--txt)">${esc(b.title)}</div>
+                    <div style="font-size:.875rem;font-weight:700;color:var(--txt)">${esc(b.title)}</div>
                   </div>
                   <span style="display:flex;gap:6px;align-items:center">
                     <span class="mstory-badge">🕒 ${esc(b.era)}</span>
-                    ${b.memberId ? `<button type="button" class="x" style="font-size:.74rem;color:var(--gold);font-weight:700" data-m04="profile" data-m04-id="${esc(b.memberId)}">${T('biosProfile')}</button>` : ''}
-                    ${canEdit() ? `<button type="button" class="x" style="font-size:.74rem;color:var(--gold);font-weight:700" data-edit-bio="${esc(b.id)}">✏️ تعديل</button>` : ''}
+                    ${b.memberId ? `<button type="button" class="x" style="font-size:.875rem;color:var(--gold);font-weight:700" data-m04="profile" data-m04-id="${esc(b.memberId)}">${T('biosProfile')}</button>` : ''}
+                    ${canEdit() ? `<button type="button" class="x" style="font-size:.875rem;color:var(--gold);font-weight:700" data-edit-bio="${esc(b.id)}">✏️ تعديل</button>` : ''}
                   </span>
                 </div>
 
-                <div style="font-size:.76rem;color:var(--mut)">${T('biosHome')} <b>${esc(b.location)}</b></div>
+                <div style="font-size:.875rem;color:var(--mut)">${T('biosHome')} <b>${esc(b.location)}</b></div>
 
-                <div style="font-size:.84rem;color:var(--txt);line-height:1.7;background:rgba(0,0,0,.25);padding:10px 14px;border-radius:8px">
+                <div style="font-size:.875rem;color:var(--txt);line-height:1.7;background:rgba(0,0,0,.25);padding:10px 14px;border-radius:8px">
                   <div><b>${T('biosAch')}</b> ${esc(b.achievements)}</div>
                   <div style="margin-top:4px"><b>${T('biosDesc')}</b> ${esc(b.descendants)}</div>
                   <div style="margin-top:4px"><b>${T('biosLegacy')}</b> ${esc(b.legacy)}</div>
@@ -16476,10 +16488,10 @@ function openNotablesBiographies() {
 
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;flex-wrap:wrap;gap:8px">
           <div style="display:flex;gap:8px">
-            <button type="button" class="fstats-btn" id="btn-share-charter" style="background:#25d366;color:#0f172a;font-weight:700;padding:5px 12px;font-size:.78rem">
+            <button type="button" class="fstats-btn" id="btn-share-charter" style="background:#25d366;color:#0f172a;font-weight:700;padding:5px 12px;font-size:.875rem">
               ${T('shareWa')}
             </button>
-            <button type="button" class="fstats-btn" id="btn-copy-charter" style="padding:5px 12px;font-size:.78rem">
+            <button type="button" class="fstats-btn" id="btn-copy-charter" style="padding:5px 12px;font-size:.875rem">
               ${T('copyText')}
             </button>
           </div>
@@ -16766,15 +16778,15 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
         <div style="font-size:1.6rem">${esc(m.icon || '👤')}</div>
         <div style="min-width:0;flex:1">
           <b style="color:var(--gold);font-size:.88rem;display:block;overflow-wrap:anywhere">${inTree ? nameLink(inTree, m.name) : esc(m.name)}</b>
-          <div style="font-size:.76rem;color:var(--txt);font-weight:700">${esc(m.role)}</div>
-          <div style="font-size:.7rem;color:var(--mut)">${linkNames(m.branch)}</div>
-          ${termLine(m) ? `<div style="font-size:.7rem;color:var(--mut)">${esc(termLine(m))}</div>` : ''}
+          <div style="font-size:.875rem;color:var(--txt);font-weight:700">${esc(m.role)}</div>
+          <div style="font-size:.875rem;color:var(--mut)">${linkNames(m.branch)}</div>
+          ${termLine(m) ? `<div style="font-size:.875rem;color:var(--mut)">${esc(termLine(m))}</div>` : ''}
           ${former ? `<span class="fnews-tag" style="background:rgba(148,163,184,.15);color:#94a3b8;border:1px solid #94a3b8">${T('councilFormer')}</span>` : curBadge ? `<span class="fnews-tag" style="background:rgba(34,197,94,.15);color:#22c55e;border:1px solid #22c55e">${T('councilCur')}</span>` : ''}
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
-            ${inTree ? `<button type="button" class="x" style="font-size:.72rem;color:var(--gold);font-weight:700" data-m04="profile" data-m04-id="${esc(inTree)}">👤 ملفه بالشجرة</button>` : opts && opts.manage && noManage ? '<small style="font-size:.7rem;color:var(--mut)">غير مربوط بالشجرة — اربطه من «✏️ تعديل»</small>' : ''}
-            ${((opts && opts.manage) || isStaff() || hasPerm('council.members')) && ((opts && opts.editAttr) || !noManage) ? `<button type="button" class="x" style="font-size:.72rem;color:var(--gold);font-weight:700" ${(opts && opts.editAttr) || `data-edit-mem="${allMembers.indexOf(m)}"`}>✏️ تعديل</button>` : ''}
-            ${((opts && opts.manage) || isStaff() || hasPerm('council.members')) && !former && !noManage ? `<button type="button" class="x" style="font-size:.72rem;color:#f87171;font-weight:700" ${(opts && opts.endAttr) || `data-end-mem="${allMembers.indexOf(m)}"`}>${T('councilEndMem')}</button>` : ''}
-            ${((opts && opts.manage) || isStaff() || hasPerm('council.members')) && former && !noManage ? `<button type="button" class="x" style="font-size:.72rem;color:#34d399;font-weight:700" ${(opts && opts.rejoinAttr) || `data-rejoin-mem="${allMembers.indexOf(m)}"`}>${T('councilRejoin')}</button>` : ''}
+            ${inTree ? `<button type="button" class="x" style="font-size:.875rem;color:var(--gold);font-weight:700" data-m04="profile" data-m04-id="${esc(inTree)}">👤 ملفه بالشجرة</button>` : opts && opts.manage && noManage ? '<small style="font-size:.875rem;color:var(--mut)">غير مربوط بالشجرة — اربطه من «✏️ تعديل»</small>' : ''}
+            ${((opts && opts.manage) || isStaff() || hasPerm('council.members')) && ((opts && opts.editAttr) || !noManage) ? `<button type="button" class="x" style="font-size:.875rem;color:var(--gold);font-weight:700" ${(opts && opts.editAttr) || `data-edit-mem="${allMembers.indexOf(m)}"`}>✏️ تعديل</button>` : ''}
+            ${((opts && opts.manage) || isStaff() || hasPerm('council.members')) && !former && !noManage ? `<button type="button" class="x" style="font-size:.875rem;color:#f87171;font-weight:700" ${(opts && opts.endAttr) || `data-end-mem="${allMembers.indexOf(m)}"`}>${T('councilEndMem')}</button>` : ''}
+            ${((opts && opts.manage) || isStaff() || hasPerm('council.members')) && former && !noManage ? `<button type="button" class="x" style="font-size:.875rem;color:#34d399;font-weight:700" ${(opts && opts.rejoinAttr) || `data-rejoin-mem="${allMembers.indexOf(m)}"`}>${T('councilRejoin')}</button>` : ''}
           </div>
         </div>
       </div>`;
@@ -16798,7 +16810,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
           </h2>
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
           صفحة مجلس عائلة آل مطارد: تشكيل الهيئة والأمناء وسجل القرارات والتعاميم — يُضاف التشكيل والقرارات من المالك أو المحرر.
         </p>
 
@@ -16824,9 +16836,9 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
           ${currentTab === 'summary' ? summaryHtml() : currentTab === 'decrees' ? `
             <div style="display:flex;flex-direction:column;gap:12px">
               <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,.7);padding:8px 12px;border-radius:8px;border:1px solid var(--line);flex-wrap:wrap;gap:8px">
-                <input type="text" id="decree-search-inp" value="${esc(searchQuery)}" placeholder="ابحث برقم القرار، الموضوع، أو التصنيف..." style="flex:1;min-width:200px;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.82rem">
+                <input type="text" id="decree-search-inp" value="${esc(searchQuery)}" placeholder="ابحث برقم القرار، الموضوع، أو التصنيف..." style="flex:1;min-width:200px;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.875rem">
                 ${(isStaff() || hasPerm('council.decisions')) ? `
-                  <button type="button" class="fstats-btn" id="btn-add-decree" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.76rem;padding:5px 12px">
+                  <button type="button" class="fstats-btn" id="btn-add-decree" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.875rem;padding:5px 12px">
                     ➕ إصدار قرار مجلس جديد
                   </button>
                 ` : ''}
@@ -16840,7 +16852,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                         <span style="font-size:1.1rem">📜</span>
                         <h3 style="margin:0;font-size:.98rem;color:var(--gold)">${linkNames(d.title)}</h3>
                       </div>
-                      <div style="font-size:.74rem;color:var(--mut);margin-top:3px">
+                      <div style="font-size:.875rem;color:var(--mut);margin-top:3px">
                         قرار رقم: <b style="color:var(--txt)">${esc(d.number)}</b> · 📅 التاريخ: ${esc(dateShow(d.dateText))} · 🏷️ ${esc(d.category)}
                       </div>
                     </div>
@@ -16850,20 +16862,20 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                     </span>
                   </div>
 
-                  <div style="font-size:.84rem;color:var(--txt);line-height:1.7;background:rgba(0,0,0,.25);padding:12px 14px;border-radius:8px">
+                  <div style="font-size:.875rem;color:var(--txt);line-height:1.7;background:rgba(0,0,0,.25);padding:12px 14px;border-radius:8px">
                     ${linkNames(d.summary)}
                   </div>
 
-                  <div style="font-size:.73rem;color:var(--mut)">
+                  <div style="font-size:.875rem;color:var(--mut)">
                     ✍️ الموقعون والمعتمدون: <b>${linkNames(d.signatories)}</b>
                   </div>
 
                   <div style="display:flex;justify-content:flex-end;gap:8px;border-top:1px dashed var(--line);padding-top:8px;flex-wrap:wrap">
-                    ${(isStaff() || hasPerm('council.decisions')) ? `<button type="button" class="fstats-btn" data-edit-dec="${esc(d.id)}" style="padding:4px 10px;font-size:.74rem">✏️ تعديل</button>` : ''}
-                    <button type="button" class="fstats-btn" data-share-dec="${esc(d.id)}" style="padding:4px 10px;font-size:.74rem;background:#25d366;color:#0f172a;font-weight:700">
+                    ${(isStaff() || hasPerm('council.decisions')) ? `<button type="button" class="fstats-btn" data-edit-dec="${esc(d.id)}" style="padding:4px 10px;font-size:.875rem">✏️ تعديل</button>` : ''}
+                    <button type="button" class="fstats-btn" data-share-dec="${esc(d.id)}" style="padding:4px 10px;font-size:.875rem;background:#25d366;color:#0f172a;font-weight:700">
                       📲 مشاركة القرار بالواتساب
                     </button>
-                    <button type="button" class="fstats-btn" data-copy-dec="${esc(d.id)}" style="padding:4px 10px;font-size:.74rem">
+                    <button type="button" class="fstats-btn" data-copy-dec="${esc(d.id)}" style="padding:4px 10px;font-size:.875rem">
                       📋 نسخ نص القرار
                     </button>
                   </div>
@@ -16879,7 +16891,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
             <div style="display:flex;flex-direction:column;gap:12px">
               <div style="background:rgba(245,158,11,.1);border:1.5px solid var(--gold);border-radius:10px;padding:12px 16px;text-align:center">
                 <b style="color:var(--gold);font-size:.95rem">هيئة مجلس أسرة آل مطارد لدورته الحالية</b>
-                <div style="font-size:.78rem;color:var(--txt);margin-top:3px">يُشكَّل المجلس من المالك أو المحرر، ويظهر هنا بعد إضافته — كل عضو مربوط بملفه في الشجرة.</div>
+                <div style="font-size:.875rem;color:var(--txt);margin-top:3px">يُشكَّل المجلس من المالك أو المحرر، ويظهر هنا بعد إضافته — كل عضو مربوط بملفه في الشجرة.</div>
               </div>
 
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
@@ -16888,7 +16900,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                   <button type="button" class="transcribe-tab-btn ${memberSubTab === 'former' ? 'active' : ''}" id="tab-btn-former">${T('councilFormer')} (${formerMembers().length + officeFormers('عميد الأسرة').length})</button>
                 </div>
                 ${(isStaff() || hasPerm('council.members')) ? `
-                  <button type="button" class="fstats-btn" id="btn-add-council-member" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.76rem;padding:5px 12px">
+                  <button type="button" class="fstats-btn" id="btn-add-council-member" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.875rem;padding:5px 12px">
                     ➕ إضافة عضو مجلس
                   </button>
                 ` : ''}
@@ -16917,9 +16929,9 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
             <div style="display:flex;flex-direction:column;gap:12px">
               <div style="background:rgba(245,158,11,.1);border:1.5px solid var(--gold);border-radius:10px;padding:12px 16px;text-align:center">
                 <b style="color:var(--gold);font-size:.95rem">🧩 لجان الأسرة</b>
-                <div style="font-size:.78rem;color:var(--txt);margin-top:3px">لجان تندرج تحت مجلس العائلة، لكل لجنة رئيس وأعضاء من أفراد الشجرة. المخفية لا تظهر للعائلة.</div>
-                ${canManageComm() ? '<button type="button" class="fstats-btn" id="btn-comm-new" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.76rem;padding:5px 12px;margin-top:8px">➕ إضافة لجنة جديدة</button>' : ''}
-                <div style="font-size:.72rem;color:var(--mut);margin-top:2px">${councilServer() ? 'تشكيل اللجان محفوظ على الخادم كالمجلس، ويصل العائلة.' : 'تنبيه صادق: تشكيل اللجان محفوظ على هذا الجهاز حالياً، لا على الخادم بعد.'}</div>
+                <div style="font-size:.875rem;color:var(--txt);margin-top:3px">لجان تندرج تحت مجلس العائلة، لكل لجنة رئيس وأعضاء من أفراد الشجرة. المخفية لا تظهر للعائلة.</div>
+                ${canManageComm() ? '<button type="button" class="fstats-btn" id="btn-comm-new" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.875rem;padding:5px 12px;margin-top:8px">➕ إضافة لجنة جديدة</button>' : ''}
+                <div style="font-size:.875rem;color:var(--mut);margin-top:2px">${councilServer() ? 'تشكيل اللجان محفوظ على الخادم كالمجلس، ويصل العائلة.' : 'تنبيه صادق: تشكيل اللجان محفوظ على هذا الجهاز حالياً، لا على الخادم بعد.'}</div>
               </div>
               ${commVisible().map(c => { const meta = commMeta(c); const pres = commPresident(c.key); const mems = commCur(c.key).filter(m => m.role !== 'رئيس اللجنة'); const formers = commFormer(c.key); const stColor = meta.status === 'قائمة' ? '#22c55e' : meta.status === 'موقوفة' ? '#f87171' : '#f59e0b'; return `
               <div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px">
@@ -16927,19 +16939,19 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                   <b style="color:var(--gold);font-size:.98rem">${esc(c.icon)} ${esc(c.name)}</b>
                   <span style="display:flex;gap:6px;flex-wrap:wrap"><span class="fnews-tag" style="background:rgba(148,163,184,.12);color:${stColor};border:1px solid ${stColor}">${esc(meta.status)}</span>${meta.hidden ? '<span class="fnews-tag" style="background:rgba(248,113,113,.12);color:#f87171;border:1px solid #f87171">مخفية عن العائلة</span>' : ''}</span>
                 </div>
-                <div style="font-size:.8rem;color:var(--txt);line-height:1.7;margin-top:6px"><b>مهامها:</b> ${linkNames(meta.tasks)}</div>
-                <div style="font-size:.74rem;color:var(--mut);margin-top:2px">تاريخ التشكيل: ${meta.formedDate ? esc(dateShow(meta.formedDate)) : 'لم يُسجل بعد'} · الأعضاء الحاليون: ${commCur(c.key).length}</div>
+                <div style="font-size:.875rem;color:var(--txt);line-height:1.7;margin-top:6px"><b>مهامها:</b> ${linkNames(meta.tasks)}</div>
+                <div style="font-size:.875rem;color:var(--mut);margin-top:2px">تاريخ التشكيل: ${meta.formedDate ? esc(dateShow(meta.formedDate)) : 'لم يُسجل بعد'} · الأعضاء الحاليون: ${commCur(c.key).length}</div>
                 ${canManageComm() ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
-                  <button type="button" class="fstats-btn" data-comm-pres="${esc(c.key)}" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.74rem;padding:5px 10px">${pres ? 'تغيير الرئيس' : 'تعيين الرئيس'}</button>
-                  <button type="button" class="fstats-btn" data-comm-add="${esc(c.key)}" style="font-size:.74rem;padding:5px 10px">➕ إضافة عضو</button>
-                  <button type="button" class="fstats-btn" data-comm-edit="${esc(c.key)}" style="font-size:.74rem;padding:5px 10px">✏️ المهام والتشكيل والحالة</button>
-                  <button type="button" class="fstats-btn" data-comm-hide="${esc(c.key)}" style="font-size:.74rem;padding:5px 10px">${meta.hidden ? '👁️ إظهار للعائلة' : 'إخفاء عن العائلة'}</button>
+                  <button type="button" class="fstats-btn" data-comm-pres="${esc(c.key)}" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.875rem;padding:5px 10px">${pres ? 'تغيير الرئيس' : 'تعيين الرئيس'}</button>
+                  <button type="button" class="fstats-btn" data-comm-add="${esc(c.key)}" style="font-size:.875rem;padding:5px 10px">➕ إضافة عضو</button>
+                  <button type="button" class="fstats-btn" data-comm-edit="${esc(c.key)}" style="font-size:.875rem;padding:5px 10px">✏️ المهام والتشكيل والحالة</button>
+                  <button type="button" class="fstats-btn" data-comm-hide="${esc(c.key)}" style="font-size:.875rem;padding:5px 10px">${meta.hidden ? '👁️ إظهار للعائلة' : 'إخفاء عن العائلة'}</button>
                 </div>` : ''}
-                <div style="font-size:.8rem;color:var(--mut);font-weight:700;margin:10px 0 6px">رئيس اللجنة</div>
+                <div style="font-size:.875rem;color:var(--mut);font-weight:700;margin:10px 0 6px">رئيس اللجنة</div>
                 ${pres ? `<div class="council-grid">${memberCard({ ...pres, branch: c.name, icon: c.icon }, { manage: canManageComm(), currentBadge: true, endAttr: `data-comm-end="${esc(pres.id)}"`, rejoinAttr: `data-comm-rejoin="${esc(pres.id)}"`, editAttr: `data-comm-editmem="${esc(pres.id)}"` })}</div>` : '<div style="text-align:center;padding:12px;color:var(--mut)">شاغر — لم يُعيَّن رئيس بعد.</div>'}
-                <div style="font-size:.8rem;color:var(--mut);font-weight:700;margin:10px 0 6px">الأعضاء (${mems.length})</div>
+                <div style="font-size:.875rem;color:var(--mut);font-weight:700;margin:10px 0 6px">الأعضاء (${mems.length})</div>
                 ${mems.length ? `<div class="council-grid">${mems.map(m => memberCard({ ...m, branch: c.name, icon: '👤' }, { manage: canManageComm(), endAttr: `data-comm-end="${esc(m.id)}"`, rejoinAttr: `data-comm-rejoin="${esc(m.id)}"`, editAttr: `data-comm-editmem="${esc(m.id)}"` })).join('')}</div>` : '<div style="text-align:center;padding:12px;color:var(--mut)">لا أعضاء بعد.</div>'}
-                ${formers.length ? `<div style="font-size:.8rem;color:var(--mut);font-weight:700;margin:10px 0 6px">${T('councilFormer')} (${formers.length})</div>
+                ${formers.length ? `<div style="font-size:.875rem;color:var(--mut);font-weight:700;margin:10px 0 6px">${T('councilFormer')} (${formers.length})</div>
                 <div class="council-grid">${formers.map(m => memberCard({ ...m, branch: c.name, icon: '👤' }, { manage: canManageComm(), endAttr: `data-comm-end="${esc(m.id)}"`, rejoinAttr: `data-comm-rejoin="${esc(m.id)}"`, editAttr: `data-comm-editmem="${esc(m.id)}"` })).join('')}</div>` : ''}
               </div>`; }).join('')}
             </div>
@@ -16947,8 +16959,8 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
             <div style="display:flex;flex-direction:column;gap:12px">
               <div style="background:rgba(245,158,11,.1);border:1.5px solid var(--gold);border-radius:10px;padding:12px 16px;text-align:center">
                 <b style="color:var(--gold);font-size:.95rem">${T('councilTabSec')}</b>
-                <div style="font-size:.78rem;color:var(--txt);margin-top:3px">${T('councilSecNote')}</div>
-                <div style="font-size:.72rem;color:var(--mut);margin-top:2px">${T('councilPeriodBasis')}</div>
+                <div style="font-size:.875rem;color:var(--txt);margin-top:3px">${T('councilSecNote')}</div>
+                <div style="font-size:.875rem;color:var(--mut);margin-top:2px">${T('councilPeriodBasis')}</div>
               </div>
               ${COUNCIL_OFFICES.filter(office => office !== 'عميد الأسرة').map(office => {
                 const holder = officeHolder(office);
@@ -16957,7 +16969,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                 <div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px">
                   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
                     <b style="color:var(--gold);font-size:.95rem">🗝️ ${esc(office)}</b>
-                    ${(isStaff() || hasPerm('council.offices')) ? `<button type="button" class="fstats-btn" data-appoint-sec="${esc(office)}" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.76rem;padding:5px 12px">${holder ? T('councilChangeOffice') : T('councilAppointOffice')}</button>` : ''}
+                    ${(isStaff() || hasPerm('council.offices')) ? `<button type="button" class="fstats-btn" data-appoint-sec="${esc(office)}" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.875rem;padding:5px 12px">${holder ? T('councilChangeOffice') : T('councilAppointOffice')}</button>` : ''}
                   </div>
                   ${holder ? `
                     <div class="council-grid" style="margin-top:10px">${memberCard({ ...holder, name: holder.holderName, memberId: holder.holderMemberId, role: holder.office, branch: '' }, { noManage: true, currentBadge: true, manage: isStaff() || hasPerm('council.offices'), editAttr: `data-edit-office="${esc(holder.id)}"` })}</div>
@@ -16966,7 +16978,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                   `}
                   ${formers.length ? `
                     <div style="margin-top:10px">
-                      <div style="font-size:.8rem;color:var(--mut);font-weight:700;margin-bottom:6px">${T('councilFormer')} (${formers.length})</div>
+                      <div style="font-size:.875rem;color:var(--mut);font-weight:700;margin-bottom:6px">${T('councilFormer')} (${formers.length})</div>
                       <div class="council-grid">${formers.map(f => memberCard({ ...f, name: f.holderName, memberId: f.holderMemberId, role: f.office, branch: '' }, { noManage: true, manage: isStaff() || hasPerm('council.offices'), editAttr: `data-edit-office="${esc(f.id)}"` })).join('')}</div>
                     </div>
                   ` : ''}
@@ -17340,7 +17352,7 @@ function openFamilyFundModal() {
           </h2>
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
           صندوق تكافلي غير ربحي قائم على التراحم والتعاون بين أفراد أسرة آل مطارد، لسد حاجة المحتاج، وإعانة المقبلين على الزواج، ورعاية أوقاف الأسرة ومصالحها العامة وفق أعلى معايير الأمانة والشفافية.
         </p>
 
@@ -17349,29 +17361,29 @@ function openFamilyFundModal() {
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:10px">
           <div class="fund-stat-box">
             <div style="font-size:1.2rem;font-weight:700;color:var(--gold)">${totalRaised.toLocaleString(dloc('ar-SA'))} ر.س</div>
-            <div style="font-size:.74rem;color:var(--mut);margin-top:2px">إجمالي المساهمات المحصلة</div>
+            <div style="font-size:.875rem;color:var(--mut);margin-top:2px">إجمالي المساهمات المحصلة</div>
           </div>
 
           <div class="fund-stat-box">
             <div style="font-size:1.2rem;font-weight:700;color:#22c55e">${completedCount}</div>
-            <div style="font-size:.74rem;color:var(--mut);margin-top:2px">مبادرات مكتملة</div>
+            <div style="font-size:.875rem;color:var(--mut);margin-top:2px">مبادرات مكتملة</div>
           </div>
 
           <div class="fund-stat-box">
             <div style="font-size:1.2rem;font-weight:700;color:var(--txt)">${allCampaigns.length} مبادرات</div>
-            <div style="font-size:.74rem;color:var(--mut);margin-top:2px">حملات تكافلية نشطة</div>
+            <div style="font-size:.875rem;color:var(--mut);margin-top:2px">حملات تكافلية نشطة</div>
           </div>
         </div>` : `
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:10px">
           <div class="fund-stat-box">
             <div style="font-size:1.2rem;font-weight:700;color:var(--gold)">${overallPct}%</div>
-            <div style="font-size:.74rem;color:var(--mut);margin-top:2px">النسبة المحصلة إجمالاً من أهداف المبادرات</div>
+            <div style="font-size:.875rem;color:var(--mut);margin-top:2px">النسبة المحصلة إجمالاً من أهداف المبادرات</div>
           </div>
         </div>
-        <p style="font-size:.74rem;color:var(--mut);margin:2px 0 0">تفاصيل الصندوق (المبالغ والحساب) خاصة بالمالك وأمين الصندوق والمطّلعين المعيّنين.</p>`}
+        <p style="font-size:.875rem;color:var(--mut);margin:2px 0 0">تفاصيل الصندوق (المبالغ والحساب) خاصة بالمالك وأمين الصندوق والمطّلعين المعيّنين.</p>`}
 
-        ${ctl ? fundTrustHtml(ctl) : (S.role === 'owner' ? `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:4px"><span style="font-size:.78rem;color:var(--mut)">👁️ المطّلعون على التفاصيل: ${esc(fundViewerNames())}</span><button type="button" class="fstats-btn" id="btn-fund-viewers" style="padding:4px 10px;font-size:.74rem">👁️ إدارة المطّلعين على التفاصيل</button></div>` : '')}
-        ${qView ? `<button type="button" class="fstats-btn" id="btn-qatiya" style="background:var(--gold);color:#0f172a;font-weight:700;padding:8px 12px;font-size:.84rem">📅 القطّية السنوية</button>` : ''}
+        ${ctl ? fundTrustHtml(ctl) : (S.role === 'owner' ? `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:4px"><span style="font-size:.875rem;color:var(--mut)">👁️ المطّلعون على التفاصيل: ${esc(fundViewerNames())}</span><button type="button" class="fstats-btn" id="btn-fund-viewers" style="padding:4px 10px;font-size:.875rem">👁️ إدارة المطّلعين على التفاصيل</button></div>` : '')}
+        ${qView ? `<button type="button" class="fstats-btn" id="btn-qatiya" style="background:var(--gold);color:#0f172a;font-weight:700;padding:8px 12px;font-size:.875rem">📅 القطّية السنوية</button>` : ''}
 
         <!-- Bank Account Card — يظهر فقط بعد أن يحدد المالك/المحرر الحساب البنكي الحقيقي للصندوق (ولا يظهر للعموم أصلاً) -->
         ${(priv || (!(ctl && ctl.has_treasurer) && isStaff())) ? (fundAccount ? `
@@ -17379,30 +17391,30 @@ function openFamilyFundModal() {
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
             <div>
               <b style="color:var(--gold);font-size:.95rem">🏛️ الحساب البنكي المعتمد للصندوق:</b>
-              <div style="font-size:.8rem;color:var(--txt);margin-top:2px">${esc(fundAccount.bank)} · اسم الحساب: <b>${esc(fundAccount.name)}</b></div>
+              <div style="font-size:.875rem;color:var(--txt);margin-top:2px">${esc(fundAccount.bank)} · اسم الحساب: <b>${esc(fundAccount.name)}</b></div>
             </div>
-            <button type="button" class="fstats-btn" id="btn-copy-iban" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.78rem">
+            <button type="button" class="fstats-btn" id="btn-copy-iban" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.875rem">
               📋 نسخ رقم الآيبان (IBAN)
             </button>
           </div>
 
-          <div style="background:rgba(0,0,0,.35);padding:8px 12px;border-radius:8px;display:flex;align-items:center;justify-content:space-between;direction:ltr;font-family:monospace;font-size:.86rem;font-weight:700;color:var(--gold);border:1px dashed var(--gold);margin-top:4px">
+          <div style="background:rgba(0,0,0,.35);padding:8px 12px;border-radius:8px;display:flex;align-items:center;justify-content:space-between;direction:ltr;font-family:monospace;font-size:.875rem;font-weight:700;color:var(--gold);border:1px dashed var(--gold);margin-top:4px">
             <span>${esc(fundAccount.iban.replace(/(.{4})/g, '$1 ').trim())}</span>
           </div>
         </div>
         ` : `
-        <div class="fund-bank-card" style="text-align:center;color:var(--mut);font-size:.84rem">
+        <div class="fund-bank-card" style="text-align:center;color:#e2e8f0;font-size:.875rem">
           لم يُحدد حساب الصندوق البنكي بعد — ${ctl && ctl.has_treasurer ? 'يحدده أمين الصندوق' : 'يحدده المالك أو المحرر'} من هنا.
-          ${familyPrivateWriteOk('fund_account') ? `<button type="button" class="fstats-btn" id="btn-set-account" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.78rem">🏛️ تحديد حساب الصندوق</button>` : ''}
+          ${familyPrivateWriteOk('fund_account') ? `<button type="button" class="fstats-btn" id="btn-set-account" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.875rem">🏛️ تحديد حساب الصندوق</button>` : ''}
         </div>
         `) : ''}
-        ${familyPrivateWriteOk('fund_account') && fundAccount ? `<div style="display:flex;justify-content:flex-end"><button type="button" class="fstats-btn" id="btn-set-account" style="padding:4px 10px;font-size:.74rem">تعديل حساب الصندوق</button></div>` : ''}
+        ${familyPrivateWriteOk('fund_account') && fundAccount ? `<div style="display:flex;justify-content:flex-end"><button type="button" class="fstats-btn" id="btn-set-account" style="padding:4px 10px;font-size:.875rem">تعديل حساب الصندوق</button></div>` : ''}
 
         <!-- Active Initiatives -->
         <div style="display:flex;flex-direction:column;gap:12px">
           <div style="display:flex;justify-content:space-between;align-items:center">
             <b style="color:var(--gold);font-size:.9rem">🎯 مبادرات ومشاريع التكافل النشطة:</b>
-            ${fundCampWrite() ? `<button type="button" class="fstats-btn" id="btn-add-campaign" style="background:var(--gold);color:#0f172a;font-weight:700;padding:4px 10px;font-size:.74rem">➕ إضافة مبادرة</button>` : ''}
+            ${fundCampWrite() ? `<button type="button" class="fstats-btn" id="btn-add-campaign" style="background:var(--gold);color:#0f172a;font-weight:700;padding:4px 10px;font-size:.875rem">➕ إضافة مبادرة</button>` : ''}
           </div>
 
           <div style="display:flex;flex-direction:column;gap:10px;max-height:360px;overflow-y:auto;padding-left:4px">
@@ -17415,7 +17427,7 @@ function openFamilyFundModal() {
                   <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
                     <div>
                       <h3 style="margin:0 0 4px 0;font-size:.95rem;color:var(--gold)">${esc(camp.title)}</h3>
-                      <p style="margin:0;font-size:.8rem;color:var(--txt);line-height:1.5">${esc(camp.desc)}</p>
+                      <p style="margin:0;font-size:.875rem;color:var(--txt);line-height:1.5">${esc(camp.desc)}</p>
                     </div>
 
                     <span class="fnews-tag" style="background:${isComp ? 'rgba(34,197,94,.15)' : 'rgba(245,158,11,.15)'};color:${isComp ? '#22c55e' : 'var(--gold)'};border:1px solid ${isComp ? '#22c55e' : 'var(--gold)'}">
@@ -17425,7 +17437,7 @@ function openFamilyFundModal() {
 
                   <!-- Progress Bar -->
                   <div style="margin-top:4px">
-                    <div style="display:flex;justify-content:space-between;font-size:.74rem;color:var(--mut);margin-bottom:4px">
+                    <div style="display:flex;justify-content:space-between;font-size:.875rem;color:var(--mut);margin-bottom:4px">
                       ${priv && camp.targetAmount != null ? `<span>المحصل: <b>${(camp.raisedAmount || 0).toLocaleString(dloc('ar-SA'))} ر.س</b></span>
                       <span>الهدف: <b>${camp.targetAmount.toLocaleString(dloc('ar-SA'))} ر.س</b> (${pct}%)</span>` : `<span>نسبة الإنجاز: <b>${pct}%</b></span><span></span>`}
                     </div>
@@ -17435,11 +17447,11 @@ function openFamilyFundModal() {
                   </div>
 
                   <div style="display:flex;justify-content:flex-end;gap:6px;border-top:1px dashed var(--line);padding-top:8px;margin-top:2px">
-                    ${fundCampWrite() && camp.targetAmount != null ? `<button type="button" class="fstats-btn" data-edit-camp="${esc(camp.id)}" style="padding:4px 10px;font-size:.74rem">✏️ تعديل</button>` : ''}
-                    ${fundCampWrite() && camp.targetAmount != null ? `<button type="button" class="fstats-btn" data-record-don="${esc(camp.id)}" style="padding:4px 10px;font-size:.74rem;background:var(--gold);color:#0f172a;font-weight:700">
+                    ${fundCampWrite() && camp.targetAmount != null ? `<button type="button" class="fstats-btn" data-edit-camp="${esc(camp.id)}" style="padding:4px 10px;font-size:.875rem">✏️ تعديل</button>` : ''}
+                    ${fundCampWrite() && camp.targetAmount != null ? `<button type="button" class="fstats-btn" data-record-don="${esc(camp.id)}" style="padding:4px 10px;font-size:.875rem;background:var(--gold);color:#0f172a;font-weight:700">
                       🤝 تسجيل مساهمة
                     </button>` : ''}
-                    <button type="button" class="fstats-btn" data-share-camp="${esc(camp.id)}" style="padding:4px 10px;font-size:.74rem;background:#25d366;color:#0f172a;font-weight:700">
+                    <button type="button" class="fstats-btn" data-share-camp="${esc(camp.id)}" style="padding:4px 10px;font-size:.875rem;background:#25d366;color:#0f172a;font-weight:700">
                       📲 مشاركة بالواتساب
                     </button>
                   </div>
@@ -17456,7 +17468,7 @@ function openFamilyFundModal() {
 
         <!-- Footer Actions -->
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px">
-          <span style="font-size:.74rem;color:var(--mut)">* تصرف التبرعات والمساهمات بإشراف مجلس الأسرة وأمين الصندوق بعد تعيينه.</span>
+          <span style="font-size:.875rem;color:var(--mut)">* تصرف التبرعات والمساهمات بإشراف مجلس الأسرة وأمين الصندوق بعد تعيينه.</span>
         </div>
       </div>
     `;
@@ -17602,17 +17614,17 @@ const FUND_AUDIT_AR = { owner_assign: 'عيّن المالك أمين الصند
 function fundTrustHtml(c) {
   const me = c.me;
   const who = c.has_treasurer
-    ? `🔐 الصندوق والقطّية بيد أمين الصندوق: <b>${esc(c.treasurer_name || '—')}</b>${c.treasurer_active ? '' : ' <span style="color:#ef4444">(حسابه معطّل)</span>'}`
+    ? `🔐 الصندوق والقطّية بيد أمين الصندوق: <b>${esc(c.treasurer_name || '—')}</b>${c.treasurer_active ? '' : ' <span style="color:#f87171">(حسابه معطّل)</span>'}`
     : '🔐 لم يُعيَّن أمين للصندوق بعد — يعيّنه المالك مرة واحدة، ثم يصبح الصندوق بيد الأمين وحده.';
   const mine = me === 'treasurer' ? 'أنت أمين الصندوق' : me === 'viewer' ? 'أنت مطّلع (قراءة فقط)' : me === 'owner_view' ? 'سمح لك الأمين بالاطلاع (قراءة فقط)' : '';
-  const btn = (id, label) => `<button type="button" class="fstats-btn" id="${id}" style="padding:4px 10px;font-size:.74rem">${label}</button>`;
+  const btn = (id, label) => `<button type="button" class="fstats-btn" id="${id}" style="padding:4px 10px;font-size:.875rem">${label}</button>`;
   const btns = [me === 'treasurer' && btn('btn-fund-access', '👁️ المطّلعون واطلاع المالك'), me === 'treasurer' && btn('btn-fund-transfer', '🔁 نقل الأمانة'),
     c.can_assign && me !== 'treasurer' && btn('btn-fund-assign', c.has_treasurer ? '⚠️ تعيين أمين بدل المعطّل' : '🔐 تعيين أمين الصندوق')].filter(Boolean).join('');
-  const aud = (c.audit || []).map(a => `<li>${esc(new Date(a.at).toLocaleDateString(dloc('ar-SA')))} — ${esc(FUND_AUDIT_AR[a.action] || a.action)}${a.name ? ': ' + esc(a.name) : ''}</li>`).join('');
+  const aud = (c.audit || []).map(a => `<li>${esc(dayHj(a.at))} — ${esc(FUND_AUDIT_AR[a.action] || a.action)}${a.name ? ': ' + esc(a.name) : ''}</li>`).join('');
   return `<div class="fund-trust" style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px">
-    <div style="font-size:.8rem;line-height:1.6">${who}${mine ? ` · <span style="color:var(--gold)">${mine}</span>` : ''}</div>
+    <div style="font-size:.875rem;line-height:1.6">${who}${mine ? ` · <span style="color:var(--gold)">${mine}</span>` : ''}</div>
     ${btns ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${btns}</div>` : ''}
-    ${aud ? `<details style="font-size:.74rem;color:var(--mut)"><summary>سجل الأمانة (يراه كل أفراد الأسرة)</summary><ul style="margin:4px 0;padding-inline-start:18px">${aud}</ul></details>` : ''}
+    ${aud ? `<details style="font-size:.875rem;color:var(--mut)"><summary>سجل الأمانة (يراه كل أفراد الأسرة)</summary><ul style="margin:4px 0;padding-inline-start:18px">${aud}</ul></details>` : ''}
   </div>`;
 }
 function bindFundTrust(c, rerender) {
@@ -17643,7 +17655,7 @@ function bindFundTrust(c, rerender) {
   });
   const as = $('#btn-fund-assign');
   if (as) as.onclick = () => verifyOwner2FA(() => openForm(c.has_treasurer ? '⚠️ تعيين أمين بدل الحساب المعطّل' : '🔐 تعيين أمين الصندوق', [
-    { k: 'raw', type: 'raw', html: `<p style="font-size:.78rem;color:var(--mut);line-height:1.6;margin:0">بعد التعيين يصبح الصندوق والقطّية بيد الأمين وحده، ولا ترى التفاصيل إلا إن سمح لك. التعيين يُسجل ويراه كل أفراد الأسرة.</p>` },
+    { k: 'raw', type: 'raw', html: `<p style="font-size:.875rem;color:var(--mut);line-height:1.6;margin:0">بعد التعيين يصبح الصندوق والقطّية بيد الأمين وحده، ولا ترى التفاصيل إلا إن سمح لك. التعيين يُسجل ويراه كل أفراد الأسرة.</p>` },
     { k: 'u', label: 'الأمين (حساب مستخدم مفعّل)', type: 'select', opts: [['', '— اختر —'], ...users], val: '' }
   ], async d => {
     if (!d.u) throw new Error('اختر الأمين');
@@ -17689,21 +17701,21 @@ function openQatiyaModal(filter = 'all') {
   const late = rows.filter(r => r.st === 'late');
   const shown = filter === 'all' ? rows : rows.filter(r => r.st === filter);
   const n = x => Number(x || 0).toLocaleString(dloc('ar-SA'));
-  const b = (attr, label, extra = '') => `<button type="button" class="fstats-btn" ${attr} style="padding:4px 9px;font-size:.72rem;${extra}">${label}</button>`;
+  const b = (attr, label, extra = '') => `<button type="button" class="fstats-btn" ${attr} style="padding:4px 9px;font-size:.875rem;${extra}">${label}</button>`;
   const html = `
     <div class="fund-wrap qatiya-wrap" style="max-width:800px;text-align:right;display:flex;flex-direction:column;gap:10px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1.5px solid var(--gold);padding-bottom:8px">
         <h2 style="margin:0;font-size:1.1rem;color:var(--gold)">📅 القطّية السنوية${q.year ? ' — ' + esc(q.year) : ''}</h2>
         ${b('id="q-back"', '↩ الصندوق')}
       </div>
-      <div class="fund-bank-card" style="display:flex;flex-direction:column;gap:4px;font-size:.8rem">
-        <div>المبلغ المعتاد: <b>${n(q.amount)} ريال</b> · موعد السداد: <b>${esc(q.due ? dateShow(q.due) : 'لم يُحدد')}</b>${qatiyaDuePassed(q) ? ' <span style="color:#ef4444">(انقضى)</span>' : ''}</div>
+      <div class="fund-bank-card" style="display:flex;flex-direction:column;gap:4px;font-size:.875rem">
+        <div>المبلغ المعتاد: <b>${n(q.amount)} ريال</b> · موعد السداد: <b>${esc(q.due ? dateShow(q.due) : 'لم يُحدد')}</b>${qatiyaDuePassed(q) ? ' <span style="color:#f87171">(انقضى)</span>' : ''}</div>
         <div>المستلم: <b>${esc(q.receiver.name || 'لم يُحدد')}</b>${q.receiver.phone ? ` · <span dir="ltr">${esc(q.receiver.phone)}</span>` : ''}${q.receiver.iban ? ` · <span dir="ltr" style="font-family:monospace">${esc(q.receiver.iban)}</span>` : ''}</div>
         ${W ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${b('id="q-settings"', '✏️ تعديل الإعدادات')}${b('id="q-cycle"', '🔄 دورة جديدة')}</div>` : ''}
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px">
-        ${['paid', 'late', 'exempt', 'due'].map(s => `<div class="fund-stat-box"><div style="font-size:1.1rem;font-weight:700;color:${QST[s][1]}">${cnt(s)}</div><div style="font-size:.72rem;color:var(--mut)">${QST[s][0]}</div></div>`).join('')}
-        <div class="fund-stat-box"><div style="font-size:1rem;font-weight:700;color:var(--gold)">${n(collected)} / ${n(expected)}</div><div style="font-size:.72rem;color:var(--mut)">المحصل من المستحق (ريال)</div></div>
+        ${['paid', 'late', 'exempt', 'due'].map(s => `<div class="fund-stat-box"><div style="font-size:1.1rem;font-weight:700;color:${QST[s][1]}">${cnt(s)}</div><div style="font-size:.875rem;color:var(--mut)">${QST[s][0]}</div></div>`).join('')}
+        <div class="fund-stat-box"><div style="font-size:1rem;font-weight:700;color:var(--gold)">${n(collected)} / ${n(expected)}</div><div style="font-size:.875rem;color:var(--mut)">المحصل من المستحق (ريال)</div></div>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         ${[['all', 'الكل'], ['late', 'المتأخرون'], ['due', 'لم يُسدَّد'], ['paid', 'المسدِّدون'], ['exempt', 'المعفون']].map(([k, l]) => b(`data-qf="${k}"`, l, filter === k ? 'background:var(--gold);color:#0f172a;font-weight:700' : '')).join('')}
@@ -17711,7 +17723,7 @@ function openQatiyaModal(filter = 'all') {
       ${W ? `<div style="display:flex;gap:6px;flex-wrap:wrap">
         ${b('id="q-add"', '➕ إضافة مكلَّف')}${b('id="q-add-all"', '👥 إضافة كل الأحياء الذكور')}
         ${b('id="q-bulk"', `📲 تذكير المتأخرين (${late.length})`, 'background:#25d366;color:#0f172a;font-weight:700')}
-      </div>` : `<p style="font-size:.74rem;color:var(--mut);margin:0">للاطلاع فقط — التعديل والتذكير لأمين الصندوق.</p>`}
+      </div>` : `<p style="font-size:.875rem;color:var(--mut);margin:0">للاطلاع فقط — التعديل والتذكير لأمين الصندوق.</p>`}
       <div style="display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto">
         ${shown.length ? shown.map(({ p, i, st }) => `
           <div class="fund-campaign-card" style="display:flex;flex-direction:column;gap:6px">
@@ -17719,16 +17731,16 @@ function openQatiyaModal(filter = 'all') {
               <b style="font-size:.88rem">${esc(qatiyaName(p))}</b>
               <span class="fnews-tag" style="color:${QST[st][1]};border:1px solid ${QST[st][1]}">${QST[st][0]}</span>
             </div>
-            <div style="font-size:.76rem;color:var(--mut);display:flex;gap:10px;flex-wrap:wrap">
+            <div style="font-size:.875rem;color:var(--mut);display:flex;gap:10px;flex-wrap:wrap">
               <span>المبلغ: <b style="color:var(--txt)">${n(qatiyaAmt(q, p))}</b></span>
               ${p.phone ? `<span dir="ltr">${esc(p.phone)}</span>` : '<span>بلا جوال</span>'}
               ${p.paidAt && st === 'paid' ? `<span>سُدِّد: ${esc(dateShow(p.paidAt))}</span>` : ''}
-              ${p.remindedAt ? `<span>آخر تذكير: ${esc(new Date(p.remindedAt).toLocaleDateString(dloc('ar-SA')))}</span>` : ''}
+              ${p.remindedAt ? `<span>آخر تذكير: ${esc(dayHj(p.remindedAt))}</span>` : ''}
               ${p.note ? `<span>${esc(p.note)}</span>` : ''}
             </div>
             ${W ? `<div style="display:flex;gap:6px;flex-wrap:wrap">
               ${st !== 'paid' ? b(`data-qs="${i}:paid"`, '✅ مسدَّد') : ''}${st !== 'late' ? b(`data-qs="${i}:late"`, '⏰ متأخر') : ''}${st !== 'exempt' ? b(`data-qs="${i}:exempt"`, '🤝 معفى') : ''}${p.status ? b(`data-qs="${i}:"`, '↺ بلا حالة') : ''}
-              ${(st === 'late' || st === 'due') && saPhone(p.phone) ? `<a class="fstats-btn" data-qw="${i}" href="${esc(qatiyaWa(q, p))}" target="_blank" rel="noopener" style="padding:4px 9px;font-size:.72rem;background:#25d366;color:#0f172a;font-weight:700;text-decoration:none;display:inline-flex;align-items:center">📲 تذكير واتساب</a>` : ''}
+              ${(st === 'late' || st === 'due') && saPhone(p.phone) ? `<a class="fstats-btn" data-qw="${i}" href="${esc(qatiyaWa(q, p))}" target="_blank" rel="noopener" style="padding:4px 9px;font-size:.875rem;background:#25d366;color:#0f172a;font-weight:700;text-decoration:none;display:inline-flex;align-items:center">📲 تذكير واتساب</a>` : ''}
               ${b(`data-qe="${i}"`, '✏️ تعديل')}${b(`data-qd="${i}"`, '🗑️')}
             </div>` : ''}
           </div>`).join('') : `<div style="text-align:center;padding:24px;color:var(--mut)">${q.payers.length ? 'لا أحد في هذا التصنيف.' : 'لم يُضف مكلَّفون بعد' + (W ? ' — ابدأ بـ«➕ إضافة مكلَّف».' : '.')}</div>`}
@@ -17813,12 +17825,12 @@ function openQatiyaBulk() {
   const html = `
     <div class="fund-wrap qatiya-wrap" style="max-width:640px;text-align:right;display:flex;flex-direction:column;gap:10px">
       <h2 style="margin:0;font-size:1.05rem;color:var(--gold)">📲 تذكير المتأخرين بالقطّية (${late.length})</h2>
-      <p style="margin:0;font-size:.76rem;color:var(--mut);line-height:1.6">واتساب لا يسمح بإرسال جماعي من الموقع؛ اضغط «التالي» ليفتح محادثة كل متأخر برسالته الجاهزة، ثم اضغط إرسال في واتساب. المسدِّدون والمعفون ومن لم يحن موعده لا يظهرون هنا.</p>
+      <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">واتساب لا يسمح بإرسال جماعي من الموقع؛ اضغط «التالي» ليفتح محادثة كل متأخر برسالته الجاهزة، ثم اضغط إرسال في واتساب. المسدِّدون والمعفون ومن لم يحن موعده لا يظهرون هنا.</p>
       ${withPhone.length ? `<button type="button" class="fstats-btn" id="qb-next" style="background:#25d366;color:#0f172a;font-weight:700;padding:10px;font-size:.9rem"></button>` : '<p style="margin:0;color:var(--mut)">لا متأخر بجوال.</p>'}
-      <ol style="margin:0;padding-inline-start:20px;font-size:.8rem;display:flex;flex-direction:column;gap:4px">
-        ${withPhone.map((r, j) => `<li data-qbi="${j}">${esc(qatiyaName(r.p))} — <a href="${esc(qatiyaWa(q, r.p))}" target="_blank" rel="noopener" data-qbw="${j}">فتح المحادثة</a> <span class="qb-st" style="color:var(--mut)">${r.p.remindedAt ? '· ذُكِّر ' + esc(new Date(r.p.remindedAt).toLocaleDateString(dloc('ar-SA'))) : ''}</span></li>`).join('')}
+      <ol style="margin:0;padding-inline-start:20px;font-size:.875rem;display:flex;flex-direction:column;gap:4px">
+        ${withPhone.map((r, j) => `<li data-qbi="${j}">${esc(qatiyaName(r.p))} — <a href="${esc(qatiyaWa(q, r.p))}" target="_blank" rel="noopener" data-qbw="${j}">فتح المحادثة</a> <span class="qb-st" style="color:var(--mut)">${r.p.remindedAt ? '· ذُكِّر ' + esc(dayHj(r.p.remindedAt)) : ''}</span></li>`).join('')}
       </ol>
-      ${noPhone.length ? `<p style="margin:0;font-size:.76rem;color:#ef4444">بلا جوال (${noPhone.length}): ${noPhone.map(r => esc(qatiyaName(r.p))).join('، ')} — أضف جوالاتهم من «✏️ تعديل».</p>` : ''}
+      ${noPhone.length ? `<p style="margin:0;font-size:.875rem;color:#f87171">بلا جوال (${noPhone.length}): ${noPhone.map(r => esc(qatiyaName(r.p))).join('، ')} — أضف جوالاتهم من «✏️ تعديل».</p>` : ''}
       <button type="button" class="fstats-btn" id="qb-back">↩ القطّية</button>
     </div>`;
   showInfo(html);
@@ -18009,23 +18021,23 @@ function openBlankTreeModal() {
           </h2>
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
           قالب شجرة نسب فارغ ومزخرف فائق الدقة مخصص للطباعة على ورق (A4 أو A3)، لتمكين الأبناء والأحفاد وكبار العائلة من تدوين أسماء الأجداد والآباء والأبناء بخط اليد وحفظها في إطار تذكاري.
         </p>
 
         <!-- Configuration Toolbar -->
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:rgba(15,23,42,.7);padding:8px 14px;border-radius:8px;border:1px solid var(--line);flex-wrap:wrap">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span style="font-size:.78rem;color:var(--gold);font-weight:700">عدد الأجيال:</span>
-            <button type="button" class="fstats-btn ${depth === 3 ? 'active' : ''}" id="btn-dep-3" style="padding:4px 10px;font-size:.76rem">3 أجيال</button>
-            <button type="button" class="fstats-btn ${depth === 4 ? 'active' : ''}" id="btn-dep-4" style="padding:4px 10px;font-size:.76rem">4 أجيال (موصى به)</button>
-            <button type="button" class="fstats-btn ${depth === 5 ? 'active' : ''}" id="btn-dep-5" style="padding:4px 10px;font-size:.76rem">5 أجيال</button>
+            <span style="font-size:.875rem;color:var(--gold);font-weight:700">عدد الأجيال:</span>
+            <button type="button" class="fstats-btn ${depth === 3 ? 'active' : ''}" id="btn-dep-3" style="padding:4px 10px;font-size:.875rem">3 أجيال</button>
+            <button type="button" class="fstats-btn ${depth === 4 ? 'active' : ''}" id="btn-dep-4" style="padding:4px 10px;font-size:.875rem">4 أجيال (موصى به)</button>
+            <button type="button" class="fstats-btn ${depth === 5 ? 'active' : ''}" id="btn-dep-5" style="padding:4px 10px;font-size:.875rem">5 أجيال</button>
           </div>
 
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span style="font-size:.78rem;color:var(--gold);font-weight:700">نمط المخطط:</span>
-            <button type="button" class="fstats-btn ${style === 'tree' ? 'active' : ''}" id="btn-sty-tree" style="padding:4px 10px;font-size:.76rem">🌳 شجرة هرمية</button>
-            <button type="button" class="fstats-btn ${style === 'fan' ? 'active' : ''}" id="btn-sty-fan" style="padding:4px 10px;font-size:.76rem">🪭 مروحة دائرية</button>
+            <span style="font-size:.875rem;color:var(--gold);font-weight:700">نمط المخطط:</span>
+            <button type="button" class="fstats-btn ${style === 'tree' ? 'active' : ''}" id="btn-sty-tree" style="padding:4px 10px;font-size:.875rem">🌳 شجرة هرمية</button>
+            <button type="button" class="fstats-btn ${style === 'fan' ? 'active' : ''}" id="btn-sty-fan" style="padding:4px 10px;font-size:.875rem">🪭 مروحة دائرية</button>
           </div>
         </div>
 
@@ -18037,13 +18049,13 @@ function openBlankTreeModal() {
         <!-- Action Buttons -->
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;flex-wrap:wrap;gap:8px">
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="fstats-btn" id="btn-print-blank" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.82rem">
+            <button type="button" class="fstats-btn" id="btn-print-blank" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.875rem">
               🖨️ طباعة فورية (Print A4 / A3)
             </button>
-            <button type="button" class="fstats-btn" id="btn-dl-svg" style="padding:6px 14px;font-size:.82rem">
+            <button type="button" class="fstats-btn" id="btn-dl-svg" style="padding:6px 14px;font-size:.875rem">
               📄 تنزيل كملف SVG متجهي
             </button>
-            <button type="button" class="fstats-btn" id="btn-dl-png" style="padding:6px 14px;font-size:.82rem">
+            <button type="button" class="fstats-btn" id="btn-dl-png" style="padding:6px 14px;font-size:.875rem">
               💾 تنزيل صورة عالية الدقة (PNG)
             </button>
           </div>
@@ -18132,10 +18144,10 @@ function openReadyReportsModal(initialReportType = 'branch') {
       reportTitle = `تقرير فرع: ${rootM ? rootM.full_name : 'الفرع'}`;
       reportSummaryHtml = `
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(130px, 1fr));gap:8px;margin-bottom:12px">
-          <div class="fund-stat-box"><b style="color:var(--gold);font-size:1.1rem">${branchMembers.length}</b><div style="font-size:.72rem;color:var(--mut)">إجمالي أفراد الفرع</div></div>
-          <div class="fund-stat-box"><b style="color:#22c55e;font-size:1.1rem">${aliveCount}</b><div style="font-size:.72rem;color:var(--mut)">الأحياء</div></div>
-          <div class="fund-stat-box"><b style="color:#f87171;font-size:1.1rem">${deceasedCount}</b><div style="font-size:.72rem;color:var(--mut)">المتوفون</div></div>
-          <div class="fund-stat-box"><b style="color:var(--txt);font-size:1.1rem">${maleCount} ذكور / ${femaleCount} إناث${otherCount ? ` / ${otherCount} غير محدد` : ''}</b><div style="font-size:.72rem;color:var(--mut)">توزيع الجنس</div></div>
+          <div class="fund-stat-box"><b style="color:var(--gold);font-size:1.1rem">${branchMembers.length}</b><div style="font-size:.875rem;color:var(--mut)">إجمالي أفراد الفرع</div></div>
+          <div class="fund-stat-box"><b style="color:#22c55e;font-size:1.1rem">${aliveCount}</b><div style="font-size:.875rem;color:var(--mut)">الأحياء</div></div>
+          <div class="fund-stat-box"><b style="color:#f87171;font-size:1.1rem">${deceasedCount}</b><div style="font-size:.875rem;color:var(--mut)">المتوفون</div></div>
+          <div class="fund-stat-box"><b style="color:var(--txt);font-size:1.1rem">${maleCount} ذكور / ${femaleCount} إناث${otherCount ? ` / ${otherCount} غير محدد` : ''}</b><div style="font-size:.875rem;color:var(--mut)">توزيع الجنس</div></div>
         </div>
       `;
 
@@ -18191,9 +18203,9 @@ function openReadyReportsModal(initialReportType = 'branch') {
       reportTitle = `قائمة وتعداد الجيل ${selectedGen}`;
       reportSummaryHtml = `
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:8px;margin-bottom:12px">
-          <div class="fund-stat-box"><b style="color:var(--gold);font-size:1.1rem">${genMembers.length} ${fardW(genMembers.length)}</b><div style="font-size:.72rem;color:var(--mut)">أفراد هذا الجيل</div></div>
-          <div class="fund-stat-box"><b style="color:#22c55e;font-size:1.1rem">${aliveCount}</b><div style="font-size:.72rem;color:var(--mut)">الأحياء</div></div>
-          <div class="fund-stat-box"><b style="color:var(--txt);font-size:1.1rem">${genMembers.length - aliveCount}</b><div style="font-size:.72rem;color:var(--mut)">المتوفون</div></div>
+          <div class="fund-stat-box"><b style="color:var(--gold);font-size:1.1rem">${genMembers.length} ${fardW(genMembers.length)}</b><div style="font-size:.875rem;color:var(--mut)">أفراد هذا الجيل</div></div>
+          <div class="fund-stat-box"><b style="color:#22c55e;font-size:1.1rem">${aliveCount}</b><div style="font-size:.875rem;color:var(--mut)">الأحياء</div></div>
+          <div class="fund-stat-box"><b style="color:var(--txt);font-size:1.1rem">${genMembers.length - aliveCount}</b><div style="font-size:.875rem;color:var(--mut)">المتوفون</div></div>
         </div>
       `;
 
@@ -18268,11 +18280,11 @@ function openReadyReportsModal(initialReportType = 'branch') {
       reportTitle = `تقرير النواقص — فرع: ${rootM ? rootM.full_name : 'الفرع'}`;
       reportSummaryHtml = `
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(130px, 1fr));gap:8px;margin-bottom:12px">
-          <div class="fund-stat-box"><b style="color:var(--gold);font-size:1.1rem">${gapMembers.length} / ${branchMembers.length}</b><div style="font-size:.72rem;color:var(--mut)">أفراد بنواقص في هذا الفرع</div></div>
-          <div class="fund-stat-box"><b style="color:#f59e0b;font-size:1.1rem">${noBirthB}</b><div style="font-size:.72rem;color:var(--mut)">بلا سنة ميلاد (الفرع)</div></div>
-          <div class="fund-stat-box"><b style="color:#f87171;font-size:1.1rem">${noDeathB}</b><div style="font-size:.72rem;color:var(--mut)">متوفون بلا تاريخ وفاة</div></div>
-          <div class="fund-stat-box"><b style="color:#f472b6;font-size:1.1rem">${noMotherB}</b><div style="font-size:.72rem;color:var(--mut)">أبناء بلا أم مسجلة</div></div>
-          <div class="fund-stat-box"><b style="color:var(--txt);font-size:1.1rem">${branchWives.length}</b><div style="font-size:.72rem;color:var(--mut)">سجلات زوجات غير مربوطة</div></div>
+          <div class="fund-stat-box"><b style="color:var(--gold);font-size:1.1rem">${gapMembers.length} / ${branchMembers.length}</b><div style="font-size:.875rem;color:var(--mut)">أفراد بنواقص في هذا الفرع</div></div>
+          <div class="fund-stat-box"><b style="color:#f59e0b;font-size:1.1rem">${noBirthB}</b><div style="font-size:.875rem;color:var(--mut)">بلا سنة ميلاد (الفرع)</div></div>
+          <div class="fund-stat-box"><b style="color:#f87171;font-size:1.1rem">${noDeathB}</b><div style="font-size:.875rem;color:var(--mut)">متوفون بلا تاريخ وفاة</div></div>
+          <div class="fund-stat-box"><b style="color:#f472b6;font-size:1.1rem">${noMotherB}</b><div style="font-size:.875rem;color:var(--mut)">أبناء بلا أم مسجلة</div></div>
+          <div class="fund-stat-box"><b style="color:var(--txt);font-size:1.1rem">${branchWives.length}</b><div style="font-size:.875rem;color:var(--mut)">سجلات زوجات غير مربوطة</div></div>
         </div>
         <p class="sub" style="margin:0 0 10px">حملة إكمال البيانات — الشجرة كلها: ${noBirthAll} بلا سنة ميلاد، ${noDeathAll} متوفون بلا تاريخ وفاة، ${noMotherAll} أبناء بلا أم، ${unlinkedAll} سجلات زوجات غير مربوطة. التعبئة عمل مسؤولو الفروع — أرسلوا النواقص عبر «طلب مساعدة من الأقارب» أو نموذج التصحيح.</p>
       `;
@@ -18300,7 +18312,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
                   <td>${f ? esc(parentCell(f)) : '—'}</td>
                   <td>${T('genWord')} ${gen(m)}</td>
                   <td>${repAlive(m) ? '<span style="color:#22c55e">' + repState(m) + '</span>' : '<span style="color:#f87171">' + repState(m) + '</span>'}</td>
-                  <td>${gapOf(m).map(g => `<span style="display:inline-block;background:rgba(245,158,11,.14);border:1px solid var(--gold);border-radius:6px;padding:1px 7px;margin:1px;font-size:.72rem">${esc(g)}</span>`).join('')}</td>
+                  <td>${gapOf(m).map(g => `<span style="display:inline-block;background:rgba(245,158,11,.14);border:1px solid var(--gold);border-radius:6px;padding:1px 7px;margin:1px;font-size:.875rem">${esc(g)}</span>`).join('')}</td>
                   <td>${esc(repCity(m))}</td>
                 </tr>
               `;
@@ -18340,8 +18352,8 @@ function openReadyReportsModal(initialReportType = 'branch') {
       reportTitle = 'سجل وأطلس أماكن ومدن استقرار العائلة';
       reportSummaryHtml = `
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:8px;margin-bottom:12px">
-          <div class="fund-stat-box"><b style="color:var(--gold);font-size:1.1rem">${cityList.length} مناطق ومدن</b><div style="font-size:.72rem;color:var(--mut)">أماكن التواجد المسجلة</div></div>
-          <div class="fund-stat-box"><b style="color:#22c55e;font-size:1.1rem">${S.members.length} ${fardW(S.members.length)}</b><div style="font-size:.72rem;color:var(--mut)">إجمالي الأفراد المحصين</div></div>
+          <div class="fund-stat-box"><b style="color:var(--gold);font-size:1.1rem">${cityList.length} مناطق ومدن</b><div style="font-size:.875rem;color:var(--mut)">أماكن التواجد المسجلة</div></div>
+          <div class="fund-stat-box"><b style="color:#22c55e;font-size:1.1rem">${S.members.length} ${fardW(S.members.length)}</b><div style="font-size:.875rem;color:var(--mut)">إجمالي الأفراد المحصين</div></div>
         </div>
       `;
 
@@ -18417,8 +18429,8 @@ function openReadyReportsModal(initialReportType = 'branch') {
         <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,.7);padding:8px 12px;border-radius:8px;border:1px solid var(--line);flex-wrap:wrap;gap:8px">
           ${reportType === 'branch' || reportType === 'gaps' ? `
             <div style="display:flex;align-items:center;gap:8px;flex:1">
-              <span style="font-size:.78rem;color:var(--gold);font-weight:700">اختر الفرع:</span>
-              <select id="rep-branch-sel" class="fstats-btn" style="flex:1;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.82rem">
+              <span style="font-size:.875rem;color:var(--gold);font-weight:700">اختر الفرع:</span>
+              <select id="rep-branch-sel" class="fstats-btn" style="flex:1;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.875rem">
                 ${S.branches.map(b => {
                   const rootObj = S.byId.get(b.root_id);
                   return `<option value="${esc(b.root_id)}" ${b.root_id === selectedBranchId ? 'selected' : ''}>فرع ${esc(b.name || (rootObj ? rootObj.full_name : 'الفرع'))}</option>`;
@@ -18428,22 +18440,22 @@ function openReadyReportsModal(initialReportType = 'branch') {
             </div>
           ` : reportType === 'gen' ? `
             <div style="display:flex;align-items:center;gap:8px">
-              <span style="font-size:.78rem;color:var(--gold);font-weight:700">الجيل:</span>
+              <span style="font-size:.875rem;color:var(--gold);font-weight:700">الجيل:</span>
               ${[...new Set(S.members.map(gen))].sort((a, b) => a - b).map(g => `
-                <button type="button" class="fstats-btn ${selectedGen === g ? 'active' : ''}" data-rep-gen="${g}" style="padding:4px 10px;font-size:.76rem">
+                <button type="button" class="fstats-btn ${selectedGen === g ? 'active' : ''}" data-rep-gen="${g}" style="padding:4px 10px;font-size:.875rem">
                   الجيل ${g}
                 </button>
               `).join('')}
             </div>
           ` : `
-            <span style="font-size:.78rem;color:var(--mut)">توزيع أماكن ومدن استقرار العائلة ونسب التواجد في المملكة</span>
+            <span style="font-size:.875rem;color:var(--mut)">توزيع أماكن ومدن استقرار العائلة ونسب التواجد في المملكة</span>
           `}
 
           <div style="display:flex;gap:6px">
-            <button type="button" class="fstats-btn" id="btn-print-rep" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.78rem">
+            <button type="button" class="fstats-btn" id="btn-print-rep" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.875rem">
               🖨️ طباعة التقرير
             </button>
-            <button type="button" class="fstats-btn" id="btn-csv-rep" style="padding:5px 12px;font-size:.78rem">
+            <button type="button" class="fstats-btn" id="btn-csv-rep" style="padding:5px 12px;font-size:.875rem">
               📊 إكسل CSV
             </button>
           </div>
@@ -18453,7 +18465,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
         <div id="ready-report-print-container" style="background:rgba(15,23,42,.85);border:1.5px solid var(--gold);border-radius:10px;padding:16px;max-height:480px;overflow-y:auto">
           <div style="border-bottom:1.5px solid var(--gold);padding-bottom:8px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center">
             <h3 style="margin:0;color:var(--gold);font-size:1.05rem">${esc(reportTitle)}</h3>
-            <span style="font-size:.74rem;color:var(--mut)">تاريخ التقرير: ${new Date().toLocaleDateString(dloc('ar-SA'))}</span>
+            <span style="font-size:.875rem;color:var(--mut)">تاريخ التقرير: ${dayBoth(new Date())}</span>
           </div>
 
           ${reportSummaryHtml}
@@ -18463,10 +18475,10 @@ function openReadyReportsModal(initialReportType = 'branch') {
         <!-- Footer Actions -->
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;flex-wrap:wrap;gap:8px">
           <div style="display:flex;gap:8px">
-            <button type="button" class="fstats-btn" id="btn-wa-rep" style="background:#25d366;color:#0f172a;font-weight:700;padding:5px 12px;font-size:.78rem">
+            <button type="button" class="fstats-btn" id="btn-wa-rep" style="background:#25d366;color:#0f172a;font-weight:700;padding:5px 12px;font-size:.875rem">
               📲 مشاركة بالواتساب
             </button>
-            <button type="button" class="fstats-btn" id="btn-copy-rep" style="padding:5px 12px;font-size:.78rem">
+            <button type="button" class="fstats-btn" id="btn-copy-rep" style="padding:5px 12px;font-size:.875rem">
               📋 نسخ الملخص
             </button>
           </div>
@@ -18518,13 +18530,13 @@ function openReadyReportsModal(initialReportType = 'branch') {
 
     // WhatsApp share
     $('#btn-wa-rep').onclick = () => {
-      const msg = `📑 *${reportTitle}*\nتاريخ الاستخراج: ${new Date().toLocaleDateString(dloc('ar-SA'))}\n\n— مستخرج عبر شجرة عائلة آل مطارد:\n${window.location.href}`;
+      const msg = `📑 *${reportTitle}*\nتاريخ الاستخراج: ${dayBoth(new Date())}\n\n— مستخرج عبر شجرة عائلة آل مطارد:\n${window.location.href}`;
       window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
     };
 
     // Copy action
     $('#btn-copy-rep').onclick = () => {
-      const text = `${reportTitle}\nتاريخ التقرير: ${new Date().toLocaleDateString(dloc('ar-SA'))}\nعبر شجرة آل مطارد`;
+      const text = `${reportTitle}\nتاريخ التقرير: ${dayBoth(new Date())}\nعبر شجرة آل مطارد`;
       copyText(text, '✅ تم نسخ ملخص التقرير بنجاح!');
     };
   }
@@ -18782,7 +18794,7 @@ function treeSheet(L, theme, o) { /* o: frame، sub، note */
   body += t(W / 2, H - 24, 11, gold, o.note);
   return enSvg(`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${body}</svg>`);
 }
-const treeStamp = () => `بَنُو عَمْرٍو · رِجَالُ الحَجْرِ · عَسِير (تَصْدِيرٌ ${new Date().toLocaleDateString(dloc('ar-SA'))})`;
+const treeStamp = () => `بَنُو عَمْرٍو · رِجَالُ الحَجْرِ · عَسِير (تَصْدِيرٌ ${dayHj(new Date())})`;
 /* صورة واحدة للنطاق كله */
 function buildTreeExportSvg(scope = 'all', theme = 'dark', showPhotos = true, opts = {}) { /* opts: maxGen أقصى جيل، frame=false بلا إطارات */
   const t = treeContext(scope, opts, showPhotos), L = treeFit(t.roots, t, 16, 10).L, n = t.list.length, root = scope !== 'all' && S.byId.get(scope);
@@ -18832,26 +18844,26 @@ function openExportTreeMediaModal() {
           </h2>
         </div>
 
-        <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+        <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
           تصدير مشجرة العائلة بملفات رسومية فائقة الدقة: ملف متجهي (SVG) مفتوح للطباعة الجدارية واللوحات دون فقدان للجودة، أو صورة رقمية (PNG) عريضة جاهزة للمشاركة في الواتساب والحفظ.
         </p>
 
         <!-- Config Toolbar -->
         <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,.7);padding:8px 14px;border-radius:8px;border:1px solid var(--line);flex-wrap:wrap;gap:12px">
           <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:240px">
-            <span style="font-size:.78rem;color:var(--gold);font-weight:700;white-space:nowrap">النطاق:</span>
-            <select id="export-scope-sel" class="fstats-btn" style="flex:1;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.82rem">
+            <span style="font-size:.875rem;color:var(--gold);font-weight:700;white-space:nowrap">النطاق:</span>
+            <select id="export-scope-sel" class="fstats-btn" style="flex:1;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.875rem">
               <option value="all" ${activeScope === 'all' ? 'selected' : ''}>🌐 الشجرة بالكامل (${S.members.length} ${fardW(S.members.length)})</option>
               ${exportBranches().map(([v, l]) => `<option value="${esc(v)}" ${activeScope === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}
             </select>
           </div>
 
           <div style="display:flex;align-items:center;gap:8px">
-            <span style="font-size:.78rem;color:var(--gold);font-weight:700">السمة:</span>
-            <button type="button" class="fstats-btn active" id="btn-exp-theme" title="${activeTheme === 'dark' ? 'التبديل إلى الأبيض للطباعة' : 'التبديل إلى الداكن الملكي'}" style="padding:4px 10px;font-size:.76rem">${activeTheme === 'dark' ? '👑 داكن ملكي' : '📄 أبيض للطباعة'} <span class="swap" aria-hidden="true">⇄</span></button>
+            <span style="font-size:.875rem;color:var(--gold);font-weight:700">السمة:</span>
+            <button type="button" class="fstats-btn active" id="btn-exp-theme" title="${activeTheme === 'dark' ? 'التبديل إلى الأبيض للطباعة' : 'التبديل إلى الداكن الملكي'}" style="padding:4px 10px;font-size:.875rem">${activeTheme === 'dark' ? '👑 داكن ملكي' : '📄 أبيض للطباعة'} <span class="swap" aria-hidden="true">⇄</span></button>
           </div>
 
-          <label style="display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--txt);cursor:pointer">
+          <label style="display:flex;align-items:center;gap:6px;font-size:.875rem;color:var(--txt);cursor:pointer">
             <input type="checkbox" id="export-inc-photos" ${showPhotos ? 'checked' : ''} style="accent-color:var(--gold)">
             <span>إظهار الصور الشخصية</span>
           </label>
@@ -18867,16 +18879,16 @@ function openExportTreeMediaModal() {
         <!-- Action Buttons -->
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;flex-wrap:wrap;gap:8px">
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="fstats-btn" id="btn-dl-tree-svg" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.82rem">
+            <button type="button" class="fstats-btn" id="btn-dl-tree-svg" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.875rem">
               📄 تنزيل كملف متجهي (SVG)
             </button>
-            <button type="button" class="fstats-btn" id="btn-dl-tree-png" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.82rem">
+            <button type="button" class="fstats-btn" id="btn-dl-tree-png" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.875rem">
               💾 تنزيل كصورة عريضة (PNG)
             </button>
-            <button type="button" class="fstats-btn" id="btn-dl-tree-gedcom" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.82rem">
+            <button type="button" class="fstats-btn" id="btn-dl-tree-gedcom" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.875rem">
               📜 تنزيل GEDCOM (للبرامج الأنساب)
             </button>
-            <button type="button" class="fstats-btn" id="btn-share-tree-wa" style="background:#25d366;color:#0f172a;font-weight:700;padding:6px 14px;font-size:.82rem">
+            <button type="button" class="fstats-btn" id="btn-share-tree-wa" style="background:#25d366;color:#0f172a;font-weight:700;padding:6px 14px;font-size:.875rem">
               📲 مشاركة بالواتساب
             </button>
           </div>

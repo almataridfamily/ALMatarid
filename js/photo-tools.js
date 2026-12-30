@@ -18,7 +18,7 @@ function photoRestoreModal(initialUrl = '', memberId = '') {
         </h2>
       </div>
 
-      <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6;white-space:normal;overflow:visible">
+      <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6;white-space:normal;overflow:visible">
         أداة لتحسين صور الأجداد والوثائق التاريخية القديمة: تصفية الخدوش والتشويش، ضبط التباين والإضاءة، وتلوين الصور بالألوان الطبيعية التراثية بمرشحات تعمل على جهازك.
       </p>
 
@@ -28,8 +28,8 @@ function photoRestoreModal(initialUrl = '', memberId = '') {
           <input type="file" id="ai-restore-file" accept="image/*" style="display:none">
         </label>
 
-        <span style="font-size:.78rem;color:var(--mut)">أو اختر صورة من العائلة:</span>
-        <select id="ai-restore-select" class="fstats-btn" style="flex:1;min-width:180px;font-size:.8rem;padding:6px 10px;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px">
+        <span style="font-size:.875rem;color:var(--mut)">أو اختر صورة من العائلة:</span>
+        <select id="ai-restore-select" class="fstats-btn" style="flex:1;min-width:180px;font-size:.875rem;padding:6px 10px;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px">
           <option value="">-- اختر صورة عضو أو وثيقة --</option>
           ${membersWithPhotos.map(m => `
             <option value="${esc(S.photos.get(m.id))}" data-mid="${esc(m.id)}" ${m.id === memberId ? 'selected' : ''}>
@@ -41,7 +41,7 @@ function photoRestoreModal(initialUrl = '', memberId = '') {
 
       <div class="ai-restore-compare" style="position:relative">
         <canvas id="ai-restore-canvas" class="ai-restore-canvas"></canvas>
-        <div id="ai-restore-badge" style="position:absolute;top:10px;right:10px;background:rgba(0,0,0,.75);color:var(--gold);padding:3px 10px;border-radius:12px;font-size:.73rem;border:1px solid var(--gold);pointer-events:none">
+        <div id="ai-restore-badge" style="position:absolute;top:10px;right:10px;background:rgba(0,0,0,.75);color:var(--gold);padding:3px 10px;border-radius:12px;font-size:.875rem;border:1px solid var(--gold);pointer-events:none">
           الصورة المعالجة ✨
         </div>
       </div>
@@ -418,7 +418,7 @@ function photoMeasureModal(initialUrl = '', memberId = '') {
         </h2>
       </div>
 
-      <p style="margin:0;font-size:.82rem;color:var(--mut);line-height:1.6">
+      <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
         يقيس ألوان الصورة وأبعادها داخل جهازك، ويجمع ما هو مسجل في الشجرة عن صاحبها. التقدير ظني من اللون وسنة الميلاد فقط، والتاريخ والمكان المؤكدان عند من يعرف الصورة من كبار العائلة.
       </p>
 
@@ -427,8 +427,8 @@ function photoMeasureModal(initialUrl = '', memberId = '') {
           📁 رفع صورة للفحص
           <input type="file" id="analysis-file-input" accept="image/*" style="display:none">
         </label>
-        <span style="font-size:.78rem;color:var(--mut)">أو اختر صورة من العائلة:</span>
-        <select id="analysis-member-select" class="fstats-btn" style="flex:1;min-width:180px;font-size:.8rem;padding:6px 10px;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px">
+        <span style="font-size:.875rem;color:var(--mut)">أو اختر صورة من العائلة:</span>
+        <select id="analysis-member-select" class="fstats-btn" style="flex:1;min-width:180px;font-size:.875rem;padding:6px 10px;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px">
           <option value="">-- اختر صورة عضو لتحليلها --</option>
           ${membersWithPhotos.map(m => `
             <option value="${esc(S.photos.get(m.id))}" data-mid="${esc(m.id)}" ${m.id === memberId ? 'selected' : ''}>
@@ -443,7 +443,7 @@ function photoMeasureModal(initialUrl = '', memberId = '') {
           <img id="analysis-preview-img" src="" alt="صورة للتحليل" style="max-width:100%;max-height:280px;border-radius:8px;display:none;object-fit:contain;margin:0 auto">
           <div id="analysis-empty-box" style="padding:40px 10px;color:var(--mut)">
             <div style="font-size:2.5rem;margin-bottom:8px">🖼️</div>
-            <div style="font-size:.85rem">اختر أو ارفع صورة قديمة لبدء التحليل الفوري</div>
+            <div style="font-size:.875rem">اختر أو ارفع صورة قديمة لبدء التحليل الفوري</div>
           </div>
           <div id="analysis-quick-tags" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:4px;justify-content:center"></div>
         </div>
@@ -454,22 +454,22 @@ function photoMeasureModal(initialUrl = '', memberId = '') {
             <div id="analysis-era-text" style="font-size:1.05rem;font-weight:700;color:var(--gold);margin-bottom:4px">
               بانتظار الصورة...
             </div>
-            <div id="analysis-era-detail" style="font-size:.8rem;color:var(--mut);line-height:1.5"></div>
+            <div id="analysis-era-detail" style="font-size:.875rem;color:var(--mut);line-height:1.5"></div>
           </div>
 
           <div class="analysis-card">
             <h4>📐 ما قيس من الصورة</h4>
-            <div id="analysis-measure-text" style="font-size:.82rem;color:var(--txt);line-height:1.6">الألوان والأبعاد والإضاءة تظهر هنا فور إدراج الصورة.</div>
+            <div id="analysis-measure-text" style="font-size:.875rem;color:var(--txt);line-height:1.6">الألوان والأبعاد والإضاءة تظهر هنا فور إدراج الصورة.</div>
           </div>
 
           <div class="analysis-card">
             <h4>📍 المكان</h4>
-            <div id="analysis-geo-text" style="font-size:.82rem;color:var(--txt);line-height:1.6">لا يُعرف مكان الصورة من ألوانها؛ إن كانت من جوال فيه تحديد الموقع فاستخدم «قراءة بيانات الصور».</div>
+            <div id="analysis-geo-text" style="font-size:.875rem;color:var(--txt);line-height:1.6">لا يُعرف مكان الصورة من ألوانها؛ إن كانت من جوال فيه تحديد الموقع فاستخدم «قراءة بيانات الصور».</div>
           </div>
 
           <div class="analysis-card">
             <h4>👥 المطابقة مع معاصري الفترة في الشجرة</h4>
-            <div id="analysis-matched-members" style="font-size:.8rem;color:var(--mut);line-height:1.5"></div>
+            <div id="analysis-matched-members" style="font-size:.875rem;color:var(--mut);line-height:1.5"></div>
           </div>
         </div>
       </div>
