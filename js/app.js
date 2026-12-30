@@ -224,6 +224,23 @@ const fundViewerSelf = () => !!fundRoleSelf();
    المالك يرى فقط إن سمح الأمين. S.fundCtl = null يعني خادماً قبل 19 فيبقى السلوك السابق. */
 const familyPrivateOk = () => S.fundCtl ? !!S.fundCtl.can_view : (S.role === 'owner' || hasPerm('fund.details') || fundViewerSelf());
 const familyPrivateWriteOk = kind => S.fundCtl ? !!S.fundCtl.can_write : (S.role === 'owner' || (kind === 'fund_account' && (hasPerm('fund.details') || fundRoleSelf() === 'treasurer'))); /* المطّلعون بيد المالك وحده */
+/* fix83: سجل المساهمات — المبلغ وتاريخه بلا اسم (الخادم يرسل القسم لكل رمز). الخطأ يُلغى من السجل فيُطرح من المجموع ويبقى مكتوباً أنه ملغى */
+const campDons = c => Object.entries(c || {}).filter(([k, v]) => k.startsWith('don_') && v && typeof v === 'object').map(([k, v]) => ({ k, ...v })).sort((a, b) => a.k < b.k ? 1 : -1);
+function openDonLog(cid) {
+  const CK = 'almatarid_fund_campaigns', camp = famList(CK).find(c => c.id === cid); if (!camp || !fundCampWrite()) return;
+  const L = campDons(camp), live = L.filter(d => !d.x).reduce((s, d) => s + (+d.a || 0), 0), rest = (+camp.raisedAmount || 0) - live;
+  showInfo(`<h2>📒 سجل المساهمات</h2><p class="sub">${esc(camp.title)} — المجموع ${(+camp.raisedAmount || 0).toLocaleString(dloc('ar-SA'))} ر.س</p>
+    ${L.map(d => `<div class="evrow"><div><b style="${d.x ? 'text-decoration:line-through;opacity:.7' : ''}">${(+d.a || 0).toLocaleString(dloc('ar-SA'))} ر.س</b><small>${esc(logWhen(d.t))}${d.x ? ' · أُلغيت ' + esc(logWhen(d.x)) : ''}</small></div>${d.x ? '' : `<button type="button" class="ghost" data-don-x="${esc(d.k)}">إلغاء</button>`}</div>`).join('')}
+    ${rest > 0 ? `<p class="sub">ومنه ${rest.toLocaleString(dloc('ar-SA'))} ر.س سُجّلت قبل هذا السجل بلا تفصيل. تُصحَّح من «✏️ تعديل» المبادرة.</p>` : L.length ? '' : '<p class="sub">لا مساهمات مسجلة بعد.</p>'}
+    <div class="row"><button type="button" id="don-back" class="ghost">→ رجوع للصندوق</button></div>`);
+  $('#don-back').onclick = () => $('#m-family-fund').click();
+  document.querySelectorAll('[data-don-x]').forEach(b => b.onclick = async () => {
+    const k = b.dataset.donX, d = camp[k]; if (!d || !await confirmDlg(`إلغاء مساهمة ${(+d.a || 0).toLocaleString(dloc('ar-SA'))} ر.س؟\nتُطرح من المجموع وتبقى في السجل مكتوباً أنها ملغاة.`)) return;
+    b.disabled = true; await familyPull('fund_campaigns');
+    const cur = famDo(() => famEdit(CK, cid, x => { if (!x[k] || x[k].x) throw new Error('هذه المساهمة أُلغيت من قبل'); x[k] = { ...x[k], x: new Date().toISOString() }; x.raisedAmount = Math.max(0, (Number(x.raisedAmount) || 0) - (+x[k].a || 0)); }));
+    if (cur) toast('✅ أُلغيت وطُرحت من المجموع'); openDonLog(cid);
+  });
+}
 const fundCampWrite = () => S.fundCtl && S.fundCtl.has_treasurer ? !!S.fundCtl.can_write : isStaff() || hasPerm('fund.details');
 let _fundRpc = true; /* fix54: الخادم بلا SQL 19 — لا نعيد النداء الفاشل طوال الجلسة (يُعاد فحصه عند فتح الصفحة من جديد) */
 async function fundCtlLoad() {
@@ -2295,6 +2312,9 @@ function memberForm(m, parentId) {
   const f = (k, label, val, type, x = {}) => ({ k, label, val, type, ...x });
   /* fix71: عند الإضافة داخل أسرة أول الخيارات: الجنس، من العائلة؟ وزوجة/زوج من؟ */
   const rel = !m && !!fid;
+  /* fix83: «إضافة ابن» كانت عشرين خانة والمطلوب منها الاسم. تظهر الأساسية وحدها، والباقي في «تفاصيل أكثر»؛ والأم ظاهرة لأنها أكثر ما ينقص الشجرة */
+  const momF = moms.length ? [f('mother', 'الأم', m?.wife_mother_id || '', 'select', { opts: [['', rel ? 'اختر الأم إن عُرفت' : '—'], ...moms.map(w => [w.id, w.full_name + (w.marriage_status === 'divorced' ? ' (زوجة سابقة)' : '')])] })] : [];
+  const storyF = [{ type: 'raw', html: '<div id="mf-story">' }, f('story', 'نبذة', m?.biography_story || m?.bio, 'area'), { type: 'raw', html: '</div>' }];
   openForm(m ? 'تعديل بيانات الفرد' : fid ? 'إضافة ابن لـ ' + (S.byId.get(fid)?.full_name || '') : 'إضافة أول فرد', [
     ...(rel ? [
       f('gender', 'الجنس', 'male', 'select', { opts: [['male', 'ذكر'], ['female', 'أنثى']] }),
@@ -2305,9 +2325,9 @@ function memberForm(m, parentId) {
       f('mstatus', 'حالة الزواج', 'current', 'select', { opts: MSTATUS_OPTS })] : []),
     f('full_name', 'الاسم الكامل', m?.full_name, 'text', { req: true }),
     { type: 'raw', html: '<div id="mf-member">' },
+    ...(rel ? [f('alive', 'الحالة', '1', 'select', { opts: [['1', 'على قيد الحياة'], ['0', 'في ذمة الله']] }), ...momF, { type: 'raw', html: '<details id="mf-more" class="mf-more"><summary>تفاصيل أكثر: الكنية، الميلاد، المدينة، الهاتف، النبذة</summary>' }] : []),
     { type: 'raw', html: `<div class="pairrow w21"><label class="fl">الكنية<input name="nickname" type="text" value="${esc(m?.nickname ?? '')}" autocomplete="off"></label><label class="fl">الترتيب<input name="order" type="number" value="${m?.birth_order ?? (S.kids.get(fid)?.length || 0) + 1}" autocomplete="off"></label></div>` },
-    rel ? f('alive', 'الحالة', '1', 'select', { opts: [['1', 'حي'], ['0', 'متوفى']] })
-      : { type: 'raw', html: `<div class="pairrow"><label class="fl">الجنس<select name="gender"><option value="male"${(m?.gender || 'male') === 'male' ? ' selected' : ''}>ذكر</option><option value="female"${m?.gender === 'female' ? ' selected' : ''}>أنثى</option></select></label><label class="fl">الحالة<select name="alive"><option value="1"${m?.is_alive === false ? '' : ' selected'}>حي</option><option value="0"${m?.is_alive === false ? ' selected' : ''}>متوفى</option></select></label></div>` },
+    ...(rel ? [] : [{ type: 'raw', html: `<div class="pairrow"><label class="fl">الجنس<select name="gender"><option value="male"${(m?.gender || 'male') === 'male' ? ' selected' : ''}>ذكر</option><option value="female"${m?.gender === 'female' ? ' selected' : ''}>أنثى</option></select></label><label class="fl">الحالة<select name="alive"><option value="1"${m?.is_alive === false ? '' : ' selected'}>حي</option><option value="0"${m?.is_alive === false ? ' selected' : ''}>متوفى</option></select></label></div>` }]),
     { type: 'raw', html: hdateRow('bd', 'تاريخ الميلاد', m?.birth_date) },
     { type: 'raw', html: hdateRow('dd', 'تاريخ الوفاة', m?.death_date) },
     { type: 'raw', html: featOn('approx-dates') ? `<div style="background:rgba(245,158,11,.06);border:1px dashed var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px">
@@ -2323,13 +2343,12 @@ function memberForm(m, parentId) {
     f('city2', 'المدينة الجديدة (تُستخدم عند اختيار «أخرى»)', ''),
     { type: 'raw', html: `<div class="pairrow"><label class="fl">الهاتف<input name="phone" type="tel" value="${esc(m?.phone ?? '')}"${noPhone ? ' placeholder="محجوب عن حسابك"' : ''} autocomplete="off"></label><label class="fl">الشارة<input name="badge" type="text" value="${esc(m?.achievement_badge ?? '')}" autocomplete="off"></label></div>` },
     f('bkind', 'نوع الشارة', m?.badge_is_job ? 'job' : 'badge', 'select', { opts: [['badge', 'شارة (تميز/تكريم)'], ['job', 'وظيفة']] }),
-    ...(moms.length ? [f('mother', 'الأم', m?.wife_mother_id || '', 'select', { opts: [['', '—'], ...moms.map(w => [w.id, w.full_name + (w.marriage_status === 'divorced' ? ' (زوجة سابقة)' : '')])] })] : []),
+    ...(rel ? [] : momF),
+    ...(rel ? [...storyF, { type: 'raw', html: '</details>' }] : []),
     { type: 'raw', html: '</div>' },
     f('namepub', 'إظهار الاسم رغم إخفاء أسماء النساء (للإناث)', m?.name_public ? '1' : '0', 'select', { opts: [['0', 'لا'], ['1', 'نعم']] }),
     f('namehid', 'إخفاء الاسم برغبة صاحبة الاسم (للإناث)', m?.name_hidden ? '1' : '0', 'select', { opts: [['0', 'لا'], ['1', 'نعم']] }),
-    { type: 'raw', html: '<div id="mf-story">' },
-    f('story', 'نبذة', m?.biography_story || m?.bio, 'area'),
-    { type: 'raw', html: '</div>' }], d => rel ? addToFamily(fid, d, st) : saveMember(m, fid, d, st));
+    ...(rel ? [] : storyF)], d => rel ? addToFamily(fid, d, st) : saveMember(m, fid, d, st));
   /* ann82: تحديث المقابل الميلادي لحظيًا لمنتقيي التاريخ */
   const wireHDate = p => {
     const wrap = document.querySelector('#' + p + '-wrap'); if (!wrap) return;
@@ -2615,45 +2634,118 @@ $('#profile-body').addEventListener('click', e => {
      'set-me': () => { localStorage.setItem('almatarid_me_id', m.id); profile(m.id); toast(`📍 تم تحديدك كـ «${m.full_name}»!`); },
      'unset-me': () => { localStorage.removeItem('almatarid_me_id'); profile(m.id); toast('تم إلغاء التعيين.'); } })[b.dataset.act]?.();
 });
-/* fix46: اللقطات كلها داخل القاعدة نفسها — يُذكَّر المالك (مرة في الجلسة) إن مضى شهر بلا ملف خارجها من هذا الجهاز */
+/* fix46: اللقطات كلها داخل القاعدة نفسها — يُذكَّر المالك (مرة في الجلسة) إن مضى أسبوع بلا ملف خارجها من هذا الجهاز (fix83: كان شهراً) */
 function exportNudge() {
   try {
-    if (CFG.DEMO || S.role !== 'owner' || sessionStorage.getItem('almatarid_export_nudged') || Date.now() - (+localStorage.getItem('almatarid_export_at') || 0) < 30 * 864e5) return;
+    if (!CFG.DEMO && isStaff() && localStorage.getItem('almatarid_backups_list') && !sessionStorage.getItem('almatarid_export_nudged')) {
+      sessionStorage.setItem('almatarid_export_nudged', '1');
+      setTimeout(() => toast('⚠️ على هذا الجهاز نسخ قديمة مكشوفة من الشجرة — الأقسام ← «نسخة خارج القاعدة» لتنزيلها أو حذفها'), 6000); return;
+    }
+    if (CFG.DEMO || S.role !== 'owner' || sessionStorage.getItem('almatarid_export_nudged') || Date.now() - (+localStorage.getItem('almatarid_export_at') || 0) < 7 * 864e5) return;
     sessionStorage.setItem('almatarid_export_nudged', '1');
-    setTimeout(() => toast('💾 لم تُنزَّل نسخة احتياطية خارج القاعدة من هذا الجهاز منذ شهر — الأقسام ← «تصدير نسخة احتياطية»'), 6000);
+    setTimeout(() => toast('💾 مضى أسبوع بلا نسخة خارج القاعدة من هذا الجهاز — الأقسام ← «نسخة خارج القاعدة»'), 6000);
   } catch (e) { /* تجاهل */ }
 }
-$('#m-export').onclick = async () => {
-  /* الجولة 13 (ب): تصدير النسخة الاحتياطية للمالك فقط — بلا فحص دور كان أي دور ينزّل نسخة كاملة بضغطة */
-  if (S.role !== 'owner' && !hasPerm('backup.export')) { $('.more').open = false; toast('تصدير النسخة الاحتياطية متاح للمالك ومن له صلاحية التصدير فقط'); return; }
-  $('.more').open = false;
-  /* fix44: كان الملف بلا المجلس ولا ردود الحضور ولا بقية الأقسام. الصندوق موقوف فلا يدخله */
-  /* fix69: وكان بلا صور، فلا نسخة منها خارج القاعدة — تُضاف صور الأفراد وصور كل مناسبة */
-  let council = null, sections = null, memberPhotos = null, eventMedia = null;
-  if (!CFG.DEMO) {
-    toast('⏳ جارٍ تجهيز النسخة مع الصور…');
-    try { const r = await rpc('get_council_state', { p_passcode: S.code }); if (r && r.success !== false) council = r.state || null; } catch (e) { console.warn('[almatarid]', e); }
-    try { const r = await familyFetch(null); if (r && r.success !== false && r.state) sections = Object.fromEntries(Object.entries(r.state).filter(([k]) => !k.startsWith('fund'))); } catch (e) { console.warn('[almatarid]', e); }
-    try { const r = await rpc('get_photos', { p_code: S.code, p_ids: S.members.map(m => m.id) }, 60000); if (r && r.ok) memberPhotos = r.items || []; } catch (e) { console.warn('[almatarid]', e); }
-    try {
-      const all = [];
-      for (const ev of S.events) {
-        const r = await rpc('get_event_media', { p_code: S.code, p_event_id: ev.id }, 60000);
-        if (!r || !r.ok) throw new Error('event media refused'); /* أول رفض يوقف الحلقة */
-        all.push(...(r.items || []).map(x => ({ event_id: ev.id, ...x })));
-      }
-      eventMedia = all;
-    } catch (e) { console.warn('[almatarid]', e); }
+const saveBlob = (blob, name) => { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); };
+/* fix44/fix69: المجلس وردود الحضور والأقسام والصور. fix83: والاقتراحات والمستخدمون والإعلانات والإعدادات والقصص الصوتية (لا تشملها لقطات القاعدة). الصندوق موقوف فلا يدخله */
+async function collectBackup(say) {
+  const out = { exported_at: new Date().toISOString(), members: S.members.map(m => ({ ...m, ..._lpKept.get(m) })), wives: S.wives, events: S.events, branches: S.branches || [] }, missing = [];
+  if (CFG.DEMO) return { out, missing };
+  const get = async (name, key, fn) => { say(name); try { const v = await fn(); if (v == null) throw new Error('empty'); out[key] = v; } catch (e) { console.warn('[almatarid]', key, e); missing.push(name); } };
+  const okItems = (r, k = 'items') => (r && r.success !== false && r.ok !== false ? r[k] ?? null : null);
+  await get('المجلس', 'council', async () => okItems(await rpc('get_council_state', { p_passcode: S.code }), 'state'));
+  await get('ردود الحضور والأقسام', 'sections', async () => { const r = await familyFetch(null), s = okItems(r, 'state'); return s && Object.fromEntries(Object.entries(s).filter(([k]) => !k.startsWith('fund'))); });
+  await get('صور الأفراد', 'member_photos', async () => okItems(await rpc('get_photos', { p_code: S.code, p_ids: S.members.map(m => m.id) }, 60000)));
+  await get('صور المناسبات', 'event_media', async () => {
+    const all = [];
+    for (const ev of S.events) { const r = await rpc('get_event_media', { p_code: S.code, p_event_id: ev.id }, 60000); if (!r || !r.ok) throw new Error('event media refused'); /* أول رفض يوقف الحلقة */ all.push(...(r.items || []).map(x => ({ event_id: ev.id, ...x }))); }
+    return all;
+  });
+  await get('القصص الصوتية', 'audio_stories', async () => {
+    const L = okItems(await rpc('get_audio_stories', { p_code: S.code })); if (!L) return null;
+    const all = []; for (const s of L) all.push({ ...s, audio: s.has_audio ? okItems(await rpc('get_audio_story', { p_code: S.code, p_id: s.id }, 60000), 'audio') : null }); return all;
+  });
+  await get('الإعلانات', 'announcements', async () => okItems(await rpc('get_announcements', { p_code: S.code })));
+  await get('حضور المناسبات', 'event_attendees', async () => okItems(await rpc('get_event_attendees', { p_code: S.code, p_event_id: null })));
+  await get('أسماء من في الصور', 'photo_tags', async () => okItems(await rpc('get_photo_tags', { p_code: S.code, p_event_id: null })));
+  await get('إعدادات الأقسام', 'feature_flags', async () => { const r = await rpc('get_feature_flags', {}); return r && r.success ? { visible: r.visible, pinned: r.pinned } : null; });
+  if (S.role === 'owner') {
+    await get('الاقتراحات', 'suggestions', async () => okItems(await rpc('list_suggestions', { p_passcode: S.code })));
+    await get('المستخدمون (بلا رموزهم)', 'app_users', async () => okItems(await rpc('secure_list_app_users', { p_passcode: S.code })));
+    await get('سجل التغييرات', 'change_log', async () => okItems(await rpc('list_changes', { p_passcode: S.code, p_limit: 500 }, 60000)));
   }
-  const missing = CFG.DEMO ? [] : [[council, 'المجلس'], [sections, 'ردود الحضور والأقسام'], [memberPhotos, 'صور الأفراد'], [eventMedia, 'صور المناسبات']].filter(x => !x[0]).map(x => x[1]);
-  const full = !missing.length;
-  const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), members: S.members.map(m => ({ ...m, ..._lpKept.get(m) })), wives: S.wives, events: S.events, ...(council ? { council } : {}), ...(sections ? { sections } : {}), ...(memberPhotos ? { member_photos: memberPhotos } : {}), ...(eventMedia ? { event_media: eventMedia } : {}) }, null, 1)], { type: 'application/json' });
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `al-matarid-backup-${new Date().toISOString().slice(0, 10)}.json` });
-  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  try { if (full) localStorage.setItem('almatarid_export_at', Date.now()); } catch (e) { /* تجاهل */ }
-  const nImg = (memberPhotos || []).length + (eventMedia || []).filter(x => x.kind === 'photo').length;
-  toast(full ? `📦 تم تنزيل النسخة الاحتياطية (${S.members.length} ${fardW(S.members.length)}${CFG.DEMO ? '' : `، الصور: ${nImg}`}) — تحقق من مجلد التنزيلات` : `⚠️ نُزّل الملف ناقصاً: تعذر جلب ${missing.join('، ')}. أعد المحاولة`);
-};
+  return { out, missing };
+}
+/* الملف المشفّر: سطر أول يصف التشفير، ثم البيانات (gzip ثم AES-GCM بمفتاح من كلمة السر). بلا كلمة السر لا يُفتح، ولا يحفظها الموقع */
+const BK_ITER = 600000;
+const bkKey = async (pw, salt, it, use) => crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: it, hash: 'SHA-256' }, await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, [use]);
+const bkZip = async (u8, kind) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(kind === 'c' ? new CompressionStream('gzip') : new DecompressionStream('gzip'))).arrayBuffer());
+async function encryptBackup(obj, pw) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)); let raw = new TextEncoder().encode(JSON.stringify(obj)), z = 0;
+  if (typeof CompressionStream !== 'undefined') { raw = await bkZip(raw, 'c'); z = 1; }
+  const head = { almatarid: 'backup-1', kdf: 'PBKDF2-SHA256', it: BK_ITER, cipher: 'AES-256-GCM', z, salt: _b64(salt), iv: _b64(iv), at: new Date().toISOString() };
+  return new Blob([JSON.stringify(head) + '\n', await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await bkKey(pw, salt, BK_ITER, 'encrypt'), raw)], { type: 'application/octet-stream' });
+}
+async function decryptBackup(buf, pw) {
+  const u = new Uint8Array(buf), nl = u.subarray(0, 2000).indexOf(10); let h = null;
+  try { h = JSON.parse(new TextDecoder().decode(u.subarray(0, nl < 0 ? 0 : nl))); } catch (e) { /* ليس ملفاً مشفّراً */ }
+  if (!h || h.almatarid !== 'backup-1') { let o = null; try { o = JSON.parse(new TextDecoder().decode(u)); } catch (e) { /* يُبلَّغ أدناه */ } if (o && Array.isArray(o.members)) return o; throw new Error('هذا الملف ليس نسخة احتياطية من الموقع'); }
+  let raw; try { raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: _unb64(h.iv) }, await bkKey(pw, _unb64(h.salt), h.it, 'decrypt'), u.subarray(nl + 1))); } catch (e) { throw new Error('كلمة السر غير صحيحة، أو الملف تالف'); }
+  return JSON.parse(new TextDecoder().decode(h.z ? await bkZip(raw, 'd') : raw));
+}
+function openExternalBackup() {
+  /* الجولة 13 (ب): للمالك ومن له صلاحية التصدير */
+  const may = S.role === 'owner' || hasPerm('backup.export'), old = hasOldCopies() ? oldLocalBackups() : [];
+  $('.more').open = false;
+  if (!may && !old.length) { toast('تصدير النسخة الاحتياطية متاح للمالك ومن له صلاحية التصدير فقط'); return; }
+  const last = +localStorage.getItem('almatarid_export_at') || 0;
+  const oldBox = !old.length ? '' : `<div class="backup-item" style="border-color:var(--gold);flex-wrap:wrap"><div style="flex:1 1 100%"><b>⚠️ نسخ قديمة مكشوفة على هذا الجهاز (${old.length})</b><div class="backup-meta">كتبها الموقع سابقاً نصاً مقروءاً، وتبقى بعد الخروج. لم يعد يكتب مثلها. نزّل ما تريده ثم احذفها من الجهاز؛ حذفها لا يمس القاعدة.</div></div>
+    ${old.map((bk, i) => `<button type="button" class="ghost" data-dl-bk="${i}">📥 ${esc(logWhen(bk.date))}</button>`).join('')}<button type="button" id="btn-old-del" class="ghost" style="color:#fca5a5">🗑️ حذفها من هذا الجهاز</button></div>`;
+  showInfo(`<h2>🔐 نسخة خارج القاعدة</h2>${oldBox}${!may ? '' : `
+    <p class="sub">ملف واحد فيه الأفراد والزوجات والمناسبات والصور والمجلس والأقسام والاقتراحات والإعدادات. احفظه على قرص أو سحابة غير حساب القاعدة. ${last ? 'آخر نسخة من هذا الجهاز: ' + esc(dayBoth(last)) + '.' : ''}</p>
+    <label class="fl">كلمة سر الملف (10 أحرف فأكثر)<input id="bx-p1" type="password" autocomplete="new-password"></label>
+    <label class="fl">أعد كتابتها<input id="bx-p2" type="password" autocomplete="new-password"></label>
+    <p class="sub">⚠️ بلا كلمة السر لا يُفتح الملف أبداً، والموقع لا يحفظها. اكتبها في مكان آمن.</p>
+    <div class="row"><button type="button" id="bx-go">🔐 نزّل نسخة مشفّرة</button><button type="button" id="bx-plain" class="ghost">ملف مفتوح بلا تشفير</button></div>
+    <p id="bx-msg" role="status" class="sub"></p>
+    <h3>🔍 فحص نسخة محفوظة</h3>
+    <p class="sub">افتح ملفاً سابقاً بكلمة سره لتتأكد أنه سليم. الفحص داخل جهازك ولا يغيّر شيئاً في الشجرة. أما الاستعادة من هذا الملف فيعملها من يدير القاعدة، لا الموقع.</p>
+    <label class="fl">الملف<input id="bx-file" type="file"></label>
+    <label class="fl">كلمة سر الملف<input id="bx-pf" type="password" autocomplete="off"></label>
+    <div class="row"><button type="button" id="bx-check" class="ghost">🔍 افحص</button></div>
+    <div id="bx-out" role="status"></div>`}`);
+  document.querySelectorAll('[data-dl-bk]').forEach(x => x.onclick = () => { const bk = old[+x.dataset.dlBk]; saveBlob(new Blob([JSON.stringify(bk.data, null, 2)], { type: 'application/json' }), `almatarid-backup-${String(bk.date).slice(0, 10)}.json`); });
+  const del = $('#btn-old-del'); if (del) del.onclick = async () => { if (!await confirmDlg(`حذف ${old.length} من النسخ القديمة من هذا الجهاز فقط؟\nالقاعدة ولقطاتها لا تتغير.`)) return; localStorage.removeItem('almatarid_backups_list'); applyFeatureVisibility(); toast('✅ حُذفت من هذا الجهاز'); if (may) openExternalBackup(); else $('#profile').close(); };
+  if (!may) return;
+  pwEyes($('#profile-body'));
+  const msg = s => { const m = $('#bx-msg'); if (m) m.textContent = s; }, day = isoToday();
+  const run = async enc => {
+    const p1 = $('#bx-p1').value;
+    if (enc && p1.length < 10) { msg('كلمة السر أقصر من 10 أحرف.'); $('#bx-p1').focus(); return; }
+    if (enc && p1 !== $('#bx-p2').value) { msg('الكلمتان غير متطابقتين.'); $('#bx-p2').focus(); return; }
+    if (!enc && !await confirmDlg('الملف المفتوح يقرؤه كل من يصل إليه، وفيه أسماء العائلة وجوالاتها.\nهل تنزّله بلا تشفير؟')) return;
+    const bs = [$('#bx-go'), $('#bx-plain')]; bs.forEach(b => { b.disabled = true; });
+    try {
+      const { out, missing } = await collectBackup(n => msg(`⏳ أجمع: ${n}…`)); msg('⏳ أجهّز الملف…');
+      const blob = enc ? await encryptBackup(out, p1) : new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+      if (enc) { const back = await decryptBackup(await blob.arrayBuffer(), p1); if (back.members.length !== out.members.length) throw new Error('فشل فحص الملف بعد تشفيره'); } /* يُفتح ويُقارن قبل تنزيله */
+      saveBlob(blob, `almatarid-backup-${day}.${enc ? 'enc' : 'json'}`);
+      if (!missing.length) try { localStorage.setItem('almatarid_export_at', Date.now()); } catch (e) { /* تجاهل */ }
+      msg(missing.length ? `⚠️ نُزّل الملف ناقصاً: تعذر جلب ${missing.join('، ')}. أعد المحاولة.` : `✅ نُزّلت النسخة${enc ? ' وفُحص أنها تُفتح بكلمة سرك' : ''}: ${out.members.length} ${fardW(out.members.length)}، والصور ${(out.member_photos || []).length + (out.event_media || []).filter(x => x.kind === 'photo').length}.`);
+    } catch (e) { console.warn('[almatarid]', e); msg('⚠️ لم تكتمل النسخة: ' + e.message); }
+    finally { bs.forEach(b => { b.disabled = false; }); }
+  };
+  $('#bx-go').onclick = () => run(true); $('#bx-plain').onclick = () => run(false);
+  $('#bx-check').onclick = async () => {
+    const f = $('#bx-file').files[0], box = $('#bx-out'); if (!f) { box.textContent = 'اختر الملف أولاً.'; return; }
+    box.textContent = '⏳ أفتح الملف…';
+    try {
+      const o = await decryptBackup(await f.arrayBuffer(), $('#bx-pf').value), n = x => Array.isArray(x) ? x.length : 0;
+      box.innerHTML = `<div class="backup-item"><div><b>✅ الملف سليم</b><div class="backup-meta">تاريخه: ${esc(o.exported_at ? dayBoth(o.exported_at) : 'غير مكتوب')}<br>الأفراد ${n(o.members)} · الزوجات ${n(o.wives)} · المناسبات ${n(o.events)} · صور الأفراد ${n(o.member_photos)} · ملفات المناسبات ${n(o.event_media)}</div></div></div>`;
+    } catch (e) { box.textContent = '⚠️ ' + e.message; }
+  };
+}
+$('#m-export').onclick = () => openExternalBackup();
 /* ---------- المصادقة الثنائية لحساب المالك (2FA) — خادمية ---------- */
 /* الهجرة الخادمية (A-01): التحقق في الخادم حصراً عبر secure_verify_owner_2fa الذي
    يصدر رمزاً قصير الأجل (15 دقيقة)؛ الكتابة في أي متغير من الكونسول لا تفتح شيئاً —
@@ -2891,6 +2983,13 @@ const hjWords = iso => { const h = isoH(iso); return `${h.d} ${HJ_MONTHS[h.m - 1
 const dateWords = iso => `${hjWords(iso)} (${grWords(iso)})`, timeWords = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${pad(m)} ${h < 12 ? 'صباحاً' : 'مساءً'}`; };
 const hijriIso = (y, m, d) => { const g = hijriToGreg(y, m, d), c = gregToHijri(g); return c.y === y && c.m === m && c.d === d ? isoOf(g) : ''; };
 const yearOpts = (hij, lo, none) => { const now = hij ? isoH(isoToday()).y : new Date().getFullYear(); return [['', none], ...Array.from({ length: now - lo + 1 }, (_, i) => [String(now - i), `${now - i} ${hij ? 'هـ' : 'م'}`])]; };
+/* fix83: عام ميلاد الفرد أو وفاته بالهجري من التاريخ الكامل أو من النص المكتوب، وإلا null — مصدر واحد للترتيب والعمر */
+const hyOf = (iso, txt) => {
+  if (iso) try { return isoH(String(iso)).y; } catch (e) { /* يُقرأ النص */ }
+  const s = String(txt ?? '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)), y = +((s.match(/(?<!\d)1[2-9]\d\d(?!\d)|(?<!\d)20\d\d(?!\d)/) || [])[0]);
+  return !y ? null : y < 1600 ? y : isoH(`${y}-07-01`).y;
+};
+const birthHy = m => hyOf(m.birth_date, m.birth_year_text), deathHy = m => hyOf(m.death_date, m.death_year_text);
 /* نص مكتوب سابقاً ← يوم، إن كان تاريخاً كاملاً وحده بلا كلام معه؛ وإلا '' */
 function textIso(s) {
   const t = String(s ?? '').replace(/[\u200e\u200f\u061c]/g, '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\([^)]*\)\s*$/, '').replace(/\s+/g, ' ').trim();
@@ -6361,7 +6460,7 @@ async function saveFeatureFlags(_verified) {
    وعرض أساسية — حراس أدوارها هنا في مصدر واحد بجانب السجل، لا مبعثرة في
    applyRole. كل بند قسم إما ميزة في FEATURES أو بند هنا؛ لا ثالث. */
 const MENU_ONLY = {
-  '#m-export': () => hasPerm('backup.export'), /* fix80: كان يظهر للمحرر ثم يُمنع منه */
+  '#m-export': () => hasPerm('backup.export') || hasOldCopies(), /* fix80: كان يظهر للمحرر ثم يُمنع منه */
   '#m-annpost': () => isStaff() || hasPerm('events.announce'),
   '#m-branches': () => S.role === 'owner' || hasPerm('settings.branches'),
   '#m-log': () => S.role === 'owner' || hasPerm('settings.log'),
@@ -6463,11 +6562,9 @@ function openFeaturesTable(keepSec) {
     const kindBadge = ownerOnly ? ((f.kind === 'setting' ? `<span class="ftag">${T('ftKindSetting')}</span>` : f.kind === 'profile' ? `<span class="ftag">${T('ftKindProfile')}</span>` : '') + ((LOCAL_KEYS.has(f.key) && !(window.__familyServer && f.key !== 'daily-backup')) ? '<span class="ftag">محلي</span>' : '')) : '';
     const devNote = /قسم أساسي|للمالك فقط|توحيد|ديسمبر|السجل|SQL|خادماً خارجياً|مفتاح إرسال/.test(fdesc(f));
     const descHtml = ownerOnly || !devNote ? `<small>${esc(fdesc(f))}</small>` : '';
-    const canSecEdit = ownerOnly || S.role === 'editor' || canEdit() || (f.perm && hasPerm(f.perm));
-    const editBtn = canSecEdit && f.btn ? `<button type="button" class="ftg" data-sec-edit="${esc(f.key)}">✏️ تعديل</button>` : '';
     const visBtn = !isOwner ? '' : f.always ? `<span class="ftg on" title="أساسية — لا تُخفى" style="cursor:default;opacity:.85">🔒 دائماً</span>` : `<button type="button" class="ftg ${vis ? 'on' : ''}" data-vis="${esc(f.key)}" title="${vis ? T('ftVisOn') : T('ftVisOff')}">${vis ? T('ftVisible') : T('ftHidden')}</button>`;
     const pinBtn = isOwner && f.btn ? (NO_STRIP_PIN.includes(f.key) ? (ownerOnly ? `<span class="ftag" title="${T('ftInHeaderTitle')}">${T('ftInHeader')}</span>` : '') : `<button type="button" class="ftg ${pinned ? 'on' : ''}" data-pin="${esc(f.key)}" title="${pinned ? T('ftPinOn') : T('ftPinOff')}">${pinned ? T('ftPinned') : T('ftPin')}</button>`) : '';
-    return `<tr data-fkey="${esc(f.key)}" data-ftext="${esc(stripKin(normAr(fname(f) + ' ' + fdesc(f))))}"><td class="fname" data-open="${esc(f.key)}" tabindex="0" role="button"><b>${esc(fname(f))}</b>${descHtml}${kindBadge}</td><td class="fctl">${editBtn}${visBtn}${pinBtn}</td></tr>`;
+    return `<tr data-fkey="${esc(f.key)}" data-ftext="${esc(stripKin(normAr(fname(f) + ' ' + fdesc(f))))}"><td class="fname" data-open="${esc(f.key)}" tabindex="0" role="button"><b>${esc(fname(f))}</b>${descHtml}${kindBadge}</td><td class="fctl">${visBtn}${pinBtn}</td></tr>`;
   };
   /* دمج كامل 19 ديسمبر 2026 (أمر المالك): لوحة واحدة — كل قسم من أقسام القائمة
      تحته ميزاته بمفاتيح الإظهار/الإخفاء، وبنود الإدارة قسم أول، والميزات بلا زر
@@ -6476,8 +6573,7 @@ function openFeaturesTable(keepSec) {
     const b = document.getElementById(id); if (!b) return '';
     const ok = MENU_ONLY['#' + id]; if (ok && !ok()) return '';
     const label = b.textContent.replace(/\s+/g, ' ').trim();
-    const editBtn = (S.role === 'owner' || S.role === 'editor' || canEdit()) ? `<button type="button" class="ftg" data-menu-edit="${id}">✏️ تعديل</button>` : '';
-    return `<tr data-fkey="menu:${id}" data-ftext="${esc(stripKin(normAr(label)))}"><td class="fname" data-menu-open="${id}" tabindex="0" role="button"><b>${esc(label)}</b></td><td class="fctl">${editBtn}${S.role === 'owner' ? `<span class="ftag">${T('ftMenuOnly')}</span>` : ''}</td></tr>`;
+    return `<tr data-fkey="menu:${id}" data-ftext="${esc(stripKin(normAr(label)))}"><td class="fname" data-menu-open="${id}" tabindex="0" role="button"><b>${esc(label)}</b></td><td class="fctl">${S.role === 'owner' ? `<span class="ftag">${T('ftMenuOnly')}</span>` : ''}</td></tr>`;
   };
   /* fix21: الأساسية (def/always) أول قسمها، وغير الأساسية بعدها تحت «ميزات إضافية» في القسم نفسه بدل مجموعة «متقدم» (كانت 58 ميزة بعيدة عن أقسامها) */
   const isCore = f => !!(f.def || f.always);
@@ -6587,8 +6683,6 @@ function openFeaturesTable(keepSec) {
   body.scrollTop = scrollBack; /* مفتاح في منتصف قسم طويل لا يقفز بالقائمة إلى أولها */
   body.querySelectorAll('[data-open]').forEach(td => td.onclick = () => openFeature(td.dataset.open));
   body.querySelectorAll('[data-menu-open]').forEach(td => td.onclick = () => { const p = $('#profile'); if (p && p.open) p.close(); const b = document.getElementById(td.dataset.menuOpen); if (b) b.click(); });
-  body.querySelectorAll('[data-sec-edit]').forEach(b => b.onclick = e => { e.stopPropagation(); openFeature(b.dataset.secEdit); });
-  body.querySelectorAll('[data-menu-edit]').forEach(b => b.onclick = e => { e.stopPropagation(); const p = $('#profile'); if (p && p.open) p.close(); const t = document.getElementById(b.dataset.menuEdit); if (t) t.click(); });
   body.querySelectorAll('[data-vis]').forEach(b => b.onclick = e => { e.stopPropagation(); toggleFeatureVisibility(b.dataset.vis); });
   body.querySelectorAll('[data-pin]').forEach(b => b.onclick = e => { e.stopPropagation(); toggleFeaturePin(b.dataset.pin); });
 }
@@ -8806,52 +8900,12 @@ $('#m-women-portal').onclick = menuClose(() => openWomenPortal());
 const gateWomenBtn = $('#gate-women'); if (gateWomenBtn) gateWomenBtn.onclick = () => { $('#gate').close(); openWomenPortal(); }; /* دخول النساء من البداية بأمر المالك 18 ديسمبر 2026 */
 
 /* ---------- 62) نسخ احتياطي تلقائي يومي مع إشعار (فرع تجربة) ---------- */
-const MAX_AUTO_BACKUPS = 20;
-
-function getAutoBackups() {
-  try {
-    const raw = localStorage.getItem('almatarid_backups_list');
-    if (raw) return JSON.parse(raw);
-  } catch (e) { console.warn('[almatarid]', e);}
-  return [];
+/* fix83: كانت «نسخة فورية» تكتب الشجرة كلها نصاً مقروءاً في المتصفح وتبقى بعد الخروج. لا يُكتب الآن شيء: اللقطات في القاعدة، والنسخة الخارجية مشفّرة.
+   ما كُتب سابقاً لا يُحذف من نفسه؛ يظهر للمالك وحده لينزّله أو يحذفه من جهازه. */
+function oldLocalBackups() {
+  try { return objs(JSON.parse(localStorage.getItem('almatarid_backups_list') || '[]')); } catch (e) { console.warn('[almatarid]', e); return []; }
 }
-
-function saveAutoBackup(isManual = false) {
-  if (!S.members || !S.members.length) return null;
-  if (!canEdit()) return null; // لا نسخة محلية كاملة إلا للمحررين — بيانات الزوار لا تُنسخ إلى متصفحاتهم
-  const list = getAutoBackups();
-  const backup = {
-    id: 'bk_' + Date.now(),
-    date: new Date().toISOString(),
-    is_manual: isManual,
-    stats: {
-      members: S.members.length,
-      wives: (S.wives || []).length,
-      events: (S.events || []).length,
-      roots: (S.roots || []).length
-    },
-    data: {
-      members: S.members,
-      wives: S.wives || [],
-      events: S.events || [],
-      branches: S.branches || []
-    }
-  };
-
-  list.unshift(backup);
-  if (list.length > MAX_AUTO_BACKUPS) {
-    list.length = MAX_AUTO_BACKUPS;
-  }
-
-  try {
-    localStorage.setItem('almatarid_backups_list', JSON.stringify(list));
-    localStorage.setItem('almatarid_last_auto_backup', String(Date.now()));
-  } catch (err) {
-    console.warn('Backup save error:', err);
-    return null; /* fix26: امتلاء مساحة المتصفح كان يُعلن «تم حفظ نسخة» ولا نسخة */
-  }
-  return backup;
-}
+const hasOldCopies = () => canEdit() && !!localStorage.getItem('almatarid_backups_list');
 
 async function checkDailyAutoBackup() {
   if (CFG.DEMO || checkDailyAutoBackup._busy) return; /* fix14: DEMO كان يرسل secure_auto_snapshot برمز «demo» إلى خادم الإنتاج */
@@ -8876,158 +8930,23 @@ async function checkDailyAutoBackup() {
       }
       throw new Error((r && r.message) || 'تعذر إنشاء اللقطة في القاعدة');
     } catch (err) {
-      // ملف SQL التجريبي لم يُشغَّل بعد في القاعدة — احتياط محلي حتى يُشغَّل
-      console.warn('auto snapshot RPC failed, local fallback:', err);
+      console.warn('[almatarid]', err);
     }
-    const bk = saveAutoBackup(false);
-    toast(bk ? `💾 تم إنشاء نسخة احتياطية يومية محلية (${bk.stats.members} ${fardW(bk.stats.members)}) — ستُحفظ في القاعدة بعد تشغيل ملف SQL التجريبي` : '⚠️ لم تُنشأ نسخة اليوم: تعذرت لقطة القاعدة ومساحة المتصفح لا تكفي لنسخة محلية');
-  }
-}
-
-function confirmRestoreBackup(bk) {
-  if (!bk || !bk.data) return;
-  if (S.role !== 'owner') { toast('الاستعادة المحلية للمالك فقط وبعد التحقق الثنائي'); return; }
-  const count = bk.stats?.members || (bk.data.members || []).length;
-  const dateStr = logWhen(bk.date);
-
-  const html = `
-    <div style="display:flex;flex-direction:column;gap:12px;padding:4px 0">
-      <div class="fstats-head">
-        <h2 style="color:#f87171">⚠️ تأكيد استعادة النسخة الاحتياطية</h2>
-        <p class="sub">سيتم استبدال البيانات الحالية بالبيانات المحفوظة في هذه النسخة</p>
-      </div>
-
-      <div style="background:rgba(239,68,68,.1);border:1.5px solid #ef4444;border-radius:10px;padding:14px;color:#fca5a5;font-size:.875rem;line-height:1.7">
-        <b>تفاصيل النسخة المختارة:</b><br>
-        📅 تاريخ النسخة: <b>${dateStr}</b><br>
-        👥 عدد أفراد الأسرة: <b>${count} ${fardW(count)}</b><br>
-        💍 عدد الزوجات: <b>${bk.stats?.wives || (bk.data.wives || []).length}</b><br>
-        🎉 عدد المناسبات: <b>${bk.stats?.events || (bk.data.events || []).length}</b><br>
-        <div style="margin-top:8px;border-top:1px dashed rgba(239,68,68,.4);padding-top:6px;font-size:.875rem">
-          تنبيه: يُنصح بالتأكد قبل الاسترجاع. سيتم حفظ الحالة الحالية كنسخة تلقائية قبل التبديل.<br>
-          ⚠️ هذه استعادة محلية مؤقتة — تُفقد عند إعادة تحميل الصفحة. للاستعادة الدائمة استخدم «لقطات القاعدة» من سجل النسخ.
-        </div>
-      </div>
-
-      <div style="display:flex;gap:8px;margin-top:8px">
-        <button type="button" id="btn-do-restore" style="flex:1;background:#dc2626;color:#fff;border:none;border-radius:8px;padding:10px;font-weight:800;font-size:.9rem;cursor:pointer">
-          ↺ تأكيد الاستعادة والرجوع للبيانات
-        </button>
-        <button type="button" class="btn ghost" id="btn-cancel-restore" style="padding:10px 16px">
-          إلغاء
-        </button>
-      </div>
-    </div>
-  `;
-
-  showInfo(html);
-
-  const doBtn = $('#btn-do-restore');
-  if (doBtn) {
-    doBtn.onclick = () => verifyOwner2FA(() => {
-      saveAutoBackup(true);
-      S.members = JSON.parse(JSON.stringify(bk.data.members || []));
-      S.wives = JSON.parse(JSON.stringify(bk.data.wives || []));
-      S.events = JSON.parse(JSON.stringify(bk.data.events || [])); S._sig = ''; /* fix26: ليعيد التحديث الصامت الرسم فلا يبقى مرسوماً ما ليس في البيانات */
-      if (bk.data.branches) S.branches = JSON.parse(JSON.stringify(bk.data.branches));
-      index();
-      render();
-      showEvent();
-      toast('✓ تمت الاستعادة محلياً في هذه الجلسة — تُفقد عند إعادة التحميل؛ للاستعادة الدائمة استخدم لقطات القاعدة');
-      $('#profile').close();
-    });
-  }
-
-  const cancelBtn = $('#btn-cancel-restore');
-  if (cancelBtn) {
-    cancelBtn.onclick = () => openBackupsManager();
+    toast('⚠️ لم تُؤخذ لقطة اليوم من هنا. الخادم يأخذ لقطته كل ليلة وحده؛ وللتأكد: الأقسام ← «لقطات القاعدة».');
   }
 }
 
 function openBackupsManager() {
-  if (S.role !== 'owner' && !hasPerm('backup.snapshot')) { toast('سجل النسخ الاحتياطية للمالك ومن له صلاحية اللقطات فقط'); return; }
-  /* fix26: صاحب «لقطات القاعدة» وحدها كان يرى أزرار النسخ المحلية وهي للمحرر، فيضغط بلا أثر ولا رسالة — والاستعادة المحلية للمالك */
-  const list = canEdit() ? getAutoBackups() : [], local = canEdit();
-
-  const html = `
+  const owner = S.role === 'owner', last = +localStorage.getItem('almatarid_export_at') || 0;
+  if (!owner && !hasPerm('backup.snapshot')) { toast('سجل النسخ الاحتياطية للمالك ومن له صلاحية اللقطات فقط'); return; }
+  showInfo(`
     <div class="backup-wrap">
-      <div class="fstats-head">
-        <h2>💾 سجل النسخ الاحتياطية التلقائية</h2>
-        <p class="sub">يأخذ الخادم لقطة كاملة كل ليلة إن تغيّر شيء.${local ? ' والنسخ أدناه محفوظة على هذا الجهاز وحده، بلا المجلس وردود الحضور.' : ''}</p>
-      </div>
-
-      <div style="display:flex;gap:8px;align-items:center;margin:4px 0;padding:10px;border:1px solid var(--gold);border-radius:10px">
-        <span style="flex:1;font-size:.875rem;line-height:1.6">📸 <b>لقطات القاعدة</b> — استعادة دائمة تُحفظ في القاعدة (مع لقطة «قبل الاستعادة» تلقائياً).</span>
-        <button type="button" class="btn" id="btn-db-snaps" style="font-size:.875rem;padding:6px 12px">فتح لقطات القاعدة</button>
-      </div>
-      ${!local ? '' : `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0">
-        <span style="font-size:.875rem;color:var(--gold);font-weight:700">النسخ المحفوظة (${list.length} / ${MAX_AUTO_BACKUPS}):</span>
-        <button type="button" class="btn" id="btn-create-manual-bk" style="font-size:.875rem;padding:6px 12px;background:var(--gold);color:#1c1204;font-weight:700">
-          ➕ إنشاء نسخة فورية الآن
-        </button>
-      </div>
-
-      <div class="backup-list" id="backup-list-box">
-        ${list.length ? list.map((bk, i) => `
-          <div class="backup-item">
-            <div>
-              <div style="font-weight:700;color:#fff;font-size:.9rem">
-                #${i + 1} · نسخة ${bk.is_manual ? 'يدوية' : 'تلقائية يومية'}
-              </div>
-              <div class="backup-meta">
-                📅 ${logWhen(bk.date)} · 👥 ${bk.stats.members} ${fardW(bk.stats.members)} · 💍 ${bk.stats.wives} زوجات · 🎉 ${bk.stats.events} مناسبات
-              </div>
-            </div>
-            <div style="display:flex;gap:6px">
-              ${S.role !== 'owner' ? '' : `<button type="button" class="btn" data-restore-bk="${esc(bk.id)}" style="background:#0284c7;color:#fff;padding:4px 10px;font-size:.875rem;border-radius:6px;font-weight:700">
-                ↺ استعادة
-              </button>`}
-              <button type="button" class="btn ghost" data-dl-bk="${esc(bk.id)}" style="padding:4px 8px;font-size:.875rem">
-                📥 تحميل JSON
-              </button>
-            </div>
-          </div>
-        `).join('') : '<p class="sub" style="text-align:center;padding:20px">لا توجد نسخ احتياطية مسجلة بعد — اضغط الزر أعلاه لإنشاء أول نسخة.</p>'}
-      </div>`}
-    </div>
-  `;
-
-  showInfo(html);
-
-  const createBtn = $('#btn-create-manual-bk');
-  if (createBtn) {
-    createBtn.onclick = () => {
-      const bk = saveAutoBackup(true);
-      toast(bk ? 'تم حفظ نسخة احتياطية فورية بنجاح!' : '⚠️ مساحة المتصفح لا تكفي — لم تُحفظ النسخة على هذا الجهاز؛ استخدم «لقطات القاعدة»');
-      if (bk) openBackupsManager();
-    };
-  }
-
-  const dbSnapsBtn = $('#btn-db-snaps');
-  if (dbSnapsBtn) dbSnapsBtn.onclick = () => openSnapshots();
-
-  document.querySelectorAll('[data-restore-bk]').forEach(btn => {
-    btn.onclick = () => {
-      const bk = list.find(x => x.id === btn.dataset.restoreBk);
-      if (!bk) return;
-      confirmRestoreBackup(bk);
-    };
-  });
-
-  document.querySelectorAll('[data-dl-bk]').forEach(btn => {
-    btn.onclick = () => {
-      const bk = list.find(x => x.id === btn.dataset.dlBk);
-      if (!bk) return;
-      const blob = new Blob([JSON.stringify(bk.data, null, 2)], { type: 'application/json' });
-      const a = Object.assign(document.createElement('a'), {
-        href: URL.createObjectURL(blob),
-        download: `almatarid-backup-${bk.date.slice(0, 10)}.json`
-      });
-      a.click();
-      URL.revokeObjectURL(a.href);
-    };
-  });
+      <div class="fstats-head"><h2>💾 النسخ الاحتياطي</h2><p class="sub">نسختان تكمّل إحداهما الأخرى: لقطة كل ليلة داخل القاعدة، وملف مشفّر تحفظه أنت خارجها.</p></div>
+      <div class="backup-item"><div><b>📸 لقطات القاعدة</b><div class="backup-meta">تلقائية كل ليلة إن تغيّر شيء، ويستعيدها المالك من هنا.</div></div><button type="button" id="btn-db-snaps">فتح اللقطات</button></div>
+      ${owner || hasPerm('backup.export') ? `<div class="backup-item"><div><b>🔐 نسخة خارج القاعدة</b><div class="backup-meta">${last ? 'آخر نسخة من هذا الجهاز: ' + esc(dayBoth(last)) + '.' : 'لم تُنزَّل نسخة من هذا الجهاز بعد.'} إن ضاع حساب القاعدة ضاعت لقطاته معه، وهذا الملف يبقى عندك.</div></div><button type="button" id="btn-ext-bk">نزّل نسخة</button></div>` : ''}
+    </div>`);
+  $('#btn-db-snaps').onclick = () => openSnapshots();
+  const ext = $('#btn-ext-bk'); if (ext) ext.onclick = () => openExternalBackup();
 }
 
 $('#m-backups').onclick = menuClose(() => openBackupsManager());
@@ -9602,7 +9521,7 @@ function openCsvImportModal() {
 
       const label = doImportBtn.textContent; let err = null;
       doImportBtn.disabled = true; doImportBtn.textContent = 'جارٍ الحفظ…';
-      saveAutoBackup(true); /* fix26: قبل الإضافة — كانت النسخة تحوي من أُضيف للشاشة فقط */
+      if (!CFG.DEMO && S.role === 'owner') await rpc('secure_snapshot', { p_passcode: S.code }).catch(e => console.warn('[almatarid]', e)); /* fix83: لقطة في القاعدة قبل الإضافة بدل نسخة مكشوفة في المتصفح */
       try { await importMembers(order, (i, n) => { doImportBtn.textContent = `جارٍ الحفظ ${i} من ${n}…`; }); } catch (e) { console.warn('[almatarid]', e); err = e; }
       const done = order.filter(c => c.done).length;
       if (!CFG.DEMO && order.some(c => c.saved_id)) await refresh().catch(e => console.warn('[almatarid]', e));
@@ -17450,7 +17369,8 @@ function openFamilyFundModal() {
                     ${fundCampWrite() && camp.targetAmount != null ? `<button type="button" class="fstats-btn" data-edit-camp="${esc(camp.id)}" style="padding:4px 10px;font-size:.875rem">✏️ تعديل</button>` : ''}
                     ${fundCampWrite() && camp.targetAmount != null ? `<button type="button" class="fstats-btn" data-record-don="${esc(camp.id)}" style="padding:4px 10px;font-size:.875rem;background:var(--gold);color:#0f172a;font-weight:700">
                       🤝 تسجيل مساهمة
-                    </button>` : ''}
+                    </button>
+                    <button type="button" class="fstats-btn" data-don-log="${esc(camp.id)}" style="padding:4px 10px;font-size:.875rem">📒 سجل المساهمات (${campDons(camp).length})</button>` : ''}
                     <button type="button" class="fstats-btn" data-share-camp="${esc(camp.id)}" style="padding:4px 10px;font-size:.875rem;background:#25d366;color:#0f172a;font-weight:700">
                       📲 مشاركة بالواتساب
                     </button>
@@ -17570,7 +17490,7 @@ function openFamilyFundModal() {
         const cid = btn.dataset.recordDon;
         const camp = allCampaigns.find(c => c.id === cid);
         if (!camp) return;
-        const dn = await promptDlg('اسم المساهم لرسالة الشكر (لا يُحفظ في السجل):');
+        const dn = await promptDlg('اسم المساهم لرسالة الشكر (لا يُحفظ، فالسجل يحفظ المبلغ والتاريخ فقط):');
         if (dn === null) return; /* fix14: «إلغاء» يُلغي — كان يتابع إلى المبلغ باسم «فاعل خير» */
         const donator = dn.trim() || 'فاعل خير من الأسرة';
         const amtStr = await promptDlg(`المبلغ المحول لمبادرة «${camp.title}» (بالريال السعودي):`, '500');
@@ -17583,12 +17503,14 @@ function openFamilyFundModal() {
 
         /* fix14: المجموع عدّاد مشترك — يُسحب من الخادم قبل الإضافة فلا تمحو نسخةُ الجهاز القديمة مساهمات سُجّلت بعد فتحها */
         await familyPull('fund_campaigns');
-        const cur = famDo(() => famEdit(CAMPS, cid, x => { x.raisedAmount = (Number(x.raisedAmount) || 0) + amt; }, allCampaigns));
+        const cur = famDo(() => famEdit(CAMPS, cid, x => { x.raisedAmount = (Number(x.raisedAmount) || 0) + amt; x['don_' + Date.now()] = { a: amt, t: new Date().toISOString() }; }, allCampaigns)); /* fix83: كل دفعة مفتاح مستقل، فلا تمحو دفعةٌ من جهاز آخر أختها */
         if (!cur) return;
         toast(`جزاك الله خيراً يا ${donator}، سُجّلت ${amt.toLocaleString(dloc('ar-SA'))} ر.س (المجموع ${cur.raisedAmount.toLocaleString(dloc('ar-SA'))}) — تقبّل الله مساهمتك المباركة! 🤲`);
         renderModal();
       };
     });
+
+    document.querySelectorAll('[data-don-log]').forEach(btn => { btn.onclick = () => openDonLog(btn.dataset.donLog); });
 
     // Share Campaign WhatsApp
     document.querySelectorAll('[data-share-camp]').forEach(btn => {
@@ -17770,13 +17692,18 @@ function openQatiyaModal(filter = 'all') {
     if (save()) { toast('✅ حُفظ'); re(); }
   });
   $('#q-add').onclick = () => payerForm(null, '➕ إضافة مكلَّف بالقطّية');
-  $('#q-add-all').onclick = async () => {
-    const add = S.members.filter(m => m.gender === 'male' && m.is_alive !== false && !q.payers.some(x => x.member_id === m.id));
-    if (!add.length) return toast('كل الأحياء الذكور مضافون');
-    if (!(await confirmDlg(`إضافة ${add.length} فرداً (الأحياء الذكور غير المضافين)؟ يمكنك بعدها إعفاء من شئت أو حذفه.`))) return;
+  /* fix83: «كل الأحياء الذكور» كانت تضيف الأطفال */
+  $('#q-add-all').onclick = () => openForm('👥 إضافة الأحياء الذكور', [
+    { k: 'min', label: 'العمر الأدنى بالسنوات الهجرية', type: 'number', req: true, val: '18' },
+    { k: 'unk', label: 'من لا يُعرف عام ميلاده', type: 'select', opts: [['0', 'لا تُضفه، أضيفه بنفسي إن لزم'], ['1', 'أضفه']], val: '0' }
+  ], async d => {
+    const min = +d.min; if (!(min >= 0 && min <= 100)) throw new Error('اكتب عمراً بين 0 و100');
+    const pool = S.members.filter(m => m.gender === 'male' && m.is_alive !== false && !q.payers.some(x => x.member_id === m.id)), age = m => { const y = birthHy(m); return y ? isoH(isoToday()).y - y : null; };
+    const add = pool.filter(m => { const y = age(m); return y == null ? d.unk === '1' : y >= min; }), young = pool.filter(m => { const y = age(m); return y != null && y < min; }).length, unk = pool.filter(m => age(m) == null).length;
+    if (!add.length) throw new Error(`لا أحد يُضاف: ${young} أصغر من ${min}، و${unk} بلا عام ميلاد`);
     add.forEach(m => q.payers.push({ member_id: m.id, name: cardLongName(m), status: '', phone: '', amount: null, note: '' }));
-    if (save()) { toast(`✅ أُضيف ${add.length}`); re(); }
-  };
+    if (!save()) throw new Error('تعذر الحفظ'); toast(`✅ أُضيف ${add.length}${young ? `، واستُبعد ${young} أصغر من ${min}` : ''}${unk && d.unk !== '1' ? `، و${unk} بلا عام ميلاد` : ''}`); re();
+  }, 'إضافة');
   $('#q-settings').onclick = () => openForm('✏️ إعدادات القطّية', [
     { k: 'year', label: 'السنة/الدورة (مثال 1447)', req: true, val: q.year },
     { k: 'amount', label: 'المبلغ المعتاد للفرد (ريال)', type: 'number', req: true, val: q.amount || '' },

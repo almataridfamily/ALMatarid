@@ -33,6 +33,7 @@ dialog small,.menu small{font-size:.875rem}
   dialog input[type=checkbox],dialog input[type=radio]{width:22px;height:22px;flex:none}
 }
 .vpick{display:grid;gap:8px}.vpick button{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:start;min-height:46px;font-size:.95rem}.vpick small{color:var(--gold);white-space:nowrap}
+.mf-more{border:1px solid var(--line);border-radius:10px;padding:0 12px;margin:4px 0 12px}.mf-more[open]{padding-bottom:10px}.mf-more summary{cursor:pointer;min-height:48px;display:flex;align-items:center;gap:8px;color:var(--gold);font-weight:700}.mf-more summary::after{content:'▾';margin-inline-start:auto;font-size:1.25rem}.mf-more[open] summary::after{content:'▴'}
 .gate-font{margin-top:12px;min-height:44px;width:100%}
 .gate-help{margin-top:12px;font-size:1rem}.gate-help summary{cursor:pointer;color:var(--gold);min-height:44px;display:flex;align-items:center}.gate-help p{color:var(--mut)}
 .closed-note{max-width:420px;margin:12vh auto 0;padding:22px 18px;text-align:center;border:1px solid var(--line);border-radius:16px;background:var(--card,rgba(15,23,42,.7))}.closed-note b{display:block;font-size:1.1rem;color:var(--gold);margin-bottom:6px}.closed-note button{margin-top:14px;min-height:46px;padding:8px 26px}
