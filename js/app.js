@@ -161,7 +161,7 @@ const ROLES = { visitor: 'زائر', family: 'فرد عائلة', reader: 'قا�
 const roleLabel = r => r === 'owner' ? T('roleOwner') : r === 'editor' ? T('roleEditor') : r === 'branch' ? T('roleBranch') : r === 'family' ? T('roleFamily') : r === 'reader' ? T('roleReader') : r === 'visitor' ? T('roleVisitor') : (ROLES[r] || r);
 const W = 170, H = 120, GX = 18, GY = 62;
 const COL = ['#f59e0b', '#38bdf8', '#34d399', '#c084fc', '#f472b6', '#fb923c'];
-const S = { members: [], wives: [], byId: new Map(), kids: new Map(), roots: [], open: new Set(), hit: null, saved: null, curId: null, order: [], code: '', onForm: null, branch: null, branches: [], role: 'visitor', view: 'graph' /* الافتراضي شجرة على كل الأجهزة بأمر المالك 18 ديسمبر 2026 */, photos: new Map(), womenVisible: false, accessStats: null, ann: [], tagCounts: null, tagEvents: null, _tagCountsP: null, visibleFeatures: ['living-privacy'], pinnedFeatures: [] };
+const S = { members: [], wives: [], byId: new Map(), kids: new Map(), roots: [], open: new Set(), hit: null, saved: null, curId: null, order: [], code: '', onForm: null, branch: null, branches: [], role: 'visitor', view: 'graph' /* الافتراضي شجرة على كل الأجهزة بأمر المالك 18 ديسمبر 2026 */, photos: new Map(), womenVisible: false, accessStats: null, ann: [], tagCounts: null, tagEvents: null, _tagCountsP: null, visibleFeatures: ['living-privacy'], pinnedFeatures: [], caps: null /* fix80: قدرات الخادم المعلنة */ };
 /* قواميس الترجمة تُملأ في آخر الملف — تُصرَّح هنا مبكراً (null) حتى لا يرمي أي استدعاء أثناء التقييم TDZ. */
 let I18N = null, MENU_EN = null, FEATURES_EN = null, FEAT_CATS_EN = null, FEAT_EN = null, GENORD_EN = null, GENORD_AR = null;
 /* الجولة 10 — إصلاح حرج: T/isEn يُستدعيان أثناء تقييم السكربت (syncBbView وغيره) قبل وصول التقييم إلى قاموس I18N في آخر الملف؛ التعريف المبكر هنا يقرأ القاموس وقت الاستدعاء لا وقت التعريف، فيعمل قبل اكتمال التقييم وبعده. لا تُعاد كتابتهما أدناه. */
@@ -220,7 +220,7 @@ const fundViewerSelf = () => !!fundRoleSelf();
    المالك يرى فقط إن سمح الأمين. S.fundCtl = null يعني خادماً قبل 19 فيبقى السلوك السابق. */
 const familyPrivateOk = () => S.fundCtl ? !!S.fundCtl.can_view : (S.role === 'owner' || hasPerm('fund.details') || fundViewerSelf());
 const familyPrivateWriteOk = kind => S.fundCtl ? !!S.fundCtl.can_write : (S.role === 'owner' || (kind === 'fund_account' && (hasPerm('fund.details') || fundRoleSelf() === 'treasurer'))); /* المطّلعون بيد المالك وحده */
-const fundCampWrite = () => S.fundCtl && S.fundCtl.has_treasurer ? !!S.fundCtl.can_write : canEdit();
+const fundCampWrite = () => S.fundCtl && S.fundCtl.has_treasurer ? !!S.fundCtl.can_write : isStaff() || hasPerm('fund.details');
 let _fundRpc = true; /* fix54: الخادم بلا SQL 19 — لا نعيد النداء الفاشل طوال الجلسة (يُعاد فحصه عند فتح الصفحة من جديد) */
 async function fundCtlLoad() {
   if (CFG.DEMO || !S.code || !_fundRpc) return S.fundCtl = null;
@@ -618,7 +618,7 @@ const councilBase = (kind, v) => { councilSync.base[kind] = councilSigOf(kind, v
 let councilExt = null; /* نافذة المجلس المفتوحة: تحديث ذاكرتها من الخادم أو من نافذة أخرى */
 const councilSigOf = (kind, v) => kind === 'committees' ? famSigC(v) : famSig(Array.isArray(v) ? v : []);
 const councilEmptyV = v => !v || (Array.isArray(v) ? !v.length : !(v.members || []).length && !Object.keys(v.meta || {}).length && !(v.custom || []).length);
-const councilCanWrite = () => canEdit() || ['council.decisions', 'council.members', 'council.offices'].some(hasPerm);
+const councilCanWrite = () => isStaff() || ['council.decisions', 'council.members', 'council.offices'].some(hasPerm);
 const councilReadLocal = kind => { try { return JSON.parse(localStorage.getItem(COUNCIL_LS[kind]) || 'null'); } catch (e) { return null; } };
 const councilWriteLocal = (kind, v) => { try { localStorage.setItem(COUNCIL_LS[kind], JSON.stringify(v)); } catch (e) { console.warn('[almatarid]', e); } };
 async function famRebaseC(d, fl, now) {
@@ -859,7 +859,7 @@ async function load(code) {
       } else throw e; /* بلا نسخة محفوظة صالحة — يتصرف الإقلاع كما قبل */
     }
   }
-  S.locked = b.error === 'locked';
+  S.locked = b.error === 'locked'; S.caps = S.caps || capsRead();
   if (!b.ok) { queueMicrotask(() => { applyRole(); renderFeat(); }); return false; }
   S.offline = offline;
   S.members = b.members; S.wives = b.wives; S.role = keepUser && b.role === 'family' ? 'user' : b.role; S.branch = b.branch || null; S.branches = b.branches || [];
@@ -889,6 +889,7 @@ async function load(code) {
      اكتمال التقييم قبل applyRole/renderFeat (في الإنتاج load() ينتظر RPC أصلاً فلا أثر)؛
      وإلا رمى TDZ على FEAT وابتلعه catch الإقلاع فبقي الشريط فارغاً عند الإقلاع */
   queueMicrotask(() => { applyRole(); renderFeat(); exportNudge(); });
+  setTimeout(capsCheck, 1500); /* fix80 */
   checkAnnouncements();
   inboxBadge();
   setTimeout(fetchPhotos, 400);
@@ -936,7 +937,11 @@ $('#gate-form').addEventListener('submit', async e => {
   finally { if (btn) btn.disabled = false; }
 });
 $('#gate-x').onclick = () => $('#gate').close();
-const canEdit = () => ['owner', 'editor'].includes(S.role) || hasPerm('members.edit');
+const isStaff = () => ['owner', 'editor'].includes(S.role);
+const canEdit = () => isStaff() || hasPerm('members.edit'); /* أقسام العائلة: الخادم يقبلها من صاحب الصلاحية */
+/* fix80: الشجرة والمناسبات وما يحفظه الخادم بدواله الخاصة: لصاحب الصلاحية حين يعلن الخادم قبولها */
+const canTree = () => isStaff() || (hasPerm('members.edit') && srvCan('members.edit'));
+const canEvents = () => isStaff() || hasPerm('events.manage');
 /* ميزة 3: الزائر (أو من لم يدخل بعد) لا يرى بيانات الأحياء الشخصية (ميلاد تفصيلي/مدينة/هاتف/كنية/نبذة/صورة/صوت) — تظهر للأقارب المسجلين فقط — والمالك يستطيع إيقاف الحماية من جدول الميزات */
 const livingHidden = m => featOn('living-privacy') && (S.role === 'visitor' || !S.role) && m.is_alive !== false; /* fix17: بالدور وحده — رمز خاطئ مكتوب لا يكشفها */
 /* fix25: الحجب من المصدر — كانت الخريطة والبحث المتقدم وقصة الحياة والمساعد تقرأ مدينة الحي مباشرة فتظهر للزائر باسمه رغم الحماية.
@@ -963,7 +968,7 @@ function guardLiving() {
 const featOn = k => { try { const fa = featByKey(k); if (fa && fa.always) return true; } catch (e) { /* قبل تعريف السجل */ } const v = S.visibleFeatures || []; if (v.includes('-' + k)) return false; if (v.includes(k)) return true; try { const f = featByKey(k); return f && f.follow ? featOn(f.follow) : !!(f && f.def); } catch (e) { return false; } };
 const delegateName = b => S.byId.get(b?.delegate_id)?.full_name || b?.label || '';
 const inBranch = m => { for (let p = m, i = 0; p && i < 60; p = S.byId.get(p.father_id), i++) if (p.id === S.branch?.root_id) return true; return false; };
-const canMember = m => canEdit() || (S.role === 'branch' && inBranch(m));
+const canMember = m => canTree() || (S.role === 'branch' && inBranch(m));
 /* fix22: نص زر الحساب من مصدر واحد — الاسم و«خروج» جزآن، فيُختصر الاسم الطويل وحده وتبقى «خروج» ظاهرة (كانت تختفي خلف «…») */
 function renderLoginBtn() {
   const b = $('#btn-login'), inside = !!S.role && S.role !== 'visitor';
@@ -1220,7 +1225,7 @@ function evDetails(e) {
   const row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
   const url = /^https?:\/\//.test(e.location_url || '') ? e.location_url : '';
   const locGreg = isEn() ? 'en-GB' : 'ar-SA-u-ca-gregory', locHijri = isEn() ? 'en-u-ca-islamic-umalqura' : 'ar-SA-u-ca-islamic-umalqura';
-  $('#profile-body').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><h2>${esc(e.title)}</h2>${(canEdit() || hasPerm('events.manage')) ? `<button type="button" data-ee="${esc(e.id)}" style="flex:none">✏️ تعديل</button>` : ''}</div><p class="sub">${esc((e.description || '').split('\n')[0].split(' — ')[0])}</p>
+  $('#profile-body').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><h2>${esc(e.title)}</h2>${canEvents() ? `<button type="button" data-ee="${esc(e.id)}" style="flex:none">✏️ تعديل</button>` : ''}</div><p class="sub">${esc((e.description || '').split('\n')[0].split(' — ')[0])}</p>
     <dl>${row(T('evGregDate'), esc(f(locGreg, { dateStyle: 'full', timeStyle: 'short' })))}${row(T('evHijriDate'), esc(f(locHijri, { dateStyle: 'full' })))}
     ${row(T('evPlace'), esc(e.location_name || '') + (url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener">${T('evMapLink')}</a>` : ''))}</dl>
     ${e.description ? `<div class="story">${esc(e.description)}</div>` : ''}
@@ -1268,14 +1273,14 @@ function attHtml(e, canDoc) {
 }
 function renderEvDoc(e, items) {
   const box = $('#evdoc'); if (!box) return;
-  const canDoc = () => canEdit() || evDocCodes.has(String(e.id));
-  const pass = () => canEdit() ? S.code : evDocCodes.get(String(e.id));
+  const canDoc = () => canEvents() || evDocCodes.has(String(e.id));
+  const pass = () => canEvents() ? S.code : evDocCodes.get(String(e.id));
   /* fix46: رمز توثيق المناسبة يضيف ولا يحذف — زر الحذف للمالك والمحرر وحدهما (والخادم يرفض غيرهما) */
   const photos = items.filter(x => x.kind === 'photo'), vids = items.filter(x => x.kind === 'video');
   box.innerHTML = `<h3 class="evdoch">📸 توثيق المناسبة</h3>
     ${e.story ? `<div class="story">${esc(e.story)}</div>` : '<p class="sub">لا حكاية موثقة بعد.</p>'}
-    ${photos.length ? `<div class="evgrid">${photos.map(x => `<figure><img src="${esc(x.url)}" alt="${esc(x.caption || 'صورة من المناسبة')}" data-evzoom="${esc(x.id)}" tabindex="0" role="button">${canEdit() ? `<button class="x" data-evdel="${esc(x.id)}" aria-label="حذف صورة">✕</button>` : ''}${x.caption ? `<figcaption>${esc(x.caption)}</figcaption>` : ''}</figure>`).join('')}</div>` : ''}
-    ${vids.map(x => `<div class="evvid">▶️ <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.caption || 'مشاهدة الفيديو')}</a>${canEdit() ? `<button class="x" data-evdel="${esc(x.id)}" aria-label="حذف فيديو">✕</button>` : ''}</div>`).join('')}
+    ${photos.length ? `<div class="evgrid">${photos.map(x => `<figure><img src="${esc(x.url)}" alt="${esc(x.caption || 'صورة من المناسبة')}" data-evzoom="${esc(x.id)}" tabindex="0" role="button">${canEvents() ? `<button class="x" data-evdel="${esc(x.id)}" aria-label="حذف صورة">✕</button>` : ''}${x.caption ? `<figcaption>${esc(x.caption)}</figcaption>` : ''}</figure>`).join('')}</div>` : ''}
+    ${vids.map(x => `<div class="evvid">▶️ <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.caption || 'مشاهدة الفيديو')}</a>${canEvents() ? `<button class="x" data-evdel="${esc(x.id)}" aria-label="حذف فيديو">✕</button>` : ''}</div>`).join('')}
     ${attHtml(e, canDoc)}
     <div class="evdoc-tools">${canDoc() ? `<button data-evadd="photo">➕ صورة</button><button data-evadd="video">➕ فيديو (رابط)</button><button data-evadd="story">✏️ ${e.story ? 'تعديل الحكاية' : 'كتابة حكاية المناسبة'}</button>` : `<button data-evadd="code">🎟️ لديّ رمز توثيق هذه المناسبة</button>`}</div>`;
   box.querySelectorAll('[data-evzoom]').forEach(im => im.onclick = () => { const i = photos.findIndex(z => z.id === im.dataset.evzoom); if (i >= 0) evZoom(e, photos, i); });
@@ -1542,7 +1547,7 @@ function render(fitView) {
   /* الجولة 13 (د): عند بحث/تصفية نشطة بلا نتائج أظهر «لا نتائج» بدل إخفاء التنقل كاملاً — كان #qn يُخفى كله فلا يظهر العدّاد أصلاً */
   $('#qn').hidden = !hasQueryOrFilter;
   $('#qc').textContent = $('#qn').hidden ? '' : (S.order.length === 0 ? T('noResults') : (S.curId && S.order.includes(S.curId) ? `${S.order.indexOf(S.curId) + 1} / ${S.order.length}` : (S.order.length === 1 ? T('resultsOne') : T('resultsMany').replace('{n}', S.order.length))));
-  $('#empty').innerHTML = (S.members.length ? T('emptyMsg') : T('noMembers')) + (!S.members.length && canEdit() ? '<br><button id="add-root">' + T('addRoot') + '</button>' : '');
+  $('#empty').innerHTML = (S.members.length ? T('emptyMsg') : T('noMembers')) + (!S.members.length && canTree() ? '<br><button id="add-root">' + T('addRoot') + '</button>' : '');
   $('#empty').hidden = !(none || !S.members.length);
   syncToggles(); syncFoldBtn();
   try { applyLineage(); } catch (e) { /* قبل تعريف السجل عند الإقلاع */ }
@@ -2440,7 +2445,7 @@ async function _wlinkSave(w, memberId) {
   if (!CFG.DEMO) await refresh();
 }
 function openWifeLinkPanel() {
-  if (!canEdit()) { toast('ربط الزوجات للمالك والمحرر ومن له صلاحية تعديل الأعضاء فقط'); return; }
+  if (!canTree()) { toast('ربط الزوجات للمالك والمحرر ومن له صلاحية تعديل الأعضاء فقط'); return; }
   const unlinked = S.wives.filter(w => !w.member_id);
   const linked = S.wives.filter(w => w.member_id);
   const cand = new Map(unlinked.map(w => [w.id, _wlinkCandidates(w)]));
@@ -2916,8 +2921,8 @@ const PERM_GROUPS = [
     ['council.members', 'إدارة أعضاء المجلس (إضافة/إنهاء/إعادة)'],
     ['council.offices', 'تعيين أصحاب المناصب (عميد/أمين) وتغييرهم'] ] },
   { key: 'members', name: '👥 الأعضاء والشجرة', perms: [
-    ['members.edit', 'تعديل بيانات الأعضاء وإضافة أبناء وزوجات وصور'],
-    ['members.delete', 'حذف عضو من الشجرة (لا تعمل بعد: الخادم يقبل الحذف من المالك وحده)'],
+    ['members.edit', 'تعديل بيانات الأعضاء وإضافة أبناء وزوجات وصور', 'تعديل أقسام العائلة: الأخبار والأرشيف والتصويت وغيرها (الشجرة نفسها للمالك والمحرر)'],
+    ['members.delete', 'حذف عضو من الشجرة'],
     ['members.familyEditor', 'محرر العائلة الجماعي'],
     ['members.reorder', 'إعادة ترتيب الأبناء بالسحب'] ] },
   { key: 'events', name: '🔔 المناسبات والإعلانات', perms: [
@@ -2939,11 +2944,28 @@ const PERM_GROUPS = [
     ['backup.snapshot', 'لقطات قاعدة البيانات واستعادتها'] ] },
 ];
 const ALL_PERMS = PERM_GROUPS.flatMap(g => g.perms.map(p => p[0]));
-const permLabel = k => { for (const g of PERM_GROUPS) for (const p of g.perms) if (p[0] === k) return p[1]; return k; };
+const permLabel = k => { for (const g of PERM_GROUPS) for (const p of g.perms) if (p[0] === k) return p[2] && !srvCan(k) ? p[2] : p[1]; return k; };
+/* fix80: كانت الصلاحية تُمنح ويظهر زرها ثم يرفضها الخادم. الآن لا تُعرض للمالك ولا تُظهر زراً إلا إن كان الخادم ينفّذها:
+   PERMS_LIVE ما تنفّذه دواله اليوم، وما يضيفه ملف SQL لاحقاً يعلنه الخادم نفسه (app_caps) فيظهر بلا تحديث للموقع. */
+const PERMS_LIVE = new Set(['council.decisions', 'council.members', 'council.offices', 'members.edit', 'fund.details', 'settings.log', 'backup.export']);
+const srvCan = k => CFG.DEMO || !!(S.caps && Array.isArray(S.caps.perms) && S.caps.perms.includes(k));
+const permLive = k => PERMS_LIVE.has(k) || srvCan(k);
 function hasPerm(k) {
   if (S.role === 'owner') return true;
-  if (S.role === 'user') return Array.isArray(S.perms) && S.perms.includes(k);
+  if (S.role === 'user') return Array.isArray(S.perms) && S.perms.includes(k) && permLive(k);
   return false;
+}
+/* ما يعلنه الخادم من قدرات: يُقرأ من آخر جواب محفوظ، ويُراجع بعد الدخول مرة في الجلسة (والمالك كل دخول) */
+const CAPS_KEY = 'almatarid_caps';
+const capsRead = () => { try { const c = JSON.parse(localStorage.getItem(CAPS_KEY) || 'null'); return c && typeof c === 'object' ? c : null; } catch (e) { return null; } };
+async function capsCheck() {
+  if (CFG.DEMO || !S.code) return;
+  const old = capsRead(); if (old && S.role !== 'owner' && Date.now() - (old.at || 0) < 864e5) return;
+  let c = { v: 0 };
+  try { c = (await rpc('app_caps', {})) || c; } catch (e) { if (!_fnMissing(e)) return; }
+  const same = JSON.stringify([c.v, c.perms, c.open]) === JSON.stringify([(S.caps || { v: 0 }).v, (S.caps || {}).perms, (S.caps || {}).open]);
+  S.caps = { ...c, at: Date.now() }; try { localStorage.setItem(CAPS_KEY, JSON.stringify(S.caps)); } catch (e) { /* تجاهل */ }
+  if (!same && !S._ending) { applyRole(); render(); showEvent(); }
 }
 const _sql09Missing = _fnMissing;
 const _genUserCode = () => { let c; do { c = String(Math.floor(10000000 + Math.random() * 90000000)); } while (/^(\d)\1+$/.test(c) || '12345678 87654321 01234567'.includes(c)); return c; };
@@ -2976,6 +2998,7 @@ async function userDelete(id) {
 const notUserCode = code => { try { return sessionStorage.getItem('almatarid_not_user') === _codeHash(code); } catch (e) { return false; } };
 /* دخول بكود فردي: يعيد {name,title,perms,member_id,token} أو null */
 async function tryUserLogin(code) {
+  if (!CFG.DEMO && !/^\d{8}$/.test(code || '')) return null; /* fix80: الأكواد الفردية ثمانية أرقام؛ كان كل دخول برمز العائلة يُحسب خطأً في عدّادها، فيفقد صاحب الكود الفردي صلاحياته على الشبكة نفسها */
   if (CFG.DEMO) {
     const u = _demoUsers().find(x => x.code_hash === _codeHash(code));
     if (!u) return null;
@@ -3008,16 +3031,17 @@ async function openUsersPanel() {
     toast(e.message || 'تعذر جلب المستخدمين'); return;
   }
   const memberOpts = S.members.filter(m => !m.name_masked).map(m => [m.id, cardLongName(m)]).sort((a, b) => a[1].localeCompare(b[1], 'ar'));
-  const groupHtml = PERM_GROUPS.map(g => `
+  const later = u => (u.perms || []).filter(k => !permLive(k)); /* fix80 */
+  const groupHtml = PERM_GROUPS.map(g => ({ ...g, perms: g.perms.filter(p => permLive(p[0])) })).filter(g => g.perms.length).map(g => `
     <fieldset class="perm-group" data-group="${esc(g.key)}" style="border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:8px 0">
       <legend style="padding:0 6px;font-weight:700">${g.name}
         <button type="button" class="ghost perm-all" data-group="${esc(g.key)}" style="font-size:.74rem;padding:2px 10px">اختيار الكل</button></legend>
-      ${g.perms.map(([k, label]) => `<label style="display:flex;gap:8px;align-items:center;padding:5px 0;cursor:pointer"><input type="checkbox" class="perm-cb" value="${k}" style="width:20px;height:20px;flex:none"><span>${label}</span></label>`).join('')}
+      ${g.perms.map(([k]) => `<label style="display:flex;gap:8px;align-items:center;padding:5px 0;cursor:pointer"><input type="checkbox" class="perm-cb" value="${k}" style="width:20px;height:20px;flex:none"><span>${esc(permLabel(k))}</span></label>`).join('')}
     </fieldset>`).join('');
   const listHtml = users.length ? users.map(u => `
     <div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0">
       <b>${esc(u.name)}</b>${u.title ? ' — ' + esc(u.title) : ''} · ${u.active === false ? '<span style="color:#f87171">معطّل</span>' : '<span style="color:#34d399">مفعّل</span>'}
-      <div class="sub">${(u.perms || []).length ? (u.perms || []).map(permLabel).join('، ') : 'بلا صلاحيات إضافية'}</div>
+      <div class="sub">${(u.perms || []).some(permLive) ? u.perms.filter(permLive).map(permLabel).join('، ') : 'بلا صلاحيات إضافية'}${later(u).length ? `<br>⏳ محفوظة ولا تعمل بعد، لأن الخادم لم يُجهَّز لها: ${later(u).map(permLabel).join('، ')}` : ''}</div>
       <div class="row adm" style="margin-top:6px">
         <button type="button" class="ghost" data-user-edit="${esc(u.id)}">✏️ تعديل الصلاحيات</button>
         <button type="button" class="ghost" data-user-toggle="${esc(u.id)}">${u.active === false ? 'تفعيل' : 'تعطيل'}</button>
@@ -3026,7 +3050,7 @@ async function openUsersPanel() {
       </div>
     </div>`).join('') : '<p class="sub">لا مستخدمين بعد — أضف الأمين أو المحرر أو أي شخص من النموذج أسفله.</p>';
   showInfo(`<h2>👤 المستخدمون والصلاحيات — للمالك فقط</h2>
-    <p class="sub">كل مستخدم كوده الفردي الخاص، وصلاحياته تختارها أنت مجموعة مجموعة أو صلاحية صلاحية. حذف المستخدم لا يحذف عضو الشجرة. تنبيه صادق: الحراس هنا في الواجهة، ودوال الخادم القائمة تتحقق بالأدوار؛ كتابة مستخدم قد يرفضها الخادم حتى تُوسَّع بفحص الصلاحيات.</p>
+    <p class="sub">كل مستخدم كوده الفردي الخاص، وصلاحياته تختارها أنت مجموعة مجموعة أو صلاحية صلاحية. حذف المستخدم لا يحذف عضو الشجرة. القائمة تعرض ما ينفّذه الخادم فعلاً، وما عداه يبقى للمالك والمحرر.</p>
     <div id="users-list">${listHtml}</div>
     <h3 id="user-form-title">➕ إضافة مستخدم</h3>
     <div id="user-code-once" class="sub" style="font-weight:700;color:var(--gold)"></div>
@@ -3080,8 +3104,8 @@ async function openUsersPanel() {
   $('#user-save').onclick = async () => {
     const name = $('#user-name').value.trim();
     if (!name) { toast('اكتب اسم المستخدم'); return; }
-    const perms = summary();
     const cur = editingId ? users.find(x => String(x.id) === String(editingId)) : null;
+    const perms = [...summary(), ...(cur ? later(cur) : [])]; /* fix80: ما منحته سابقاً ولم يُعرض لا يسقط بالحفظ */
     try {
       const r = await userSave({ id: editingId, member_id: sel.value || null, name, title: $('#user-title').value.trim(), perms, active: cur ? cur.active !== false : true });
       await openUsersPanel();
@@ -3169,10 +3193,10 @@ function eventsList() {
             <a href="${makeGoogleCalUrl(e)}" target="_blank" rel="noopener" class="ev-btn cal">📅 حفظ بالتقويم</a>
             <button type="button" class="ev-btn wa" data-ev-wa="${esc(e.id)}">💬 واتساب</button>
           ` : ''}
-          ${(canEdit() || hasPerm('events.manage')) ? `
+          ${canEvents() ? `
             <button type="button" class="ev-btn" data-ee="${esc(e.id)}" style="background:transparent;border:1px solid var(--line);color:var(--txt)">✏️ تعديل</button>
           ` : ''}
-          ${canEdit() ? `
+          ${canEvents() ? `
             <button type="button" class="ev-btn" data-ed="${esc(e.id)}" style="background:transparent;border:1px solid var(--line);color:#fca5a5">✕ حذف</button>
           ` : ''}
         </div>
@@ -3196,7 +3220,7 @@ function eventsList() {
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px">
         <h3 style="font-size:1rem;color:var(--gold)">🎉 المناسبات القادمة (${upcoming.length})</h3>
-        ${(canEdit() || hasPerm('events.manage')) ? '<button type="button" data-ea="1" style="font-size:.78rem;padding:4px 10px">➕ مناسبة جديدة</button>' : ''}
+        ${canEvents() ? '<button type="button" data-ea="1" style="font-size:.78rem;padding:4px 10px">➕ مناسبة جديدة</button>' : ''}
       </div>
 
       ${upcoming.length ? upcoming.map(e => renderEvCard(e, false)).join('') : '<p class="sub" style="padding:10px 0;text-align:center">لا توجد مناسبات قادمة مجدولة حالياً.</p>'}
@@ -5618,7 +5642,7 @@ async function openCard(data, kind, waitClose = false) {
 }
 /* ann31: نشر إعلان عام بنص حر (مالك/محرر) */
 $('#m-annpost').onclick = menuClose(() => {
-  if (!canEdit() && !hasPerm('events.announce')) { toast('نشر الإعلان للمالك والمحرر ومن له صلاحية الإعلانات فقط.'); return; }
+  if (!isStaff() && !hasPerm('events.announce')) { toast('نشر الإعلان للمالك والمحرر ومن له صلاحية الإعلانات فقط.'); return; }
   openForm('نشر إعلان عام للزوار', [
     { k: 'title', label: 'عنوان الإعلان', req: 1 },
     { k: 'text', label: 'نص الإعلان', type: 'area', req: 1 }], async d => {
@@ -5661,10 +5685,10 @@ $('#m-member-stories').onclick = menuClose(() => openMemberStoriesModal());
 const ANN_KEY = 'alm_seen_ann';
 const seenAnn = () => { try { return JSON.parse(localStorage.getItem(ANN_KEY) || '[]'); } catch (e) { console.warn('[almatarid]', e); return []; } };
 function markSeenAnn(id) { if (!id) return; const s = seenAnn(); if (!s.includes(id)) { s.push(id); try { localStorage.setItem(ANN_KEY, JSON.stringify(s.slice(-60))); } catch (e) { console.warn('[almatarid]', e);} } }
-const annEdit = a => canEdit() || hasPerm(!annCard(a) ? 'events.announce' : 'events.cards'); /* fix26: صاحب الصلاحية يعدّل ما ينشره */
+const annEdit = a => isStaff() || hasPerm(!annCard(a) ? 'events.announce' : 'events.cards'); /* fix26: صاحب الصلاحية يعدّل ما ينشره */
 async function postAnnouncement(kind, member) {
   if (CFG.DEMO || !member) return; /* ann31: أنواع جديدة wedding/general عبر member.body */
-  if (!canEdit() && S.role !== 'branch' && !hasPerm('events.cards')) { toast('البطاقة ظهرت لك فقط — نشرها للزوار يحتاج دخول المالك أو المحرر أو مسؤول الفرع'); return; } /* ann61: الخادم يسمح للفرع داخل فرعه أصلًا */
+  if (!isStaff() && S.role !== 'branch' && !hasPerm('events.cards')) { toast('البطاقة ظهرت لك فقط — نشرها للزوار يحتاج دخول المالك أو المحرر أو مسؤول الفرع'); return; } /* ann61: الخادم يسمح للفرع داخل فرعه أصلًا */
   try { const r = await rpc('secure_post_announcement', { p_passcode: S.code, p_kind: kind, p_member_id: member.id ?? null, p_member_name: member.full_name || '', p_gender: member.gender || 'male', p_body: member.body || null }); if (r && r.ok) { markSeenAnn(r.id); checkAnnouncements(false); } else toast('تعذر نشر البطاقة للزوار'); } catch (e) { console.warn('[almatarid]', e); toast('تعذر نشر البطاقة للزوار'); }
 }
 function editAnnouncement(a) {
@@ -5742,10 +5766,10 @@ async function fetchPhotos() {
   if (CFG.DEMO || !S.code || !S.members.length) return;
   try {
     const code = S.code, ids = S.members.map(m => m.id);
-    const r = await storagePhotos({ code, ids }, 'get_photos', { p_code: code, p_ids: ids }); /* fix76: من الحاوية الخاصة */
+    const r = await storagePhotos({ code, ids }, 'get_photos', { p_code: code, p_ids: ids }, { fallback: !S.photosOk }); /* fix76: من الحاوية الخاصة */
     if (!r.ok || S.code !== code || S._ending) return; /* خرج أو بدّل الرمز أثناء الجلب: لا تعود صوره */
     const sig = () => [...S.photos].map(([k, v]) => k + String(v || '').length + String(v || '').slice(-32)).join(), before = sig(); /* fix26: صورة استُبدلت (العدد نفسه) كانت لا تظهر */
-    S.photos = new Map((r.items || []).map(x => [x.member_id, x.photo])); S.photosOk = true;
+    S.photos = new Map([...(r.partial ? S.photos : []), ...(r.items || []).map(x => [x.member_id, x.photo])]); S.photosOk = true;
     if (sig() !== before) render();
   } catch (e) { console.warn('[almatarid]', e);}
 }
@@ -5773,7 +5797,7 @@ $('#ev-file').addEventListener('change', async e => {
     const data = await compressEventPhoto(file);
     const cap = await promptDlg('تعليق على الصورة (اختياري):'); if (cap === null) return;
     if (CFG.DEMO) (ev._media = ev._media || []).push({ id: 'p' + Date.now(), kind: 'photo', url: data, caption: cap.trim() || null });
-    else { const pc = canEdit() ? S.code : evDocCodes.get(String(eid)); const r = await rpc('secure_add_event_media', { p_passcode: pc, p_event_id: eid, p_kind: 'photo', p_url: data, p_caption: cap.trim() }); if (!r.ok) throw new Error(); ev.media_count = (ev.media_count || 0) + 1; }
+    else { const pc = canEvents() ? S.code : evDocCodes.get(String(eid)); const r = await rpc('secure_add_event_media', { p_passcode: pc, p_event_id: eid, p_kind: 'photo', p_url: data, p_caption: cap.trim() }); if (!r.ok) throw new Error(); ev.media_count = (ev.media_count || 0) + 1; }
     toast('تمت إضافة الصورة'); if ($('#evdoc')) loadEvDoc(ev, true);
   } catch (e) { console.warn('[almatarid]', e); toast('تعذر رفع الصورة'); }
 });
@@ -5910,7 +5934,7 @@ setInterval(idleCheck, 15000);
 /* ---------- محرر العائلة: زوجات وأبناء الأب في شاشة واحدة، لصق جماعي، حفظ واحد ---------- */
 function familyEditor(fid) {
   /* الجولة 13 (ج): رفض الفتح من العميل لغير المصرح لهم — كما تفعل شاشة البطاقات وإعادة الترتيب (الحفظ نفسه يرفضه الخادم أصلاً) */
-  if (!canEdit() && S.role !== 'branch') { toast('هذه الميزة متاحة للمالك والمحرر ومسؤول الفرع فقط.'); return; }
+  if (!canTree() && S.role !== 'branch' && !hasPerm('members.familyEditor')) { toast('هذه الميزة متاحة للمالك والمحرر ومسؤول الفرع فقط.'); return; }
   if (!fid) {
     const opts = [['', 'اختر…'], ...S.members.filter(m => !isFemale(m)).sort(byName).map(m => [m.id, m.full_name])];
     return openForm('محرر العائلة: اختر الأب', [{ k: 'f', label: 'الأب', type: 'select', opts }], d => { if (!d.f) throw new Error('اختر الأب'); setTimeout(() => familyEditor(d.f), 0); });
@@ -6049,7 +6073,7 @@ async function toggleFeat(key) {
   } catch (e) { console.warn('[almatarid]', e); toast('تعذر الحفظ — شغّل قسم 10 في SQL أولاً إن لم تفعل'); }
 }
 function initFeatToggles() {
-  if (!canEdit()) return;
+  if (!isStaff() && !hasPerm('settings.features')) return;
   FEAT.forEach(([key, , sel]) => {
     const btn = $(sel); if (!btn || btn.querySelector('.feat-tg')) return;
     const s = document.createElement('span');
@@ -6228,15 +6252,15 @@ async function saveFeatureFlags(_verified) {
    وعرض أساسية — حراس أدوارها هنا في مصدر واحد بجانب السجل، لا مبعثرة في
    applyRole. كل بند قسم إما ميزة في FEATURES أو بند هنا؛ لا ثالث. */
 const MENU_ONLY = {
-  '#m-export': () => canEdit() || hasPerm('backup.export'),
-  '#m-annpost': () => canEdit() || hasPerm('events.announce'),
+  '#m-export': () => hasPerm('backup.export'), /* fix80: كان يظهر للمحرر ثم يُمنع منه */
+  '#m-annpost': () => isStaff() || hasPerm('events.announce'),
   '#m-branches': () => S.role === 'owner' || hasPerm('settings.branches'),
   '#m-log': () => S.role === 'owner' || hasPerm('settings.log'),
   '#m-brep': () => S.role === 'owner' || hasPerm('settings.log'), /* تقارير نشاط المستخدمين: مالك أو settings.log (الأمين) */
   '#m-users': () => S.role === 'owner',
   '#m-push-send': () => S.role === 'owner', '#m-push-rem': () => S.role === 'owner', /* fix42: كانا بلا بند، فلا يجدهما بحث الأقسام */
-  '#m-wlink': () => canEdit(), /* ربط الزوجات: مالك/محرر/members.edit */
-  '#m-family': () => canEdit() || hasPerm('members.familyEditor'),
+  '#m-wlink': () => canTree(), /* ربط الزوجات: مالك/محرر/members.edit */
+  '#m-family': () => canTree() || hasPerm('members.familyEditor'),
   '#m-branch-perms': () => ['owner', 'editor', 'branch'].includes(S.role),
   '#m-genstep': () => canEdit(), '#m-stats': () => canEdit(), '#m-ctl': () => canEdit(), '#m-branchbar': () => canEdit() && featOn('branch-bar') /* مفاتيح عرض داخل قائمة الإدارة */
 };
@@ -6916,7 +6940,7 @@ function openInvites(selectedEventId = null) {
             <h3 style="font-size:1.15rem;color:#fff;margin:4px 0">${esc(curEv.title)}</h3>
           </div>
           <span style="font-size:1.8rem">💌</span>
-          ${(canEdit() || hasPerm('events.manage')) ? `<button type="button" data-ee="${esc(curEv.id)}" style="flex:none">✏️ تعديل</button>` : ''}
+          ${canEvents() ? `<button type="button" data-ee="${esc(curEv.id)}" style="flex:none">✏️ تعديل</button>` : ''}
         </div>
 
         <div style="background:rgba(0,0,0,.3);border-radius:8px;padding:10px;font-size:.84rem;line-height:1.7;color:#cbd5e1;margin-bottom:8px">
@@ -8416,7 +8440,7 @@ function showWomenDirectory() {
         </select>
       </div>
 
-      ${(canEdit() || S.role === 'branch' || hasPerm('women.requests')) && !CFG.DEMO ? `<details id="women-codes-box" style="margin:6px 0;border:1px solid rgba(236,72,153,.3);border-radius:8px;padding:8px 12px">
+      ${(isStaff() || S.role === 'branch' || hasPerm('women.requests')) && !CFG.DEMO ? `<details id="women-codes-box" style="margin:6px 0;border:1px solid rgba(236,72,153,.3);border-radius:8px;padding:8px 12px">
         <summary style="cursor:pointer;font-size:.85rem;font-weight:700;color:#fbcfe8">🔑 الأكواد الصادرة (للمالك والمحرر ومسؤول الفرع — القائمة لا تعرض قيمة الكود أبداً)</summary>
         <div id="women-codes-list" style="margin-top:8px;font-size:.8rem;color:#e2e8f0">جارٍ التحميل…</div>
       </details>` : ''}
@@ -9054,7 +9078,7 @@ function openMergeDialog(iss, keepId, note) {
 }
 
 function openDataQualityDashboard() {
-  const mergeOk = S.role === 'owner' && mergeSrv, issues = auditFamilyDataQuality(), ed = canEdit(), autoN = issues.filter(i => !i.form && !(mergeOk && i.type === 'duplicate')).length; /* fix26: أزرار الإصلاح لمن يعدّل فقط، والعائلة تقرأ الملاحظات */
+  const mergeOk = S.role === 'owner' && mergeSrv, issues = auditFamilyDataQuality(), ed = canTree(), autoN = issues.filter(i => !i.form && !(mergeOk && i.type === 'duplicate')).length; /* fix26: أزرار الإصلاح لمن يعدّل فقط، والعائلة تقرأ الملاحظات */
   const dupCount = issues.filter(i => i.type === 'duplicate').length;
   const brokenCount = issues.filter(i => i.type.includes('broken')).length;
 
@@ -9261,7 +9285,7 @@ async function importMembers(order, step) {
 }
 
 function openCsvImportModal() {
-  if (!canEdit()) { toast('الاستيراد الجماعي للمالك والمحرر فقط.'); return; }
+  if (!isStaff()) { toast('الاستيراد الجماعي للمالك والمحرر فقط.'); return; }
   let parsedCandidates = [];
 
   const html = `
@@ -11031,7 +11055,7 @@ if (mBranchTrees) mBranchTrees.onclick = menuClose(() => openBranchTreesModal())
    72) إعادة ترتيب عرض الشجرة بالسحب والإفلات (للمصرح لهم فقط)
    ============================================================ */
 function openSiblingReorderModal(selectedParentId) {
-  if (!canEdit() && S.role !== 'branch') {
+  if (!canTree() && S.role !== 'branch' && !hasPerm('members.reorder')) {
     toast('هذه الميزة متاحة للمالك والمحرر ومسؤول الفرع فقط.'); return;
   }
 
@@ -16503,7 +16527,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
   const fresh = (list, seen) => { const h = famHash(seen), k = famItemKey(seen), y = list.find(x => famHash(x) === h) || list.find(x => famItemKey(x) === k && (x.status || 'current') === (seen.status || 'current')); if (!y) throw famGone(); return y; };
   function pushCouncil(kind) { pushCouncilKind(kind, councilPayload(kind), openSig[kind], councilApplied); }
   councilLoad(councilApplied);
-  const canManageComm = () => canEdit() || ['council.decisions', 'council.members', 'council.offices'].some(hasPerm);
+  const canManageComm = () => isStaff() || ['council.decisions', 'council.members', 'council.offices'].some(hasPerm);
   const commMeta = c => ({ tasks: c.tasks, formedDate: '', status: 'قيد التشكيل', ...(commData.meta[c.key] || {}) });
   const commCur = key => commData.members.filter(m => m.committee === key && (m.status || 'current') === 'current');
   const commFormer = key => commData.members.filter(m => m.committee === key && m.status === 'former');
@@ -16638,9 +16662,9 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
           ${former ? `<span class="fnews-tag" style="background:rgba(148,163,184,.15);color:#94a3b8;border:1px solid #94a3b8">${T('councilFormer')}</span>` : curBadge ? `<span class="fnews-tag" style="background:rgba(34,197,94,.15);color:#22c55e;border:1px solid #22c55e">${T('councilCur')}</span>` : ''}
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
             ${inTree ? `<button type="button" class="x" style="font-size:.72rem;color:var(--gold);font-weight:700" data-m04="profile" data-m04-id="${esc(inTree)}">👤 ملفه بالشجرة</button>` : opts && opts.manage && noManage ? '<small style="font-size:.7rem;color:var(--mut)">غير مربوط بالشجرة — اربطه من «✏️ تعديل»</small>' : ''}
-            ${((opts && opts.manage) || canEdit() || hasPerm('council.members')) && ((opts && opts.editAttr) || !noManage) ? `<button type="button" class="x" style="font-size:.72rem;color:var(--gold);font-weight:700" ${(opts && opts.editAttr) || `data-edit-mem="${allMembers.indexOf(m)}"`}>✏️ تعديل</button>` : ''}
-            ${((opts && opts.manage) || canEdit() || hasPerm('council.members')) && !former && !noManage ? `<button type="button" class="x" style="font-size:.72rem;color:#f87171;font-weight:700" ${(opts && opts.endAttr) || `data-end-mem="${allMembers.indexOf(m)}"`}>${T('councilEndMem')}</button>` : ''}
-            ${((opts && opts.manage) || canEdit() || hasPerm('council.members')) && former && !noManage ? `<button type="button" class="x" style="font-size:.72rem;color:#34d399;font-weight:700" ${(opts && opts.rejoinAttr) || `data-rejoin-mem="${allMembers.indexOf(m)}"`}>${T('councilRejoin')}</button>` : ''}
+            ${((opts && opts.manage) || isStaff() || hasPerm('council.members')) && ((opts && opts.editAttr) || !noManage) ? `<button type="button" class="x" style="font-size:.72rem;color:var(--gold);font-weight:700" ${(opts && opts.editAttr) || `data-edit-mem="${allMembers.indexOf(m)}"`}>✏️ تعديل</button>` : ''}
+            ${((opts && opts.manage) || isStaff() || hasPerm('council.members')) && !former && !noManage ? `<button type="button" class="x" style="font-size:.72rem;color:#f87171;font-weight:700" ${(opts && opts.endAttr) || `data-end-mem="${allMembers.indexOf(m)}"`}>${T('councilEndMem')}</button>` : ''}
+            ${((opts && opts.manage) || isStaff() || hasPerm('council.members')) && former && !noManage ? `<button type="button" class="x" style="font-size:.72rem;color:#34d399;font-weight:700" ${(opts && opts.rejoinAttr) || `data-rejoin-mem="${allMembers.indexOf(m)}"`}>${T('councilRejoin')}</button>` : ''}
           </div>
         </div>
       </div>`;
@@ -16691,7 +16715,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
             <div style="display:flex;flex-direction:column;gap:12px">
               <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,.7);padding:8px 12px;border-radius:8px;border:1px solid var(--line);flex-wrap:wrap;gap:8px">
                 <input type="text" id="decree-search-inp" value="${esc(searchQuery)}" placeholder="ابحث برقم القرار، الموضوع، أو التصنيف..." style="flex:1;min-width:200px;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.82rem">
-                ${(canEdit() || hasPerm('council.decisions')) ? `
+                ${(isStaff() || hasPerm('council.decisions')) ? `
                   <button type="button" class="fstats-btn" id="btn-add-decree" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.76rem;padding:5px 12px">
                     ➕ إصدار قرار مجلس جديد
                   </button>
@@ -16725,7 +16749,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                   </div>
 
                   <div style="display:flex;justify-content:flex-end;gap:8px;border-top:1px dashed var(--line);padding-top:8px;flex-wrap:wrap">
-                    ${(canEdit() || hasPerm('council.decisions')) ? `<button type="button" class="fstats-btn" data-edit-dec="${esc(d.id)}" style="padding:4px 10px;font-size:.74rem">✏️ تعديل</button>` : ''}
+                    ${(isStaff() || hasPerm('council.decisions')) ? `<button type="button" class="fstats-btn" data-edit-dec="${esc(d.id)}" style="padding:4px 10px;font-size:.74rem">✏️ تعديل</button>` : ''}
                     <button type="button" class="fstats-btn" data-share-dec="${esc(d.id)}" style="padding:4px 10px;font-size:.74rem;background:#25d366;color:#0f172a;font-weight:700">
                       📲 مشاركة القرار بالواتساب
                     </button>
@@ -16753,7 +16777,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                   <button type="button" class="transcribe-tab-btn ${memberSubTab === 'current' ? 'active' : ''}" id="tab-btn-cur">${T('councilCur')} (${curMembers().length + (officeHolder('عميد الأسرة') ? 1 : 0)})</button>
                   <button type="button" class="transcribe-tab-btn ${memberSubTab === 'former' ? 'active' : ''}" id="tab-btn-former">${T('councilFormer')} (${formerMembers().length + officeFormers('عميد الأسرة').length})</button>
                 </div>
-                ${(canEdit() || hasPerm('council.members')) ? `
+                ${(isStaff() || hasPerm('council.members')) ? `
                   <button type="button" class="fstats-btn" id="btn-add-council-member" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.76rem;padding:5px 12px">
                     ➕ إضافة عضو مجلس
                   </button>
@@ -16763,12 +16787,12 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
               ${memberSubTab === 'current' && officeHolder('عميد الأسرة') ? (() => { const dean = officeHolder('عميد الأسرة'); return `
               <div style="border:1.5px solid var(--gold);border-radius:10px;padding:12px 14px">
                 <b style="color:var(--gold);font-size:.95rem">🏛️ عميد الأسرة — على رأس المجلس</b>
-                <div class="council-grid" style="margin-top:10px">${memberCard({ ...dean, name: dean.holderName, memberId: dean.holderMemberId, role: dean.office, branch: '' }, { noManage: true, currentBadge: true, manage: canEdit() || hasPerm('council.offices'), editAttr: `data-edit-office="${esc(dean.id)}"` })}</div>
+                <div class="council-grid" style="margin-top:10px">${memberCard({ ...dean, name: dean.holderName, memberId: dean.holderMemberId, role: dean.office, branch: '' }, { noManage: true, currentBadge: true, manage: isStaff() || hasPerm('council.offices'), editAttr: `data-edit-office="${esc(dean.id)}"` })}</div>
               </div>`; })() : ''}
               ${memberSubTab === 'former' && officeFormers('عميد الأسرة').length ? `
               <div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px">
                 <b style="color:var(--gold);font-size:.95rem">🏛️ عمداء الأسرة السابقون</b>
-                <div class="council-grid" style="margin-top:10px">${officeFormers('عميد الأسرة').map(f => memberCard({ ...f, name: f.holderName, memberId: f.holderMemberId, role: f.office, branch: '' }, { noManage: true, manage: canEdit() || hasPerm('council.offices'), editAttr: `data-edit-office="${esc(f.id)}"` })).join('')}</div>
+                <div class="council-grid" style="margin-top:10px">${officeFormers('عميد الأسرة').map(f => memberCard({ ...f, name: f.holderName, memberId: f.holderMemberId, role: f.office, branch: '' }, { noManage: true, manage: isStaff() || hasPerm('council.offices'), editAttr: `data-edit-office="${esc(f.id)}"` })).join('')}</div>
               </div>` : ''}
               <div class="council-grid">
                 ${shownMembers.length ? shownMembers.map(m => memberCard(m)).join('') : `
@@ -16823,17 +16847,17 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                 <div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px">
                   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
                     <b style="color:var(--gold);font-size:.95rem">🗝️ ${esc(office)}</b>
-                    ${(canEdit() || hasPerm('council.offices')) ? `<button type="button" class="fstats-btn" data-appoint-sec="${esc(office)}" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.76rem;padding:5px 12px">${holder ? T('councilChangeOffice') : T('councilAppointOffice')}</button>` : ''}
+                    ${(isStaff() || hasPerm('council.offices')) ? `<button type="button" class="fstats-btn" data-appoint-sec="${esc(office)}" style="background:var(--gold);color:#0f172a;font-weight:700;font-size:.76rem;padding:5px 12px">${holder ? T('councilChangeOffice') : T('councilAppointOffice')}</button>` : ''}
                   </div>
                   ${holder ? `
-                    <div class="council-grid" style="margin-top:10px">${memberCard({ ...holder, name: holder.holderName, memberId: holder.holderMemberId, role: holder.office, branch: '' }, { noManage: true, currentBadge: true, manage: canEdit() || hasPerm('council.offices'), editAttr: `data-edit-office="${esc(holder.id)}"` })}</div>
+                    <div class="council-grid" style="margin-top:10px">${memberCard({ ...holder, name: holder.holderName, memberId: holder.holderMemberId, role: holder.office, branch: '' }, { noManage: true, currentBadge: true, manage: isStaff() || hasPerm('council.offices'), editAttr: `data-edit-office="${esc(holder.id)}"` })}</div>
                   ` : `
                     <div style="text-align:center;padding:18px 10px;color:var(--mut)">${T('councilVacant')}</div>
                   `}
                   ${formers.length ? `
                     <div style="margin-top:10px">
                       <div style="font-size:.8rem;color:var(--mut);font-weight:700;margin-bottom:6px">${T('councilFormer')} (${formers.length})</div>
-                      <div class="council-grid">${formers.map(f => memberCard({ ...f, name: f.holderName, memberId: f.holderMemberId, role: f.office, branch: '' }, { noManage: true, manage: canEdit() || hasPerm('council.offices'), editAttr: `data-edit-office="${esc(f.id)}"` })).join('')}</div>
+                      <div class="council-grid">${formers.map(f => memberCard({ ...f, name: f.holderName, memberId: f.holderMemberId, role: f.office, branch: '' }, { noManage: true, manage: isStaff() || hasPerm('council.offices'), editAttr: `data-edit-office="${esc(f.id)}"` })).join('')}</div>
                     </div>
                   ` : ''}
                 </div>`;
@@ -17167,7 +17191,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
 function openFamilyFundModal() {
   /* حملات المستخدم فقط — بلا حملات افتراضية بمبالغ مختلقة؛ والحساب البنكي يحدده المالك/المحرر (بلا آيبان مكتوب) */
   const CAMPS = 'almatarid_fund_campaigns', allCampaigns = famList(CAMPS);
-  const readAccount = () => { try { return JSON.parse(localStorage.getItem('almatarid_fund_account') || 'null'); } catch (e) { console.warn('[almatarid]', e); return null; } };
+  const readAccount = () => { try { const a = JSON.parse(localStorage.getItem('almatarid_fund_account') || 'null'); return a && typeof a.iban === 'string' && a.iban ? a : null; } catch (e) { console.warn('[almatarid]', e); return null; } }; /* fix80: القسم الفارغ على الخادم «[]» كان يُقرأ حساباً فتتعطل الصفحة للمالك */
   let fundAccount = readAccount();
 
   /* الجولة 10 — البند 10: خصوصية الصندوق — التفاصيل (المبالغ والآيبان) للمالك وأمين الصندوق ومن يعيّنهم المالك (حتى 3 أشخاص مع الأمين)؛ والعموم يرون النسبة فقط.
@@ -17238,7 +17262,7 @@ function openFamilyFundModal() {
         ${qView ? `<button type="button" class="fstats-btn" id="btn-qatiya" style="background:var(--gold);color:#0f172a;font-weight:700;padding:8px 12px;font-size:.84rem">📅 القطّية السنوية</button>` : ''}
 
         <!-- Bank Account Card — يظهر فقط بعد أن يحدد المالك/المحرر الحساب البنكي الحقيقي للصندوق (ولا يظهر للعموم أصلاً) -->
-        ${(priv || (!(ctl && ctl.has_treasurer) && canEdit())) ? (fundAccount ? `
+        ${(priv || (!(ctl && ctl.has_treasurer) && isStaff())) ? (fundAccount ? `
         <div class="fund-bank-card">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
             <div>
