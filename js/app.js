@@ -1,7 +1,11 @@
 /* الجولة 11 (ن-6): منع التأطير — التطبيق لا يعمل داخل iframe أبداً
    (CSP بلا frame-ancestors؛ وهذا الحاجز يعوّضه من سكربت خارجي لأن
    السكربتات المضمّنة ممنوعة). يوضع أول السكربت قبل أي شيء. */
-try { if (window.self !== window.top) window.top.location = window.self.location; } catch (e) { /* تأطير عبر مصدر آخر يمنع الوصول — لا شيء نفعله هنا */ }
+if (window.self !== window.top) { /* fix81: الإطار المقيّد يمنع الانتقال، فكانت البوابة تظهر داخل صفحة أخرى — يُخفى كل شيء ويتوقف البرنامج */
+  document.documentElement.style.display = 'none';
+  try { window.top.location = window.self.location; } catch (e) { /* مصدر آخر يمنع الوصول */ }
+  throw new Error('framed');
+}
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -618,6 +622,9 @@ const councilBase = (kind, v) => { councilSync.base[kind] = councilSigOf(kind, v
 let councilExt = null; /* نافذة المجلس المفتوحة: تحديث ذاكرتها من الخادم أو من نافذة أخرى */
 const councilSigOf = (kind, v) => kind === 'committees' ? famSigC(v) : famSig(Array.isArray(v) ? v : []);
 const councilEmptyV = v => !v || (Array.isArray(v) ? !v.length : !(v.members || []).length && !Object.keys(v.meta || {}).length && !(v.custom || []).length);
+/* fix81: القرار يُوسم معدّلاً أو ملغى من نموذج تعديله، ويبقى نصه محفوظاً */
+const DEC_STATUS = [['active', '🟢 نافذ وسارٍ', '#22c55e'], ['amended', '🟡 معدّل بقرار لاحق', '#f59e0b'], ['cancelled', '🔴 ملغى', '#f87171']];
+const decStatus = d => DEC_STATUS.find(x => x[0] === (d && d.status)) || DEC_STATUS[0];
 const councilCanWrite = () => isStaff() || ['council.decisions', 'council.members', 'council.offices'].some(hasPerm);
 const councilReadLocal = kind => { try { return JSON.parse(localStorage.getItem(COUNCIL_LS[kind]) || 'null'); } catch (e) { return null; } };
 const councilWriteLocal = (kind, v) => { try { localStorage.setItem(COUNCIL_LS[kind], JSON.stringify(v)); } catch (e) { console.warn('[almatarid]', e); } };
@@ -859,7 +866,7 @@ async function load(code) {
       } else throw e; /* بلا نسخة محفوظة صالحة — يتصرف الإقلاع كما قبل */
     }
   }
-  S.locked = b.error === 'locked'; S.caps = S.caps || capsRead();
+  S.locked = b.error === 'locked'; S.caps = S.caps || capsRead(); S.triesLeft = b.left;
   if (!b.ok) { queueMicrotask(() => { applyRole(); renderFeat(); }); return false; }
   S.offline = offline;
   S.members = b.members; S.wives = b.wives; S.role = keepUser && b.role === 'family' ? 'user' : b.role; S.branch = b.branch || null; S.branches = b.branches || [];
@@ -898,6 +905,15 @@ async function load(code) {
   if (S.role === 'owner') setTimeout(checkDailyAutoBackup, 2500); /* fix14: دخول المالك من البوابة بعد الإقلاع — كان الفحص الوحيد عند الإقلاع يرى «زائر» فلا نسخة يومية في تلك الجلسة */
   return true;
 }
+/* fix81: عدد المحاولات الباقية. الخادم يوقف الدخول بعد 8 أخطاء في ربع ساعة؛ يُؤخذ العدد منه إن أرسله، وإلا مما أخطأ به هذا الجهاز */
+const TRY_KEY = 'almatarid_tries';
+function triesLeft(srv) {
+  if (Number.isInteger(srv)) return srv;
+  let a = []; try { a = JSON.parse(localStorage.getItem(TRY_KEY) || '[]').filter(t => Date.now() - t < 9e5); } catch (e) { a = []; }
+  a.push(Date.now()); try { localStorage.setItem(TRY_KEY, JSON.stringify(a.slice(-10))); } catch (e) { /* تجاهل */ }
+  return Math.max(0, 8 - a.length);
+}
+const badCodeMsg = srv => { const n = triesLeft(srv); return 'الرمز غير صحيح. تأكد منه وحاول مرة أخرى.' + (n < 1 ? '' : ' ' + (n === 1 ? 'بقيت لك محاولة واحدة' : n === 2 ? 'بقيت لك محاولتان' : `بقيت لك ${n} محاولات`) + '، ثم يتوقف الدخول ربع ساعة.'); };
 function showGate(msg) {
 $('#gate-err').hidden = !msg; $('#gate-err').textContent = msg || '';
   $('#code').value = ''; if (!$('#gate').open) $('#gate').showModal(); $('#code').focus(); /* fix26: فتح المفتوح كان يرمي خطأً فتظهر «تعذر الاتصال» بدل السبب */
@@ -918,7 +934,7 @@ $('#gate-form').addEventListener('submit', async e => {
     if (await load(code)) {
       /* fix17: في «الرابط المفتوح» يعيد الخادم حزمة الزائر للرمز الخاطئ — كانت البوابة تُغلق بلا رسالة ويُحفظ الرمز الخاطئ على الجهاز */
       const early = S.role === 'visitor' ? await tryUserLogin(code).catch(() => null) : null;
-      if (S.role === 'visitor' && (!early || early.disabled)) { showGate(early ? 'حسابك معطّل من المالك — راجعه.' : 'الرمز غير صحيح. تأكد منه وحاول مرة أخرى.'); return; }
+      if (S.role === 'visitor' && (!early || early.disabled)) { showGate(early ? 'حسابك معطّل من المالك — راجعه.' : badCodeMsg()); return; }
       sessionStorage.setItem('code', code);
       if ($('#gate-remember')?.checked) await rememberCode(code); else rememberForget(); /* fix15 */
       $('#gate').close();
@@ -931,12 +947,26 @@ $('#gate-form').addEventListener('submit', async e => {
     else {
       /* fix25: كود فردي معطّل في وضع «رمز العائلة» كان يُجاب «الرمز غير صحيح» — يُسأل الخادم لما هو بصيغة الأكواد الفردية فقط (8 أرقام) فلا تتضاعف محاولات غيرها */
       const du = !S.locked && /^\d{8}$/.test(code) ? await tryUserLogin(code).catch(() => null) : null;
-      showGate(S.locked ? 'محاولات خاطئة كثيرة. انتظر 15 دقيقة ثم حاول من جديد.' : du && du.disabled ? 'حسابك معطّل من المالك — راجعه.' : 'الرمز غير صحيح. تأكد منه وحاول مرة أخرى.');
+      showGate(S.locked ? 'محاولات خاطئة كثيرة. انتظر 15 دقيقة ثم حاول من جديد.' : du && du.disabled ? 'حسابك معطّل من المالك — راجعه.' : badCodeMsg(S.triesLeft));
     }
-  } catch { showGate('تعذر الاتصال بالخادم. حاول بعد قليل.'); }
+  } catch (err) { /* fix81: خطأ في الموقع نفسه كان يُعرض انقطاعاً */
+    console.warn('[almatarid]', err); const net = !navigator.onLine || /تعذر الاتصال|انتهت مهلة/.test((err && err.message) || '') || (err && err.status >= 500);
+    showGate(net ? 'تعذر الاتصال بالخادم. تأكد من الإنترنت وحاول بعد قليل.' : 'حدث خطأ في الموقع، وليس في رمزك. أعد تحميل الصفحة، وإن تكرر فأبلغ المالك.');
+  }
   finally { if (btn) btn.disabled = false; }
 });
 $('#gate-x').onclick = () => $('#gate').close();
+/* fix81: إغلاق البوابة بلا رمز كان يكشف شجرة فارغة وأزراراً لا تعمل ونموذجاً يُكتب ثم يُرفض. الآن أي زر يعيد البوابة ولا يفتح شيء */
+let _booting = true;
+const noCode = () => !CFG.DEMO && !_booting && !S._ending && !S.code && !S.members.length;
+function syncClosed() { const c = $('#closed-note'); if (c) c.hidden = !noCode(); document.body.classList.toggle('closed', noCode()); }
+$('#closed-go').onclick = () => showGate();
+document.addEventListener('click', e => {
+  if (!noCode() || !e.target.closest || e.target.closest('dialog')) return;
+  const t = e.target.closest('button,summary,a[href],input,select,[role=button]');
+  if (!t || t.matches('#btn-login,#btn-lang,#closed-go')) return;
+  e.preventDefault(); e.stopImmediatePropagation(); showGate();
+}, true);
 const isStaff = () => ['owner', 'editor'].includes(S.role);
 const canEdit = () => isStaff() || hasPerm('members.edit'); /* أقسام العائلة: الخادم يقبلها من صاحب الصلاحية */
 /* fix80: الشجرة والمناسبات وما يحفظه الخادم بدواله الخاصة: لصاحب الصلاحية حين يعلن الخادم قبولها */
@@ -980,7 +1010,7 @@ function renderLoginBtn() {
   b.title = who + ' · ' + T('logout');
 }
 function applyRole() {
-  renderLoginBtn();
+  renderLoginBtn(); syncClosed();
   const _admPerms = ['members.edit','members.familyEditor','events.announce','settings.inbox','settings.branches','settings.log','backup.export','backup.snapshot'];
   $('#adm-menu').hidden = !(canEdit() || _admPerms.some(hasPerm));
   /* توحيد 18 ديسمبر 2026: ظهور كل بنود الأقسام وأسطحها يقرره مصدر واحد —
@@ -1081,7 +1111,7 @@ const chainName = (m, max = 40) => {
   return out;
 };
 
-/* شارة المنصب بجانب الاسم (طلب عمر 18 ديسمبر 2026): الحاملون السابقون والحاليون لعميد الأسرة وأمينها.
+/* شارة المنصب بجانب الاسم (طلب المالك 18 ديسمبر 2026): الحاملون السابقون والحاليون لعميد الأسرة وأمينها.
    المصدر الوحيد سجلات «مناصب المجلس» القادمة من الخادم — لا قائمة ثانية.
    المطابقة بتطبيع عربي وتجريد كلمات النسب، وتشترط تطابق أول ثلاثة أجزاء من الاسم على الأقل
    (أو الاسم الكامل) حذراً من التطابق الخاطئ؛ من لا يوجد في البيانات لا شارة له ولا خطأ.
@@ -1201,7 +1231,7 @@ function showEvent() {
     if (!dir && old && old.dataset.k === key) return;
     /* fix24: مجموعتان تلتفّان بحسب المساحة — ev-info (النوع والعدّاد ثم العنوان) و ev-act (التفاصيل والتنقّل).
        نسخ .evghost المخفية لبقية المناسبات تشغل الخانة نفسها، فيثبت الارتفاع على أطولها ولا تقفز الشجرة عند التبدّل */
-    const slide = (x, n, cls) => `<div class="evslide${cls}"${cls === ' evghost' ? ' aria-hidden="true"' : ` data-k="${esc(key)}"`}><div class="ev-info"><div class="ev-meta"><span class="ev-type">${esc(evType(x))}</span><span class="ev-cd">${evCdHtml(Math.max(0, Math.floor((x.t - Date.now()) / 1000)))}</span></div><b class="ev-title">${esc(x.title)}</b></div>
+    const slide = (x, n, cls) => `<div class="evslide${cls}"${cls === ' evghost' ? ' aria-hidden="true"' : ` data-k="${esc(key)}"`} data-evid="${esc(x.id)}"><div class="ev-info"><div class="ev-meta"><span class="ev-type">${esc(evType(x))}</span><span class="ev-cd">${evCdHtml(Math.max(0, Math.floor((x.t - Date.now()) / 1000)))}</span></div><b class="ev-title">${esc(x.title)}</b></div>
     <div class="ev-act"><button class="ev-more"><span class="ev-long">${T('evDetails')}</span><span class="ev-short">${T('evDetailsShort')}</span></button>${cur.length > 1 ? `<span class="ev-pg"><button data-evn="-1" aria-label="${T('evPrev')}">›</button>${n + 1} / ${cur.length}<button data-evn="1" aria-label="${T('evNext')}">‹</button></span>` : ''}</div></div>`;
     const html = slide(e, S.ev, dir ? (dir < 0 ? ' in-prev' : ' in-next') : '') + cur.map((x, n) => n === S.ev ? '' : slide(x, n, ' evghost')).join('') + (cur.length > 1 && !reduce ? '<i class="ev-prog" aria-hidden="true"></i>' : ''); /* ann46: غلاف واحد للتلاشي الناعم */
     if (dir && old && !reduce) { old.classList.add(dir < 0 ? 'out-prev' : 'out-next'); const tok = box._evTok = (box._evTok || 0) + 1; setTimeout(() => { if (box._evTok === tok) box.innerHTML = html; }, 340); }
@@ -1388,10 +1418,11 @@ function compressEventPhoto(file) {
 $('#event').addEventListener('click', ev => {
   const n = ev.target.closest('[data-evn]');
   if (n) { const L = evList(); S.ev = ((S.ev || 0) + +n.dataset.evn + L.length) % L.length; S._evDir = +n.dataset.evn; showEvent(); }
-  else if (ev.target.closest('.ev-more') || ev.target.closest('.evslide')) evDetails(); /* ann53: الضغط على الشريط كله يفتح التفاصيل */
+  else { const s = ev.target.closest('.evslide'); if (s) evDetails(evList().find(x => String(x.id) === s.dataset.evid) || evList()[S.ev || 0]); } /* ann53: الضغط على الشريط كله يفتح التفاصيل. fix81: مناسبة الشريط نفسها — كان يفتح آخر مناسبة فُتحت */
 });
 document.addEventListener('click', e => { const d = $('.more'); if (!d.contains(e.target)) d.open = false; });
-setInterval(showEvent, 60000);
+setInterval(() => { if (!document.hidden) showEvent(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInterval(evTick); clearInterval(evRot); evTick = evRot = null; } else showEvent(); }); /* fix81 */
 function collapseAll() { S.open = new Set(); for (const r of S.roots) { S.open.add(r.id); for (const k of S.kids.get(r.id) || []) S.open.add(k.id); } }
 /* fix64 (طلب المالك): «فتح الكل» و«طي الكل» زر واحد يعرض الإجراء المتاح */
 function treeAllOpen() { return S.members.length > 0 && S.members.every(m => S.open.has(m.id) || !(S.kids.get(m.id) || []).length); }
@@ -1451,7 +1482,8 @@ function fitAnchorX() {
   const xs = roots.map(p => S._X(p.x) + W / 2);
   return (Math.min(...xs) + Math.max(...xs)) / 2;
 }
-function fit(e) {
+function fit(e) { fitNow(e); _fitView = { ...V }; _vpWas = vpSize(); }
+function fitNow(e) {
   const vp = $('#vp'), st = $('#stage'), w = vp.clientWidth, h = vp.clientHeight;
   /* fix54: لا تنزل الأسماء عن حد القراءة في أي جهاز (اللمس ≈12 بكسل، الكمبيوتر ≈10.5) ومنه زر «توسيط»؛ والباقي بالسحب */
   const touch = matchMedia('(max-width: 640px), (pointer: coarse) and (max-width: 1366px)').matches, floor = touch ? .92 : .8;
@@ -1707,6 +1739,12 @@ function matchesSearchAndFilter(m, query, filter) {
   return true;
 }
 
+function voicePick(said, hits) {
+  const list = [...hits].sort((a, b) => gen(a) - gen(b) || byName(a, b)).slice(0, 60);
+  showInfo(`<h2>🎙️ «${esc(said)}» — أيهم تقصد؟</h2><p class="sub">${hits.length > 60 ? `أول 60 من ${hits.length}` : `النتائج: ${hits.length}`}. اضغط الاسم ليظهر في الشجرة.</p>
+    <div class="vpick">${list.map(m => `<button type="button" class="ghost" data-vp="${esc(m.id)}">${esc(chainName(m, 60))}<small>${T('genWord')} ${gen(m)}</small></button>`).join('')}</div>`);
+  document.querySelectorAll('[data-vp]').forEach(b => b.onclick = () => { $('#profile').close(); centerOnMember(b.dataset.vp); });
+}
 function executeSearchAndFilter() {
   const qVal = $('#q')?.value || '';
   const q = stripKin(sq(qVal));
@@ -1850,7 +1888,13 @@ function syncToggles() {
 }
 $('#btn-gen-plus').onclick = () => setGenCap(visibleMaxGen(true) + 1);
 $('#btn-gen-minus').onclick = () => setGenCap(visibleMaxGen(true) - 1);
-addEventListener('resize', () => { if (S.view === 'graph' && !$('#vp').hidden) fit(); });
+let _vpWas = [0, 0], _fitView = null; /* fix81: من كبّر أو سحب يبقى تكبيره وموضع نظره بعد التدوير */
+const vpSize = () => [$('#vp').clientWidth, $('#vp').clientHeight];
+addEventListener('resize', () => {
+  if (S.view !== 'graph' || $('#vp').hidden) return;
+  const [w, h] = vpSize(), moved = _fitView && (Math.abs(V.k - _fitView.k) > .01 || Math.abs(V.x - _fitView.x) > 4 || Math.abs(V.y - _fitView.y) > 4);
+  if (moved && _vpWas[0]) { V.x += (w - _vpWas[0]) / 2; V.y += (h - _vpWas[1]) / 2; setT(); _vpWas = [w, h]; } else fit();
+});
 
 /* ---------- الملف الشخصي ---------- */
 function waNum(p) {  // 05xxxxxxxx أو 5xxxxxxxx أو 00966... إلى صيغة دولية بلا + أو أصفار
@@ -1922,11 +1966,12 @@ function profile(id) {
   /* ann76: إن لم تكن العدّادات محمّلة بعد، حمّلها وأعد رسم الملف إن بقي مفتوحًا */
   if (!S.tagCounts) ensureTagCounts().then(() => { if ($('#profile').open && $('#profile-body').dataset.id === id) profile(id); });
   /* ann85: تسمية زر الإغلاق حسب السياق — رجوع للصورة إن فُتح الملف من وسم */
-  $('#profile-x').textContent = S.zoomBack ? '→ رجوع للصورة' : 'إغلاق';
+  $('#profile-x').textContent = S.zoomBack ? '→ رجوع للصورة' : 'إغلاق'; nameDlg($('#profile'));
   if (!$('#profile').open) $('#profile').showModal();
 }
 /* ann85: إن كان الملف فُتح من وسم صورة، الإغلاق يرجع للصورة نفسها بدل إغلاق النافذة */
-$('#profile-x').onclick = () => {
+$('#profile-x').onclick = async () => {
+  if (typedLeft()) { if (!await confirmDlg(LOSE_MSG)) return; _typed.clear(); }
   if (S.zoomBack) { const z = S.zoomBack; S.zoomBack = null; evZoom(z.e, z.photos, z.idx); }
   else $('#profile').close();
 };
@@ -2064,7 +2109,7 @@ function bindSelectSearch(sel, inp) {
     sel.value = cur;
   });
 }
-function openForm(title, fields, onSubmit) {
+function openForm(title, fields, onSubmit, okText = 'حفظ') {
   $('#form-title').textContent = title; $('#form-err').hidden = true; S.onForm = onSubmit;
   /* fix26: قيمة محفوظة ليست في القائمة (تصنيف قديم) كان الحفظ بلا تغيير يبدّلها صامتاً بأول خيار */
   fields = fields.map(f => f.type === 'select' && f.val != null && f.val !== '' && !f.opts.some(([v]) => String(v) === String(f.val)) ? { ...f, opts: [...f.opts, [f.val, S.byId.has(f.val) ? S.byId.get(f.val).full_name : /^[0-9a-f-]{20,}$/i.test(f.val) ? 'غير موجود في القائمة' : f.val]] } : f);
@@ -2078,9 +2123,22 @@ function openForm(title, fields, onSubmit) {
   });
   document.querySelectorAll('#form-fields .dpk').forEach(wireCal);
   pwEyes($('#form-fields'));
-  const sb = $('#form-el [type=submit]'); if (sb) sb.disabled = false;
-  if (!$('#form').open) $('#form').showModal();
+  const sb = $('#form-el [type=submit]'); if (sb) { sb.disabled = false; sb.textContent = okText; }
+  nameDlg($('#form')); if (!$('#form').open) $('#form').showModal();
+  _formWas = null; setTimeout(() => { _formWas = formState(); }, 0); /* بعد ما يعبّئه المستدعي */
 }
+/* fix81: زر Escape أو «إلغاء» كان يمحو ما كُتب بلا سؤال */
+let _formWas = null;
+const formState = () => JSON.stringify([...new FormData($('#form-el'))].filter(x => typeof x[1] === 'string'));
+const formDirty = () => _formWas !== null && $('#form').open && formState() !== _formWas;
+const LOSE_MSG = 'في النافذة كلام لم يُحفظ.\nهل تترك ما كتبته؟';
+async function formLeave() { const run = S.onForm; if ((!formDirty() || await confirmDlg(LOSE_MSG)) && S.onForm === run && $('#form').open) $('#form').close(); }
+$('#form').addEventListener('cancel', e => { if (e.target === e.currentTarget && formDirty()) { e.preventDefault(); formLeave(); } });
+/* والنوافذ التي فيها صناديق كتابة (تعليق، منشور، محرر العائلة): ما كتبه المستخدم بيده ولم يُرسل */
+const _typed = new Set();
+document.addEventListener('input', e => { const t = e.target; if (e.isTrusted && t.closest && t.closest('#profile') && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type === 'text')) && !/ابحث|بحث|🔍|Search/i.test(t.placeholder || '')) _typed.add(t); }, true);
+const typedLeft = () => { for (const t of [..._typed]) if (!t.isConnected || !t.value.trim() || t.value === t.defaultValue) _typed.delete(t); return _typed.size > 0; };
+$('#profile').addEventListener('cancel', async e => { if (e.target !== e.currentTarget || !typedLeft()) return; e.preventDefault(); if (await confirmDlg(LOSE_MSG)) { _typed.clear(); $('#profile').close(); } });
 $('#form-el').addEventListener('submit', async e => {
   e.preventDefault(); if (!$('#form').open) return; /* fix26: نموذج أُغلق لا يُرسل مرة ثانية */
   const btn = e.submitter || $('#form-el [type=submit]'), run = S.onForm, mine = () => S.onForm === run && $('#form').open; btn.disabled = true;
@@ -2122,7 +2180,7 @@ function openBulkPicker(title, items, onDone, groups) {
   render();
   if (!$('#pick').open) $('#pick').showModal();
 }
-$('#form-x').onclick = () => $('#form').close();
+$('#form-x').onclick = formLeave;
 $('#pick-x').onclick = () => $('#pick').close();
 
 /* fix26: مصدر واحد لحقول العضو. الحفظ يجلب أحدث نسخة أولاً ويرسل ما غيّره النموذج فوقها — كان يعيد كتابة السجل كله بنسخة وقت الفتح فيمحو تعديل جهاز آخر (المدينة، التسجيل الصوتي…) */
@@ -2897,7 +2955,17 @@ function calPanel(pop, o) {
   draw();
 }
 let _focusAt = null, _focusOpener = null; /* fix26: موضع لوحة المفاتيح — focusKeep في آخر الملف */
-function showInfo(html) { $('#profile-body').dataset.id = ''; $('#profile-body').innerHTML = html; const p = $('#profile'); p.classList.remove('sections-center'); if (!p.open) p.showModal();
+/* fix81: قارئ الشاشة ينطق اسم النافذة من عنوانها، والبحث والاختيار باسم ما كُتب داخلهما */
+function nameDlg(d) {
+  const h = d.querySelector('h1,h2,h3'), t = h ? h.textContent.replace(/\s+/g, ' ').trim() : '';
+  if (t) d.setAttribute('aria-label', t); else d.removeAttribute('aria-label');
+  d.querySelectorAll('input:not([type=hidden]):not([aria-label]):not([aria-labelledby]),select:not([aria-label]):not([aria-labelledby]),textarea:not([aria-label]):not([aria-labelledby])').forEach(i => {
+    if (i.labels && i.labels.length && [...i.labels].some(l => l.textContent.trim())) return;
+    const box = i.closest('.fl,.selrow,label,div'), b = box && box.querySelector('b,label,span,small'), n = i.placeholder || i.title || (b && b.textContent.trim()) || t;
+    if (n) i.setAttribute('aria-label', n.replace(/^[^\p{L}\p{N}]+/u, '').slice(0, 80));
+  });
+}
+function showInfo(html) { $('#profile-body').dataset.id = ''; $('#profile-body').innerHTML = html; const p = $('#profile'); nameDlg(p); p.classList.remove('sections-center'); if (!p.open) p.showModal();
   if (!p.contains(document.activeElement) && !focusKeep()) $('#profile-x').focus({ preventScroll: true }); /* fix14: إعادة رسم نافذة مفتوحة كانت تُسقط التركيز إلى body (قصة الحياة) فيضيع Tab — يعود إلى زر الإغلاق لا إلى حقل يفتح لوحة المفاتيح */
 }
 
@@ -2968,6 +3036,8 @@ async function capsCheck() {
   if (!same && !S._ending) { applyRole(); render(); showEvent(); }
 }
 const _sql09Missing = _fnMissing;
+/* fix81: ما لم يُجهَّز في الخادم: عبارة مفهومة للجميع، واسم الملف للمالك وحده */
+const srvNotReady = (what, file) => `«${what}» غير مفعّلة في الخادم بعد` + (S.role === 'owner' ? ` — يلزمها تشغيل ملف ${file} مرة واحدة في Supabase.` : ' — أبلغ المالك.');
 const _genUserCode = () => { let c; do { c = String(Math.floor(10000000 + Math.random() * 90000000)); } while (/^(\d)\1+$/.test(c) || '12345678 87654321 01234567'.includes(c)); return c; };
 /* DEMO فقط: مستخدمون محليون للتحقق العملي (الإنتاج خادمي حصراً) */
 const _demoUsers = () => { try { return JSON.parse(localStorage.getItem('almatarid_users_demo') || '[]'); } catch (e) { return []; } };
@@ -3111,7 +3181,7 @@ async function openUsersPanel() {
       await openUsersPanel();
       const el = $('#user-code-once');
       if (el) el.textContent = r.code ? `🔑 كود دخول ${name} (يظهر مرة واحدة — سلّمه له): ${r.code}` : `حُفظ ${name} وصلاحياته (${perms.length}).`;
-    } catch (e) { toast(_sql09Missing(e) ? 'ملف 09_users_permissions.sql لم يُشغَّل بعد في سوبابيس' : (e.message || 'تعذر الحفظ')); }
+    } catch (e) { toast(_sql09Missing(e) ? srvNotReady('المستخدمون والصلاحيات', '09_users_permissions.sql') : (e.message || 'تعذر الحفظ')); }
   };
 }
 
@@ -3126,6 +3196,21 @@ function makeGoogleCalUrl(e) {
   const loc = encodeURIComponent(e.location_name || '');
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${fmt(d)}/${fmt(end)}&details=${details}&location=${loc}`;
 }
+
+/* fix81: ملف ics لتقويم آيفون وأندرويد وأوتلوك — كان التقويم لحسابات Google وحدها */
+function eventIcs(e) {
+  const d = new Date(e.event_date), z = t => t.toISOString().replace(/[-:]|\.\d{3}/g, ''), x = s => String(s || '').replace(/([\\;,])/g, '\\$1').replace(/\r?\n/g, '\\n');
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//almatarid//events//AR', 'METHOD:PUBLISH', 'BEGIN:VEVENT', `UID:${e.id}@almatarid`, `DTSTAMP:${z(new Date())}`, `DTSTART:${z(d)}`, `DTEND:${z(new Date(+d + 3 * 36e5))}`, `SUMMARY:${x(e.title)}`, `LOCATION:${x(e.location_name)}`, `DESCRIPTION:${x(e.description)}`, ...(httpUrl(e.location_url) ? [`URL:${e.location_url}`] : []), 'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', `DESCRIPTION:${x(e.title)}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
+  /* المواصفة: السطر لا يتجاوز 75 بايتاً، ويُكمَل بمسافة في أول التالي */
+  const enc = new TextEncoder(), fold = s => { let out = '', n = 0; for (const c of s) { const b = enc.encode(c).length; if (n + b > 73) { out += '\r\n '; n = 1; } out += c; n += b; } return out; };
+  return L.map(fold).join('\r\n') + '\r\n';
+}
+function downloadIcs(e) {
+  const url = URL.createObjectURL(new Blob([eventIcs(e)], { type: 'text/calendar;charset=utf-8' }));
+  Object.assign(document.createElement('a'), { href: url, download: 'almatarid-event.ics' }).click(); setTimeout(() => URL.revokeObjectURL(url), 20000);
+  toast('📅 نُزّل ملف المناسبة — افتحه ليُضاف إلى تقويم جهازك، ومعه تذكير قبلها بيوم');
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-ics]'); if (!b) return; const ev = (S.events || []).find(x => String(x.id) === b.dataset.ics); if (ev) downloadIcs(ev); });
 
 function shareEventWhatsapp(e) {
   const d = new Date(e.event_date);
@@ -3190,7 +3275,8 @@ function eventsList() {
             👥 الحضور والتوثيق ${e.media_count ? `(📸 ${e.media_count})` : ''}
           </button>
           ${!isPast ? `
-            <a href="${makeGoogleCalUrl(e)}" target="_blank" rel="noopener" class="ev-btn cal">📅 حفظ بالتقويم</a>
+            <a href="${makeGoogleCalUrl(e)}" target="_blank" rel="noopener" class="ev-btn cal">📅 تقويم Google</a>
+            <button type="button" class="ev-btn" data-ics="${esc(e.id)}" style="background:transparent;border:1px solid var(--line);color:var(--txt)">📅 تقويم الجهاز</button>
             <button type="button" class="ev-btn wa" data-ev-wa="${esc(e.id)}">💬 واتساب</button>
           ` : ''}
           ${canEvents() ? `
@@ -5624,7 +5710,8 @@ async function drawCard(data, kind) {
 }
 /* fix26: ينتظر أن يغلق القارئ ما أمامه فعلاً — مؤقت 20 ثانية كان يستبدل الإعلان المفتوح أو القسم الذي فتحه بالإعلان التالي */
 const infoClosed = async () => { for (let d; (d = document.querySelector('dialog[open]'));) await new Promise(r => d.addEventListener('close', () => setTimeout(r, 60), { once: true })); };
-async function openCard(data, kind, waitClose = false) {
+const cardCanPost = () => !CFG.DEMO && (isStaff() || S.role === 'branch' || hasPerm('events.cards'));
+async function openCard(data, kind, waitClose = false, publish = null) {
   try {
     const cv = await drawCard(data, kind), url = cv.toDataURL('image/png');
     const C = CARDS[kind];
@@ -5635,7 +5722,8 @@ async function openCard(data, kind, waitClose = false) {
       phoneHtml = `<p class="sub" style="text-align:center">📱 ${C.phoneLabel || 'للتهنئة'}: <bdo dir="ltr">${esc(data.phone)}</bdo></p><div class="row adm"><button id="card-wa">💬 تهنئة واتساب</button><button id="card-call">📞 اتصال</button></div>`;
       setTimeout(() => { const w = $('#card-wa'), c2 = $('#card-call'); if (w) w.onclick = () => window.open('https://wa.me/' + wa, '_blank'); if (c2) c2.onclick = () => location.href = 'tel:+' + wa; }, 0);
     }
-    showInfo(`<h2>${C.h}</h2><img class="cardimg" src="${url}" alt="البطاقة">${phoneHtml}<div class="row adm"><button id="card-dl">⬇️ تنزيل البطاقة</button></div>`);
+    showInfo(`<h2>${C.h}</h2><img class="cardimg" src="${url}" alt="البطاقة">${phoneHtml}${publish ? '<p class="sub" id="card-note" style="text-align:center">لم تُنشر بعد. راجعها ثم انشرها، أو أغلق النافذة بلا نشر.</p>' : ''}<div class="row adm">${publish ? '<button id="card-pub">📣 انشر للعائلة</button>' : ''}<button id="card-dl"${publish ? ' class="ghost"' : ''}>⬇️ تنزيل البطاقة</button></div>`);
+    const pub = $('#card-pub'); if (pub) pub.onclick = async () => { pub.disabled = true; if (await publish()) { pub.remove(); const n = $('#card-note'); if (n) n.textContent = '✅ نُشرت للعائلة، وتبقى في شريط الإعلانات سبعة أيام.'; } else pub.disabled = false; };
     $('#card-dl').onclick = () => { const a = Object.assign(document.createElement('a'), { href: url, download: 'al-matarid-card.png' }); a.click(); };
     if (waitClose) await infoClosed();
   } catch (e) { console.warn('[almatarid]', e); toast(`تعذر إنشاء البطاقة تلقائياً — تقدر تنشئها من قسم «${kind === 'condolence' ? 'بطاقات التعازي' : 'بطاقات التهاني'}»`); }
@@ -5660,15 +5748,15 @@ function openCardForm(sec) {
   const G = CARD_SECS[sec], cond = sec === 'condolences', dead = m => m.is_alive === false;
   const who = S.members.filter(m => !m.name_masked && (cond || !dead(m))).sort((a, b) => (cond ? dead(b) - dead(a) : 0) || byName(a, b));
   openForm(G.title, [
-    { k: 'who', label: cond ? 'اسم الفقيد أو الفقيدة' : 'اسم صاحب المناسبة', type: 'select', opts: who.map(m => [m.id, cardLongName(m) + (cond ? (dead(m) ? ' — ' + ripText(m) : (isFemale(m) ? ' — مسجلة حية' : ' — مسجل حياً')) : '')]) },
+    { k: 'who', label: cond ? 'اسم الفقيد أو الفقيدة' : 'اسم صاحب المناسبة', type: 'select', opts: [['', 'اختر الاسم…']].concat(who.map(m => [m.id, cardLongName(m) + (cond ? (dead(m) ? ' — ' + ripText(m) : (isFemale(m) ? ' — مسجلة حية' : ' — مسجل حياً')) : '')])) },
     ...(cond ? [] : [{ k: 'kind', label: 'نوع التهنئة', type: 'select', opts: G.kinds },
       { k: 'txt', label: 'نص الشكر (اختياري — اتركه فارغاً ويظهر النص الثابت)', type: 'area' }])], async d => {
-    const mm = S.byId.get(d.who), kind = cond ? 'condolence' : d.kind; if (!mm || !G.kinds.some(([k]) => k === kind)) return;
+    const mm = S.byId.get(d.who), kind = cond ? 'condolence' : d.kind; if (!mm) throw new Error(cond ? 'اختر اسم الفقيد أو الفقيدة أولاً' : 'اختر الاسم أولاً'); if (!G.kinds.some(([k]) => k === kind)) return;
     if (cond && !dead(mm) && !await confirmDlg(`«${cardLongName(mm)}» مسجل${isFemale(mm) ? 'ة حية' : ' حياً'} في الشجرة.\nإصدار بطاقة تعزية ${isFemale(mm) ? 'فيها' : 'فيه'}؟`)) throw new Error('لم تصدر البطاقة — اختر اسم الفقيد');
     const ln = cardLongName(mm), body = kind === 'thanks' ? (d.txt || '').trim() : '';
-    openCard({ full_name: ln, gender: mm.gender, father_id: mm.father_id, phone: mm.phone, body: body || undefined }, kind);
-    postAnnouncement(kind, { ...mm, full_name: ln, body: body || null });
-  });
+    /* fix81: البطاقة تُعرض أولاً، والنشر بزره وحده — كان «حفظ» ينشرها قبل أن يراها صاحبها */
+    openCard({ full_name: ln, gender: mm.gender, father_id: mm.father_id, phone: mm.phone, body: body || undefined }, kind, false, cardCanPost() ? () => postAnnouncement(kind, { ...mm, full_name: ln, body: body || null }) : null);
+  }, 'عرض البطاقة');
   const kindSel = $('#form-fields [name=kind]'), txt = $('#form-fields [name=txt]');
   if (kindSel) { const sync = () => { txt.closest('.fl').hidden = kindSel.value !== 'thanks'; }; kindSel.addEventListener('change', sync); sync(); }
 }
@@ -5689,7 +5777,8 @@ const annEdit = a => isStaff() || hasPerm(!annCard(a) ? 'events.announce' : 'eve
 async function postAnnouncement(kind, member) {
   if (CFG.DEMO || !member) return; /* ann31: أنواع جديدة wedding/general عبر member.body */
   if (!isStaff() && S.role !== 'branch' && !hasPerm('events.cards')) { toast('البطاقة ظهرت لك فقط — نشرها للزوار يحتاج دخول المالك أو المحرر أو مسؤول الفرع'); return; } /* ann61: الخادم يسمح للفرع داخل فرعه أصلًا */
-  try { const r = await rpc('secure_post_announcement', { p_passcode: S.code, p_kind: kind, p_member_id: member.id ?? null, p_member_name: member.full_name || '', p_gender: member.gender || 'male', p_body: member.body || null }); if (r && r.ok) { markSeenAnn(r.id); checkAnnouncements(false); } else toast('تعذر نشر البطاقة للزوار'); } catch (e) { console.warn('[almatarid]', e); toast('تعذر نشر البطاقة للزوار'); }
+  try { const r = await rpc('secure_post_announcement', { p_passcode: S.code, p_kind: kind, p_member_id: member.id ?? null, p_member_name: member.full_name || '', p_gender: member.gender || 'male', p_body: member.body || null }); if (r && r.ok) { markSeenAnn(r.id); checkAnnouncements(false); return true; } toast('تعذر نشر البطاقة'); } catch (e) { console.warn('[almatarid]', e); toast('تعذر نشر البطاقة'); }
+  return false;
 }
 function editAnnouncement(a) {
   const isGen = !annCard(a);
@@ -5820,11 +5909,18 @@ const bundleSig = b => JSON.stringify([b.role, b.women_names_visible, b.featured
       (b.members || []).map(m => [m.id, m.full_name, m.nickname, m.gender, m.is_alive, m.father_id, m.wife_mother_id, m.birth_order, m.birth_date, m.death_date, m.birth_year_text, m.death_year_text, m.phone, m.city, m.bio, m.biography_story, m.achievement_badge, m.badge_is_job, m.audio_url, m.name_public, m.name_hidden, m.name_masked]),
       (b.wives || []).map(w => [w.id, w.husband_id, w.full_name, w.family_name, w.marriage_status, w.member_id, w.name_public, w.name_hidden]),
       (b.events || []).map(e => [e.id, e.title, e.event_date, e.location_name, e.location_url, e.description, e.story]), b.branches || [], b.branch || null]);
+document.addEventListener('close', e => { if (e.target.tagName === 'DIALOG' && S.code && Date.now() - _refAt > 9e4) setTimeout(silentRefresh, 600); }, true);
 const endReason = () => S.role === 'user' ? 'حسابك معطّل أو تغيّر كودك — راجع المالك' : 'تغيّر رمز الدخول — ادخل بالرمز الجديد';
 let _refAt = Date.now();
 async function silentRefresh() {
   const guest = !S.code && S.role === 'visitor' && S.members.length > 0; /* fix25: زائر «الرابط المفتوح» كان لا يتحدّث حتى إعادة التحميل */
-  if (CFG.DEMO || S._ending || (!S.code && !guest) || document.hidden || document.querySelector('dialog[open]')) return;
+  if (CFG.DEMO || S._ending || (!S.code && !guest) || document.hidden) return;
+  if (document.querySelector('dialog[open]')) { /* fix81: كانت النافذة المفتوحة توقف الفحص، فيبقى من أُوقف حسابه يرى البيانات. فحص خفيف بلا رسم: يخرج المرفوض فقط، والتحديث يأتي مع إغلاقها */
+    const c = S.code; if (!c) return;
+    try { const b = await getBundle(undefined, S._etag && S._etag.code === c ? S._etag.v : ''); if (S.code !== c || S._ending) return; if (b && !b.ok && b.error && b.error !== 'locked') endSession(endReason()); else if (S.role === 'user') await userRecheck(); }
+    catch (e) { console.warn('[almatarid]', e); }
+    return;
+  }
   try {
     const code = S.code, kept = S._etag && S._etag.code === code && S._etag.role === S.role ? S._etag : null;
     let b = await getBundle(undefined, kept ? kept.v : null);
@@ -5989,6 +6085,7 @@ $('#m-family').onclick = menuClose(() => familyEditor(null));
 (async () => {
   try {
     if (CFG.DEMO) { $('#demo').hidden = false; await load(); return; }
+    S.caps = capsRead();
     const endMsg = sessionStorage.getItem('almatarid_end_msg'); sessionStorage.removeItem('almatarid_end_msg'); /* fix07: سبب إنهاء الجلسة */
     /* fix20: نافذة أعاد المتصفح تحميلها بعد ساعة خمول — تنتهي قبل عرض أي شيء؛ والفتح الجديد (لا رمز في النافذة) جلسة جديدة يبدأ عدّادها الآن */
     if (sessionStorage.getItem('code') && idleFor() >= IDLE_MS) { S.code = sessionStorage.getItem('code'); await idleEnd(() => !S._ending); if (S._ending) return; }
@@ -6007,7 +6104,7 @@ $('#m-family').onclick = menuClose(() => familyEditor(null));
         if (kept && !roleOk(kept.bundle)) await clearCachedBundle().catch(() => {}); /* نسخة زائر من أيام الرابط المفتوح */
         forgetCode();
       }
-      $('#chips').textContent = 'الشجرة محمية برمز العائلة'; showGate(S.locked ? 'محاولات خاطئة كثيرة. انتظر 15 دقيقة ثم حاول من جديد.' : (endMsg || why)); queueMicrotask(() => { applyRole(); renderFeat(); }); }
+      $('#chips').textContent = 'الشجرة محمية برمز العائلة'; _booting = false; syncClosed(); showGate(S.locked ? 'محاولات خاطئة كثيرة. انتظر 15 دقيقة ثم حاول من جديد.' : (endMsg || why)); queueMicrotask(() => { applyRole(); renderFeat(); }); }
     else if (endMsg) showInfo(`<h2>ℹ️ انتهت جلستك</h2><p class="sub">${esc(endMsg)}</p>`); /* نافذة لا تُطمس كالإشعار العابر */
     else if (S.role === 'family' && sessionStorage.getItem('code')) { /* إصلاح: الكود الفردي يستعيد هويته وصلاحياته بعد تحديث الصفحة كما عند الدخول (كان يرجع «فرد عائلة» بلا أزرار تعديل) */
       const code = sessionStorage.getItem('code'), u = notUserCode(code) ? null : await tryUserLogin(code).catch(() => null);
@@ -6025,7 +6122,7 @@ $('#m-family').onclick = menuClose(() => familyEditor(null));
     console.warn('[almatarid]', e); const net = /تعذر الاتصال|انتهت مهلة/.test((e && e.message) || '');
     $('#chips').textContent = net ? 'تعذر الاتصال بالخادم' : 'تعذر فتح الشجرة — أعد تحميل الصفحة';
     if (net) window.addEventListener('online', () => setTimeout(() => location.reload(), 1200), { once: true });
-  }
+  } finally { _booting = false; syncClosed(); }
 })();
 
 
@@ -6070,7 +6167,7 @@ async function toggleFeat(key) {
   try {
     await op('secure_set_featured_sections', { p_passcode: S.code, p_sections: S.featured }, () => {});
     toast('تم حفظ الأقسام المُبرزة');
-  } catch (e) { console.warn('[almatarid]', e); toast('تعذر الحفظ — شغّل قسم 10 في SQL أولاً إن لم تفعل'); }
+  } catch (e) { console.warn('[almatarid]', e); toast('تعذر الحفظ — أعد المحاولة بعد قليل'); }
 }
 function initFeatToggles() {
   if (!isStaff() && !hasPerm('settings.features')) return;
@@ -6485,7 +6582,7 @@ function openFeaturesTable(keepSec) {
 }
 /* ربط زرّي جدول الميزات بتفويض نقر على مستوى المستند (بدل onclick مباشر على الزر):
    يبقى يعمل حتى لو أُعيد بناء الترويسة أو القائمة لاحقاً، ويستدعي openFeaturesTable مرة واحدة لكل نقرة.
-   (الجولة السادسة: الزران كانا ميتين عند عمر رغم سلامة الربط المباشر في الجهاز — تفويض + رفع ?v= ينهيان أي نسخة قديمة محفوظة أو ربط ضائع.) */
+   (الجولة السادسة: الزران كانا ميتين عند المالك رغم سلامة الربط المباشر في الجهاز — تفويض + رفع ?v= ينهيان أي نسخة قديمة محفوظة أو ربط ضائع.) */
 /* دمج كامل: مدخل واحد «الأقسام» — ملخص القائمة يفتح اللوحة الموحدة،
    وقائمة الأزرار القديمة تبقى مخفية أهداف نقر فقط لا لوحة ثانية */
 document.addEventListener('click', e => {
@@ -7268,10 +7365,8 @@ function initVoiceSearch() {
           qInp.dispatchEvent(new Event('input', { bubbles: true }));
           toast(`تم التعرف الصوتي: "${cleaned}" 🔍`);
           const norm = stripKin(normAr(cleaned));
-          const found = S.members.find(m => stripKin(normAr(m.full_name)).includes(norm) || stripKin(normAr(m.first)).includes(norm));
-          if (found) {
-            centerOnMember(found.id);
-          }
+          const hits = S.members.filter(m => !m.name_masked && (stripKin(normAr(m.full_name)).includes(norm) || stripKin(normAr(m.first)).includes(norm)));
+          if (hits.length === 1) centerOnMember(hits[0].id); else if (hits.length) voicePick(cleaned, hits); /* fix81: كان يقفز إلى أول مطابق، والأسماء تتشابه */
         }
       };
 
@@ -8457,7 +8552,7 @@ function showWomenDirectory() {
     (async () => {
       let r;
       try { r = await op('secure_list_women_codes', { p_passcode: S.code }, () => ({ success: true, items: [] })); }
-      catch (e) { codesBox.textContent = _fnMissing(e) ? 'قائمة الأكواد تحتاج تشغيل ملف 07_security_review_fixes.sql في سوبابيس.' : 'تعذر تحميل الأكواد.'; return; }
+      catch (e) { codesBox.textContent = _fnMissing(e) ? srvNotReady('أكواد بوابة النساء', '07_security_review_fixes.sql') : 'تعذر تحميل الأكواد.'; return; }
       const items = (r && r.items) || [];
       if (!items.length) { codesBox.innerHTML = '<p class="sub">لا توجد أكواد صادرة بعد — أصدر كوداً من ملف العضوة (زر «🔑 كود بوابة النساء»).</p>'; return; }
       codesBox.innerHTML = items.map(c => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)">
@@ -8557,7 +8652,7 @@ async function issueWomenCode(m, _verified) {
   let r;
   try { r = await op('secure_issue_women_code', { p_member_id: m.id, p_passcode: S.code }, () => ({ success: false })); }
   catch (e) {
-    if (_fnMissing(e)) return toast('إصدار أكواد البوابة يحتاج تشغيل ملف 07_security_review_fixes.sql في سوبابيس أولاً.');
+    if (_fnMissing(e)) return toast(srvNotReady('أكواد بوابة النساء', '07_security_review_fixes.sql'));
     return toast(e.message || 'تعذر إصدار الكود');
   }
   if (!r || !r.success) return toast((r && r.message) || 'تعذر إصدار الكود');
@@ -8668,7 +8763,7 @@ function openWomenPortal() {
     let r;
     try { r = await rpc('secure_verify_women_access', { p_name: name, p_code: code }); }
     catch (err) {
-      if (_fnMissing(err)) errEl.textContent = 'بوابة النساء الخادمية غير مفعّلة بعد — على المالك تشغيل ملف 07_security_review_fixes.sql في سوبابيس أولاً.';
+      if (_fnMissing(err)) errEl.textContent = srvNotReady('بوابة النساء', '07_security_review_fixes.sql');
       else errEl.textContent = err.message || 'تعذر الاتصال بالخادم، حاولي مرة أخرى';
       errEl.hidden = false;
       return;
@@ -10624,7 +10719,7 @@ function openIdentityPicker(first) {
     const list = curId ? kidsVis(curId) : S.roots.filter(m => !m.name_masked);
     const crumbs = path.map((id, i) => `<button type="button" class="idp-crumb" data-up="${i}">${esc(firstPart(S.byId.get(id)))}</button>`).join('<span aria-hidden="true">›</span>');
     showInfo(`<div class="idp">
-      <h2>👤 ${first ? 'أهلاً بك — من أنت في الشجرة؟' : 'اختر اسمك من الشجرة'}</h2>
+      <h2 id="idp-h" tabindex="-1" style="outline:none">👤 ${first ? 'أهلاً بك — من أنت في الشجرة؟' : 'اختر اسمك من الشجرة'}</h2>
       <p class="sub">اختر بالتسلسل بلا كتابة: ابدأ من الفرع وانزل إلى أبيك حتى تجد اسمك، ثم اضغط «✅ أنا». يُحفظ على هذا الجهاز، وتغيّره لاحقاً من الأقسام ← 👤 ملفي.</p>
       <nav class="idp-crumbs" aria-label="مسار الاختيار"><button type="button" class="idp-crumb" data-up="-1">🌳 الأصل</button>${path.length ? '<span aria-hidden="true">›</span>' + crumbs : ''}</nav>
       <div class="idp-list" role="list">${list.map(m => { const n = kidsVis(m.id).length; return `<div class="idp-row" role="listitem">
@@ -10638,7 +10733,7 @@ function openIdentityPicker(first) {
     body.querySelectorAll('[data-me]').forEach(b => b.onclick = () => { $('#profile').close(); setIdentity(b.dataset.me); });
     const back = $('#idp-back'); if (back) back.onclick = () => { path.pop(); draw(); };
     $('#idp-skip').onclick = () => { try { localStorage.setItem(ME_SKIP, codeTag(S.code)); } catch (e) { console.warn('[almatarid]', e); } $('#profile').close(); toast('لا بأس — حدّد اسمك متى شئت من 👤 في الأعلى'); };
-    const f = body.querySelector('.idp-me, .idp-down'); if (f) f.focus({ preventScroll: true });
+    const f = $('#idp-h'); if (f) f.focus({ preventScroll: true }); /* fix81: كان على «أنا» لأول شخص، فضغطة Enter تحفظ هوية غيرك */
   };
   draw();
 }
@@ -10768,7 +10863,7 @@ function renderDirCard(m) {
         <div style="font-size:.72rem;color:var(--mut);display:flex;gap:6px;align-items:center;margin-top:2px;flex-wrap:wrap">
           <span style="color:var(--gold)">${T('genWord')} ${gen(m)}</span>
           ${cityOf(m) && !livingHidden(m) ? `<span>· 📍 ${esc(cityOf(m))}</span>` : ''}
-          ${isDead ? `<span style="color:#94a3b8">· ${ripText(m)}</span>` : '<span style="color:#10b981">· حي</span>'}
+          ${isDead ? `<span style="color:#94a3b8">· ${ripText(m)}</span>` : `<span style="color:#10b981">· ${isFemale(m) ? 'حية' : 'حي'}</span>`}
           ${isMe ? '<span style="color:#fbbf24;font-weight:700">· أنت ⭐</span>' : ''}
         </div>
       </div>
@@ -12622,15 +12717,17 @@ if (mAntiqueMap) {
 function getBranchAlerts() {
   const meId = localStorage.getItem('almatarid_me_id');
   const me = meId ? S.byId.get(meId) : null;
-  const userBranchRootId = me ? (typeof getAncestryChain === 'function' ? getAncestryChain(me)[1]?.id : null) : (S.branch?.root_id || null);
+  const myChain = me ? getAncestryChain(me) : [];
+  const userBranchRootId = S.branch?.root_id || (myChain.length > 1 ? myChain[myChain.length - 2].id : null); /* fix81: رأس الفرع أحد أبناء المؤسس — كان الأب المباشر */
 
   let readAlertIds = new Set();
   try { readAlertIds = new Set(JSON.parse(localStorage.getItem('almatarid_read_alerts') || '[]')); } catch (e) { console.warn('[almatarid]', e); readAlertIds = new Set(); }
   const alerts = [];
 
-  const recentKids = S.members.filter(m => gen(m) >= 5 || !m.father_id).slice(-6);
+  const addedAt = m => +new Date(m.created_at || NaN) || 0; /* fix81: آخر من أُضيف فعلاً من أي جيل، والأقدم أسفل */
+  const recentKids = S.members.filter(m => !m.name_masked).sort((a, b) => addedAt(b) - addedAt(a)).slice(0, 8);
   recentKids.forEach(k => {
-    const isMyBranch = userBranchRootId ? (underRoot(k, userBranchRootId) || k.id === userBranchRootId) : true;
+    const isMyBranch = userBranchRootId ? (underRoot(k, userBranchRootId) || k.id === userBranchRootId) : false;
     const parent = S.byId.get(k.father_id), added = +new Date(k.created_at || NaN);
     const alertId = 'alt_new_' + k.id;
     alerts.push({
@@ -12638,9 +12735,9 @@ function getBranchAlerts() {
       type: 'new_member',
       icon: isFemale(k) ? '👧' : '👶',
       title: `إضافة قريب جديد: «${k.full_name}»`,
-      desc: parent ? `ابن لـ «${parent.full_name}» في الجيل ${gen(k)}` : `أُضيف إلى شجرة العائلة`,
+      desc: parent ? `${isFemale(k) ? 'ابنة' : 'ابن'} لـ «${parent.full_name}» في الجيل ${gen(k)}` : 'مؤسس الشجرة',
       isMyBranch,
-      date: added > 1e11 ? new Date(added).toLocaleDateString(dloc('ar-SA')) : 'حديثاً',
+      date: added > 1e11 ? hijriShort(new Date(added)) : 'حديثاً',
       memberId: k.id,
       unread: !readAlertIds.has(alertId) && !(added > 1e11 && Date.now() - added > 30 * 864e5) /* fix26: من أُضيف قبل شهر ليس جديداً */
     });
@@ -12654,7 +12751,7 @@ function getBranchAlerts() {
       icon: '🎉',
       title: `مناسبة قادمة: «${ev.title}»`,
       desc: `📍 ${ev.location_name || 'بلا موقع محدد'} · ${localDT(ev.event_date).slice(0, 10)}`,
-      isMyBranch: true,
+      isMyBranch: false, /* fix81: المناسبة للعائلة كلها، لا لفرعك */
       date: 'نشط',
       unread: !readAlertIds.has(alertId)
     });
@@ -12686,7 +12783,7 @@ function openBranchAlertsModal() {
           <span style="font-size:.78rem;color:var(--gold);font-weight:700">الفرع المتابع للتنبيهات:</span>
           <b style="display:block;font-size:.95rem;color:#f8fafc">🌿 ${esc(branchName)}</b>
           <div style="font-size:.72rem;color:var(--mut)">
-            ${me ? `مرتبط بحسابك: ${esc(me.full_name)}` : 'تلقائياً: جميع فروع الأسرة'}
+            ${me ? `أنت: ${esc(me.full_name)}` : userBranchRootId ? 'فرع حسابك' : 'حدّد اسمك من 👤 في الأعلى ليظهر فرعك'}
           </div>
         </div>
         <button type="button" id="alerts-mark-all" class="fstats-btn" style="padding:6px 10px;font-size:.75rem">
@@ -14591,8 +14688,21 @@ function openQrShareModal(targetMemberId = null) {
 }
 
 /* fix26: رابط بطاقة العضو ورمزه (?p=) كانا يفتحان الصفحة الرئيسية لا بطاقته — تُفتح مرة واحدة بعد الدخول وإغلاق ما فوقها */
-let _linkedId = new URLSearchParams(location.search).get('p');
+let _linkedId = new URLSearchParams(location.search).get('p'), _linkedEv = new URLSearchParams(location.search).get('ev');
+/* fix81: رابط الإشعار (?ev= لمناسبة، ?p= لفرد) يفتح موضوعه، والنافذة مفتوحة أو مغلقة */
+const whenFree = go => { const d = document.querySelector('dialog[open]'); if (d) d.addEventListener('close', () => setTimeout(() => whenFree(go), 200), { once: true }); else go(); };
+function openLinkedEvent() {
+  if (!_linkedEv || !S.members.length) return;
+  const id = _linkedEv; _linkedEv = null;
+  try { const u = new URL(location.href); u.searchParams.delete('ev'); history.replaceState(null, '', u); } catch (e) { console.warn('[almatarid]', e); }
+  setTimeout(() => whenFree(() => { const ev = (S.events || []).find(x => String(x.id) === id); if (ev) evDetails(ev); else toast('المناسبة لم تعد موجودة'); }), 600);
+}
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => {
+  if (!e.data || e.data.type !== 'open-url') return;
+  try { const u = new URL(e.data.url, location.href); if (u.origin !== location.origin) return; _linkedId = u.searchParams.get('p'); _linkedEv = u.searchParams.get('ev'); openLinkedMember(); openLinkedEvent(); } catch (x) { console.warn('[almatarid]', x); }
+});
 function openLinkedMember() {
+  openLinkedEvent();
   if (!_linkedId || !S.members.length) return;
   const id = _linkedId; _linkedId = null;
   try { const u = new URL(location.href); u.searchParams.delete('p'); history.replaceState(null, '', u); } catch (e) { console.warn('[almatarid]', e); }
@@ -16202,7 +16312,7 @@ function openMemberStoriesModal(filterMemberId = null) {
 }
 
 /* ---------- 95) قواعد العائلة وتراجم أعلامها (فرع تجربة) ---------- */
-/* ---------- 39أ) ميثاق وقواعد العائلة — قسم مستقل (الجولة 10: فُصل عن التراجم بقرار عمر 2026-11-25) ---------- */
+/* ---------- 39أ) ميثاق وقواعد العائلة — قسم مستقل (الجولة 10: فُصل عن التراجم بقرار المالك 2026-11-25) ---------- */
 /* نص الميثاق محتوى عائلي ثابت بالعربية (كبيانات الأعضاء — لا يُترجم) */
 const FAMILY_RULES = [
   {
@@ -16306,7 +16416,7 @@ function openFamilyRules() {
   }
 }
 
-/* ---------- 39ب) تراجم أعلام ورجالات آل مطارد — قسم مستقل (الجولة 10: فُصل عن الميثاق بقرار عمر 2026-11-25) ---------- */
+/* ---------- 39ب) تراجم أعلام ورجالات آل مطارد — قسم مستقل (الجولة 10: فُصل عن الميثاق بقرار المالك 2026-11-25) ---------- */
 function openNotablesBiographies() {
   const allBios = famList(BIOS);
 
@@ -16467,7 +16577,7 @@ function openNotablesBiographies() {
 /* الجولة 10 — البنود 7 و8 و9:
    - عضوية متعاقبة: لكل عضو حالة (حالي/سابق) + دورة + تواريخ؛ «إنهاء العضوية» ينقله للسابقين مع التاريخ بدل حذفه،
      و«إعادة للعضوية» تنشئ سجل دورة جديدة ويبقى القديم. السجلات القديمة بلا حالة تُهاجَر كحالية.
-   - المناصب والأمناء: سجل مناصب عام COUNCIL_OFFICES (عميد الأسرة + أمين المجلس — بقية قائمة الأمناء بانتظار عمر)؛
+   - المناصب والأمناء: سجل مناصب عام COUNCIL_OFFICES (عميد الأسرة + أمين المجلس — بقية قائمة الأمناء بانتظار المالك)؛
      عمداء الأسرة وأمناؤها بذرة في الكود من جدول الاجتماعات السنوية تظهر لكل زائر وتُدمج مع المحلي دون تكرار؛
      لكل منصب حامل حالي أو «شاغر» + حاملون سابقون بدوراتهم؛ تغيير الأمين ينقل السابق للسابقين بدل حذفه.
    - أقسام مستقلة: تبويبات منفصلة (القرارات والتعاميم / الأعضاء / الأمناء) — لا خلط.
@@ -16735,8 +16845,8 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
                       </div>
                     </div>
 
-                    <span class="fnews-tag" style="background:rgba(34,197,94,.15);color:#22c55e;border:1px solid #22c55e">
-                      ${esc(d.statusLabel)}
+                    <span class="fnews-tag" style="background:${decStatus(d)[2]}26;color:${decStatus(d)[2]};border:1px solid ${decStatus(d)[2]}">
+                      ${esc(d.statusLabel || decStatus(d)[1])}
                     </span>
                   </div>
 
@@ -16910,7 +17020,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
         const id = btn.dataset.copyDec;
         const d = allDecrees.find(x => x.id === id);
         if (d) {
-          const text = `قرار مجلس أسرة آل مطارد رقم ${d.number}\nالموضوع: ${d.title}\nالتاريخ: ${dateShow(d.dateText)}\n\n${d.summary}\n\nالمعتمدون: ${d.signatories}`;
+          const text = `قرار مجلس أسرة آل مطارد رقم ${d.number}\nالموضوع: ${d.title}\nالتاريخ: ${dateShow(d.dateText)}${decStatus(d)[0] === 'active' ? '' : `\nالحالة: ${d.statusLabel || decStatus(d)[1]}`}\n\n${d.summary}\n\nالمعتمدون: ${d.signatories}`;
           copyText(text, '✅ تم نسخ نص القرار بنجاح!');
         }
       };
@@ -16959,9 +17069,11 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
           { k: 'category', label: 'التصنيف', type: 'select', opts: [['عام', 'عام'], ['تنظيمي', 'تنظيمي'], ['مالي', 'مالي'], ['اجتماعي', 'اجتماعي'], ['أنساب', 'أنساب']], val: dec.category },
           { k: 'dateText', label: 'التاريخ', type: 'cal', text: true, val: dec.dateText },
           { k: 'summary', label: 'نص القرار وموجزه التنفيذي', type: 'area', req: true, val: dec.summary },
-          { k: 'signatories', label: 'المعتمدون والموقعون', val: dec.signatories }
+          { k: 'signatories', label: 'المعتمدون والموقعون', val: dec.signatories },
+          { k: 'status', label: 'حالة القرار', type: 'select', opts: DEC_STATUS.map(([k, t]) => [k, t]), val: decStatus(dec)[0] }
         ], async d => {
-          famPatch(fresh(allDecrees, seen), seen, { number: (d.number || '').trim(), title: (d.title || '').trim(), category: d.category, dateText: (d.dateText || '').trim(), summary: (d.summary || '').trim(), signatories: (d.signatories || '').trim() || 'مجلس الأسرة' });
+          const st = DEC_STATUS.find(x => x[0] === d.status) || DEC_STATUS[0];
+          famPatch(fresh(allDecrees, seen), seen, { status: st[0], statusLabel: st[1], number: (d.number || '').trim(), title: (d.title || '').trim(), category: d.category, dateText: (d.dateText || '').trim(), summary: (d.summary || '').trim(), signatories: (d.signatories || '').trim() || 'مجلس الأسرة' });
           saveDecrees();
           toast('✅ تم تعديل قرار المجلس'); renderModal();
         });

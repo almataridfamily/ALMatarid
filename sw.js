@@ -1,5 +1,5 @@
 /* PWA: شبكة أولًا دائمًا (لا محتوى قديم)، والنسخة المخزنة فقط عند انقطاع الاتصال. طلبات Supabase وغيرها من النطاقات لا تُلمس */
-const C = 'almatarid-fix80', V = C.slice(C.indexOf('-') + 1);
+const C = 'almatarid-fix81', V = C.slice(C.indexOf('-') + 1);
 /* fix26: ملفات الفتح تُحفظ مع تثبيت العامل — كان المخزن يبقى فارغاً بعد أول زيارة وبعد كل تحديث، فلا تفتح الصفحة دون اتصال إلا بعد زيارة ثانية.
    إن تعذر الأساسي يفشل التثبيت ويبقى العامل السابق بمخزنه. */
 const CORE = ['./', ...['css/style.css', 'js/config.js', 'js/api.js', 'js/app.js', 'js/pwa.js', 'js/photo-tools.js'].map(f => f + '?v=' + V)];
@@ -61,7 +61,8 @@ self.addEventListener('notificationclick', e => {
   let url = './';
   try { const u = new URL((e.notification.data && e.notification.data.url) || './', self.location.href); if (u.origin === self.location.origin) url = u.href; } catch (_) { /* رابط غير صالح — الصفحة الرئيسية */ }
   e.waitUntil(Promise.all([clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-    for (const c of list) { if ('focus' in c) return c.focus(); }
+    /* fix81: كان يعيد إلى النافذة المفتوحة فقط؛ الآن يخبرها برابط الإشعار فتفتح موضوعه بلا إعادة تحميل */
+    for (const c of list) { if ('focus' in c) return c.focus().then(w => (w || c).postMessage({ type: 'open-url', url })); }
     if (clients.openWindow) return clients.openWindow(url);
   }), pushAck(e.notification.data && e.notification.data.ack, 'clicked')]));
 });
