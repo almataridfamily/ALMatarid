@@ -1994,7 +1994,7 @@ function profile(id) {
   const meBtn = isMe ? '<button type="button" class="ghost" data-act="unset-me" style="color:#10b981;font-weight:700">⭐ مسجل كـ «أنا» (إلغاء)</button>' : isLiving ? '<button type="button" class="ghost" data-act="set-me">👤 هذا أنا</button>' : '';
   const womenBtn = fem && isLiving ? '<button type="button" class="ghost" data-act="women-code">🔑 كود بوابة النساء</button>' : '';
   const lineBtns = secOk('anc-desc-filter') ? (!fem || ownKids ? '<button type="button" class="ghost" data-act="descendants" title="عرض هذا الشخص وذريته فقط على الشجرة">🌿 النسل فقط</button>' : '') + '<button type="button" class="ghost" data-act="ancestors" title="عرض خط آباء وأجداد هذا الشخص">📜 الأسلاف فقط</button>' : '';
-  const reorderBtn = canMember(m) && (S.kids.get(m.id) || []).length > 1 ? '<button type="button" class="ghost" data-act="reorder" title="ترتيب أبناء هذا الفرد بالسحب">↕️ ترتيب الأبناء</button>' : '';
+  const reorderBtn = canMember(m) && (S.kids.get(m.id) || []).length > 1 ? '<button type="button" class="ghost" data-act="reorder" title="ترتيب أبناء هذا الفرد">↕️ ترتيب الأبناء</button>' : '';
   $('#profile-body').innerHTML = `${livingNotice}${!lh && S.photos.get(m.id) ? `<img class="pimg" src="${esc(S.photos.get(m.id))}" alt="">` : ''}<h2>${esc(m.full_name)}</h2>
     <p class="sub">${!lh && m.nickname ? esc(m.nickname) + ' · ' : ''}${T('genWord')} ${gen(m)}${m.is_alive === false ? ' · ' + ripText(m) : ''}</p>
     ${m.achievement_badge ? (m.badge_is_job ? `<p class="sub">الوظيفة: ${esc(m.achievement_badge)}</p>` : `<p><span class="bd">${esc(m.achievement_badge)}</span></p>`) : ''}${officeBadgeHtml(m) ? `<p>${officeBadgeHtml(m)}</p>` : ''}
@@ -2151,6 +2151,12 @@ function bindSelectSearch(sel, inp) {
     sel.innerHTML = vis.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
     sel.value = cur;
   });
+}
+/* fix87: صندوق بحث قبل قائمة طويلة (النمط القائم) */
+function withSearch(sel) {
+  if (!sel || sel.options.length <= 12) return;
+  const inp = document.createElement('input'), wrap = document.createElement('div'); inp.className = 'selfilter'; inp.type = 'search'; inp.placeholder = '🔍 ابحث بالاسم…'; wrap.className = 'selrow';
+  sel.before(wrap); wrap.append(inp, sel); bindSelectSearch(sel, inp);
 }
 function openForm(title, fields, onSubmit, okText = 'حفظ') {
   $('#form-title').textContent = title; $('#form-err').hidden = true; S.onForm = onSubmit;
@@ -3135,7 +3141,7 @@ const PERM_GROUPS = [
     ['members.edit', 'تعديل بيانات الأعضاء وإضافة أبناء وزوجات وصور', 'تعديل أقسام العائلة: الأخبار والأرشيف والتصويت وغيرها (الشجرة نفسها للمالك والمحرر)'],
     ['members.delete', 'حذف عضو من الشجرة'],
     ['members.familyEditor', 'محرر العائلة الجماعي'],
-    ['members.reorder', 'إعادة ترتيب الأبناء بالسحب'] ] },
+    ['members.reorder', 'إعادة ترتيب الأبناء'] ] },
   { key: 'events', name: '🔔 المناسبات والإعلانات', perms: [
     ['events.manage', 'إضافة المناسبات وتعديلها'],
     ['events.announce', 'نشر الإعلانات العامة'],
@@ -6325,8 +6331,8 @@ const FEATURES = [
   { key: 'member-directory', btn: '#m-member-directory', cat: 'charts', name: '📖 دليل أعضاء كامل', desc: 'قائمة كل الأعضاء مرتبة بالجيل والأبجدية' },
   { key: 'branch-bar', btn: null, cat: 'charts', kind: 'setting', def: true, /* fix50: إخفاؤه من الجدول يخفيه عن الجميع؛ وزر «إخفاء شريط الفروع» في الإدارة لجهاز صاحبه وحده */ name: '🌿 شريط فروع الشجرة', desc: 'الشريط فوق الشجرة لإظهار الفروع وإخفائها — إخفاؤه هنا يخفيه عن العائلة كلها' },
   { key: 'branch-trees', btn: '#m-branch-trees', cat: 'charts', name: '🌿 أشجار منفصلة لكل فرع', desc: 'عرض فرع واحد مع إخفاء/إظهار الفروع' },
-  { key: 'reorder-tree', btn: '#m-reorder-tree', cat: 'charts', name: '↕️ إعادة ترتيب بالسحب والإفلات', desc: 'ترتيب الأبناء بالسحب (مالك/محرر/فرع)' },
-  { key: 'antique-map', btn: '#m-antique-map', cat: 'charts', name: '🗺️ طبقة خرائط تاريخية', desc: 'خرائط قديمة فوق الخريطة الحالية' },
+  { key: 'reorder-tree', btn: '#m-reorder-tree', cat: 'charts', name: '↕️ إعادة ترتيب الأبناء', desc: 'ترتيب الأبناء بالأسهم (مالك/محرر/فرع)' },
+  { key: 'antique-map', btn: '#m-antique-map', cat: 'charts', name: '🎨 رسم تزييني لبلاد العائلة', desc: 'رسم زخرفي، ليس خريطة' },
   { key: '3d-view', btn: '#m-3d-view', cat: 'charts', name: '🌌 العرض السينمائي ثلاثي الأبعاد', desc: 'المشجر السينمائي ثلاثي الأبعاد' },
   { key: 'family-display', btn: '#m-kiosk', cat: 'charts', ownerOpen: true, name: '📺 وضع العرض العائلي', desc: 'عرض تلقائي للشاشات والاجتماعات' },
   { key: 'kin-quiz', btn: '#m-game', cat: 'charts', name: '🎮 لعبة «اعرف قريبك»', desc: 'لعبة أسئلة عن أقاربك' },
@@ -7846,8 +7852,7 @@ function openFamilyBook(activeTab = 'births') {
       list = list.filter(m => stripKin(norm(m.full_name || '')).includes(q) || stripKin(norm(m.birth_year_text || '')).includes(q));
     }
     list.sort((a, b) => {
-      const ya = parseInt(a.birth_year_text || (a.birth_date ? a.birth_date.slice(0, 4) : 0), 10) || 0;
-      const yb = parseInt(b.birth_year_text || (b.birth_date ? b.birth_date.slice(0, 4) : 0), 10) || 0;
+      const ya = birthHy(a) || 0, yb = birthHy(b) || 0; /* fix87: الهجري والميلادي بتقويم واحد */
       return ya - yb;
     });
 
@@ -7894,8 +7899,7 @@ function openFamilyBook(activeTab = 'births') {
       list = list.filter(m => stripKin(norm(m.full_name || '')).includes(q) || stripKin(norm(m.death_year_text || '')).includes(q));
     }
     list.sort((a, b) => {
-      const ya = parseInt(a.death_year_text || (a.death_date ? a.death_date.slice(0, 4) : 0), 10) || 0;
-      const yb = parseInt(b.death_year_text || (b.death_date ? b.death_date.slice(0, 4) : 0), 10) || 0;
+      const ya = deathHy(a) || 0, yb = deathHy(b) || 0; /* fix87: الهجري والميلادي بتقويم واحد */
       return ya - yb;
     });
 
@@ -8072,9 +8076,7 @@ function openDuaMemorial() {
   const curHijri = gregToHijri(utcDay(now));
 
   deceased.sort((a, b) => {
-    const ya = parseInt(a.death_year_text || (a.death_date ? a.death_date.slice(0, 4) : 0), 10) || 0;
-    const yb = parseInt(b.death_year_text || (b.death_date ? b.death_date.slice(0, 4) : 0), 10) || 0;
-    return ya - yb;
+    return (deathHy(a) || 0) - (deathHy(b) || 0);
   });
 
   const sampleDua = m => { const h = isFemale(m) ? 'ها' : 'ه'; return `«اللهم اغفر لـ (${m.full_name}) وارحم${h} وعاف${h} واعف عن${h}، وأكرم نزل${h} ووسّع مدخل${h}، واغسل${h} بالماء والثلج والبرد، ونقّ${h} من الخطايا كما ينقى الثوب الأبيض من الدنس، وأدخل${h} الجنة وأعذ${h} من عذاب القبر ومن عذاب النار... اللهم آمين»`; }; /* fix26: للمتوفاة بضميرها */
@@ -8130,7 +8132,13 @@ function getFixedOccasions(year, month) {
   const occ = [];
   if (month === 1 && 22) occ.push({ day: 22, title: '🇸🇦 يوم التأسيس السعودي', type: 'national' });
   if (month === 8 && 23) occ.push({ day: 23, title: '🇸🇦 اليوم الوطني السعودي', type: 'national' });
-  return occ;
+  /* fix87: المناسبات الإسلامية بحسب تقويم أم القرى — كان الوصف يعد بها ولا تظهر */
+  for (let d = 1, n = new Date(year, month + 1, 0).getDate(); d <= n; d++) {
+    const h = gregToHijri(new Date(Date.UTC(year, month, d)));
+    const title = h.m === 9 && h.d === 1 ? '🌙 أول رمضان' : h.m === 10 && h.d === 1 ? '🎉 عيد الفطر' : h.m === 12 && h.d === 9 ? '🕋 يوم عرفة' : h.m === 12 && h.d === 10 ? '🐑 عيد الأضحى' : '';
+    if (title) occ.push({ day: d, title, type: 'islamic' });
+  }
+  return occ.sort((a, b) => a.day - b.day);
 }
 
 function openAnnualCalendar(viewYear = null, viewMonth = null) {
@@ -8202,6 +8210,7 @@ function openAnnualCalendar(viewYear = null, viewMonth = null) {
       </div>
 
       <div style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:6px">
+        ${fixedOcc.length ? `<div style="font-size:.875rem;line-height:1.8;margin-bottom:6px">${fixedOcc.map(o => `<div><b>${esc(o.title)}</b> · <span style="color:var(--mut)">${dayBoth(new Date(curY, curM, o.day))}</span></div>`).join('')}<div style="color:var(--mut)">المناسبات الإسلامية بحسب تقويم أم القرى، والرؤية هي المعتمدة.</div></div>` : ''}
         <b style="color:var(--gold);font-size:.875rem;display:block;margin-bottom:6px">🎉 مناسبات هذا الشهر (${events.length}):</b>
         ${events.length ? events.map(e => `
           <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:.875rem">
@@ -9012,15 +9021,14 @@ function auditFamilyDataQuality() {
 
   // كشف التناقضات في التواريخ تلقائياً
   S.members.forEach(m => {
-    const bYear = parseInt(m.birth_year_text || (m.birth_date ? m.birth_date.slice(0, 4) : 0), 10);
-    const dYear = parseInt(m.death_year_text || (m.death_date ? m.death_date.slice(0, 4) : 0), 10);
+    const bYear = birthHy(m), dYear = deathHy(m);
 
     if (bYear && dYear && dYear < bYear) {
       issues.push({
         type: 'date_conflict',
         typeName: 'تناقض وفاة قبل الميلاد',
         icon: '⏰',
-        desc: `العضو «${m.full_name}» مسجل بوفاة (${dYear}) تسبق ولادته (${bYear})`,
+        desc: `العضو «${m.full_name}» مسجل بوفاة (${dYear} هـ) تسبق ولادته (${bYear} هـ)`,
         fixLabel: 'تعديل تاريخ العضو', form: m,
         action: () => {
           $('#profile').close();
@@ -9031,13 +9039,13 @@ function auditFamilyDataQuality() {
 
     if (m.father_id && S.byId.has(m.father_id)) {
       const father = S.byId.get(m.father_id);
-      const fbYear = parseInt(father.birth_year_text || (father.birth_date ? father.birth_date.slice(0, 4) : 0), 10);
+      const fbYear = birthHy(father);
       if (bYear && fbYear && bYear <= fbYear + 10) {
         issues.push({
           type: 'date_conflict',
           typeName: 'تناقض سن الأب والابن',
           icon: '⏰',
-          desc: `ولادة «${m.full_name}» (${bYear}) متقاربة جداً أو تسبق ولادة والده «${father.full_name}» (${fbYear})`,
+          desc: `ولادة «${m.full_name}» (${bYear} هـ) متقاربة جداً أو تسبق ولادة والده «${father.full_name}» (${fbYear} هـ)`,
           fixLabel: 'تعديل تاريخ العضو', form: m,
           action: () => {
             $('#profile').close();
@@ -9545,7 +9553,7 @@ function renderFanChartSvg(m) {
     const px = cx - Math.cos(angle) * (ringRadius - 30);
     const py = cy - Math.sin(angle) * (ringRadius - 30);
 
-    svg += `<g style="cursor:pointer" data-m04="alt-charts" data-m04-id="${esc(anc.id)}" data-m04-kind="fan">`;
+    svg += `<g style="cursor:pointer" tabindex="0" role="button" aria-label="${esc(anc.full_name)}" data-m04="alt-charts" data-m04-id="${esc(anc.id)}" data-m04-kind="fan">`;
     svg += `<circle cx="${px}" cy="${py}" r="26" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>`;
     svg += `<text x="${px}" y="${py + 3}" fill="#fff" font-size="9" font-weight="700" text-anchor="middle">${esc(anc.first || anc.full_name.split(' ')[0])}</text>`;
     svg += `<text x="${px}" y="${py + 15}" fill="#38bdf8" font-size="8" text-anchor="middle">الجيل ${gen(anc)}</text>`;
@@ -9581,7 +9589,7 @@ function renderHourglassSvg(m) {
   ancestors.forEach((anc, i) => {
     const y = 140 - i * 50;
     const x = cx + (i % 2 === 0 ? -60 : 60) * (i + 1) * 0.6;
-    svg += `<g style="cursor:pointer" data-m04="alt-charts" data-m04-id="${esc(anc.id)}" data-m04-kind="hourglass">`;
+    svg += `<g style="cursor:pointer" tabindex="0" role="button" aria-label="${esc(anc.full_name)}" data-m04="alt-charts" data-m04-id="${esc(anc.id)}" data-m04-kind="hourglass">`;
     svg += `<rect x="${x - 45}" y="${y - 14}" width="90" height="28" rx="6" fill="#1e293b" stroke="#f59e0b"/>`;
     svg += `<text x="${x}" y="${y + 4}" fill="#fff" font-size="9" font-weight="700" text-anchor="middle">👴 ${esc(anc.first || anc.full_name.split(' ')[0])}</text>`;
     svg += `</g>`;
@@ -9594,7 +9602,7 @@ function renderHourglassSvg(m) {
     const spacing = 460 / (count + 1);
     const x = 90 + spacing * (i + 1);
     const y = 340;
-    svg += `<g style="cursor:pointer" data-m04="alt-charts" data-m04-id="${esc(kid.id)}" data-m04-kind="hourglass">`;
+    svg += `<g style="cursor:pointer" tabindex="0" role="button" aria-label="${esc(kid.full_name)}" data-m04="alt-charts" data-m04-id="${esc(kid.id)}" data-m04-kind="hourglass">`;
     svg += `<rect x="${x - 40}" y="${y - 14}" width="80" height="28" rx="6" fill="#0f172a" stroke="#38bdf8"/>`;
     svg += `<text x="${x}" y="${y + 4}" fill="#fff" font-size="9" font-weight="700" text-anchor="middle">${isFemale(kid) ? '👧' : '👦'} ${esc(kid.first || kid.full_name.split(' ')[0])}</text>`;
     svg += `</g>`;
@@ -9611,7 +9619,7 @@ function renderDescendantsTreeHtml(m) {
     const children = S.kids.get(person.id) || [];
     return `
       <div style="margin-right:${depth ? '20px' : '0'};padding-right:${depth ? '12px' : '0'};border-right:${depth ? '2px solid rgba(245,158,11,.4)' : 'none'};margin-top:6px">
-        <div style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer" data-m04="alt-charts" data-m04-id="${esc(person.id)}" data-m04-kind="descendants">
+        <div style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer" tabindex="0" role="button" data-m04="alt-charts" data-m04-id="${esc(person.id)}" data-m04-kind="descendants">
           <span style="font-size:1.1rem">${isFemale(person) ? '🌸' : '🌿'}</span>
           <b style="color:${depth === 0 ? 'var(--gold)' : '#fff'};font-size:.88rem">${esc(person.full_name)}</b>
           <span class="bd" style="font-size:.875rem">الجيل ${gen(person)}</span>
@@ -9692,6 +9700,7 @@ function openAlternativeCharts(memberId = null, chartType = 'fan') {
 
   const sel = $('#alt-chart-mem-sel');
   if (sel) {
+    withSearch(sel);
     sel.onchange = () => openAlternativeCharts(sel.value, chartType);
   }
 }
@@ -9748,7 +9757,7 @@ function initNetworkCanvasInner(focalId) {
       nodeMap.set(m.id, {
         id: m.id,
         name: m.full_name,
-        shortName: (m.full_name || '').split(' ').slice(0, 2).join(' '),
+        shortName: treeName(m, 2).replace(/ (?:بن|بنت) /, ' '), /* fix87: كانت «محمد بن» — الأول واسم الأب */
         isFemale: isFemale(m),
         isFocal: m.id === focal.id,
         deceased: m.is_alive === false, /* fix26: متوفى بلا تاريخ كامل كان يُرسم حياً */
@@ -9794,7 +9803,7 @@ function initNetworkCanvasInner(focalId) {
           id: wifeNodeId,
           rawId: w.id,
           name: w.full_name,
-          shortName: (w.full_name || '').split(' ').slice(0, 2).join(' '),
+          shortName: (w.full_name || '').replace(/ (?:بن|بنت) /g, ' ').split(' ').slice(0, 2).join(' '),
           isFemale: true,
           isWife: true,
           deceased: false,
@@ -10170,6 +10179,7 @@ function openNetworkGraph(focalId) {
 
   const focalSel = $('#net-focal-sel');
   if (focalSel) {
+    withSearch(focalSel);
     focalSel.onchange = (e) => initNetworkCanvas(e.target.value);
   }
   const depthSel = $('#net-depth-sel');
@@ -11079,8 +11089,8 @@ function openSiblingReorderModal(selectedParentId) {
   const html = `
     <div style="max-width:540px">
       <div class="fstats-head">
-        <h2>↕️ إعادة ترتيب الأبناء بالسحب والإفلات</h2>
-        <p class="sub">رتّب أبناء الأسرة بالسحب أو الأسهم لحفظ ترتيب الظهور الأفقي على الشجرة</p>
+        <h2>↕️ إعادة ترتيب الأبناء</h2>
+        <p class="sub">رتّب أبناء الأسرة بالأسهم لحفظ ترتيب الظهور الأفقي على الشجرة</p>
       </div>
 
       <div style="margin:12px 0">
@@ -11095,13 +11105,13 @@ function openSiblingReorderModal(selectedParentId) {
       </div>
 
       <div style="font-size:.875rem;color:var(--mut);margin-bottom:6px">
-        💡 اسحب العنصر للأعلى/الأسفل لتغيير موقعه، أو استخدم أسهم الترتيب السريع (⬆️ ⬇️):
+        💡 غيّر الموقع بأسهم الترتيب (⬆️ ⬇️):
       </div>
 
       <div id="dnd-list-box" class="dnd-list">
         ${siblings.map((child, idx) => `
           <div class="dnd-item" draggable="true" data-mid="${esc(child.id)}" data-idx="${idx}">
-            <span class="dnd-handle" title="اسحب للترتيب">⠿</span>
+            <span class="dnd-handle" title="ترتيب">⠿</span>
             <span class="dnd-rank">#${idx + 1}</span>
             <div style="flex:1;min-width:0">
               <b style="display:block;font-size:.9rem;color:#f8fafc">${esc(cardName(child))}</b>
@@ -11143,7 +11153,7 @@ function openSiblingReorderModal(selectedParentId) {
     if (!box) return;
     box.innerHTML = currentSiblings.map((child, idx) => `
       <div class="dnd-item" draggable="true" data-mid="${esc(child.id)}" data-idx="${idx}">
-        <span class="dnd-handle" title="اسحب للترتيب">⠿</span>
+        <span class="dnd-handle" title="ترتيب">⠿</span>
         <span class="dnd-rank">#${idx + 1}</span>
         <div style="flex:1;min-width:0">
           <b style="display:block;font-size:.9rem;color:#f8fafc">${esc(cardName(child))}</b>
@@ -11861,11 +11871,11 @@ MENU_EN = {
   'm-center-me': '📍 This is me — center the tree on me',
   'm-member-directory': '📖 Full Members Directory (by Generation & Alphabet)',
   'm-branch-trees': '🌿 Branch Trees (Show & Hide Family Branches)',
-  'm-reorder-tree': '↕️ Reorder Children by Drag & Drop',
+  'm-reorder-tree': '↕️ Reorder Children',
   'm-lang-toggle': '🌐 Switch Interface Language (Arabic / English)',
   'm-adv-search': '🔍 Advanced Search & Filter (Branch, City, Generation, Status, Spelling Variants)',
   'm-events-map': '🗺️ Family Events Map with Timeline',
-  'm-antique-map': '📜 Heritage Historical Map (Antique Layer over the Map)',
+  'm-antique-map': '🎨 Decorative Drawing of the Family Homeland',
   'm-branch-alerts': '🔔 Your Branch Alerts & New Relatives Added',
   'm-web-push': '📲 Browser Notifications (Enable Alerts)',
   'm-surname-origin': '📜 Origin of the “Al Matarid” Surname (Meaning, History & First Bearer)',
@@ -11936,8 +11946,8 @@ FEATURES_EN = {
   'member-directory': ['📖 Full Members Directory', 'List of all members sorted by generation and alphabet'],
   'branch-bar': ['🌿 Tree Branches Strip', 'The strip above the tree to show or hide branches — hiding it here hides it for the whole family'],
   'branch-trees': ['🌿 Separate Trees per Branch', 'Show one branch with show/hide for family branches'],
-  'reorder-tree': ['↕️ Drag-and-Drop Reordering', 'Reorder children by dragging (owner/editor/branch)'],
-  'antique-map': ['🗺️ Historical Map Overlay', 'Old maps over the current map'],
+  'reorder-tree': ['↕️ Reorder Children', 'Reorder children with arrows (owner/editor/branch)'],
+  'antique-map': ['🎨 Decorative Drawing', 'A decorative drawing, not a map'],
   '3d-view': ['🌌 3D Cinematic View', 'The 3D cinematic family tree'],
   'family-display': ['📺 Family Display Mode', 'Automatic display for screens and gatherings'],
   'kin-quiz': ['🎮 “Know Your Relative” Game', 'A quiz game about your relatives'],
@@ -12558,20 +12568,20 @@ function openAntiqueMapLayerModal(initialOpacity = 75) {
   const html = `
     <div style="max-width:580px">
       <div class="fstats-head">
-        <h2>📜 الخريطة التاريخية التراثية لبلاد العائلة</h2>
-        <p class="sub">طبقة خرائط قديمة وتراثية مدمجة فوق الخريطة المعاصرة مع دروب القوافل التاريخية</p>
+        <h2>🎨 رسم تزييني لبلاد العائلة</h2>
+        <p class="sub">رسم زخرفي على طراز الخرائط القديمة، وليس خريطة ولا وثيقة تاريخية: المواقع والمسارات فيه تقريبية.</p>
       </div>
 
       <div class="antique-ctrls">
         <div style="display:flex;align-items:center;gap:8px">
-          <label style="font-weight:700;color:var(--gold)">شفافية الطبقة القديمة:</label>
-          <input type="range" id="antique-opacity-range" aria-label="شفافية الخريطة" class="antique-slider" min="0" max="100" value="${opacity}" style="width:130px">
+          <label style="font-weight:700;color:var(--gold)">شفافية الزخرفة:</label>
+          <input type="range" id="antique-opacity-range" aria-label="شفافية الزخرفة" class="antique-slider" min="0" max="100" value="${opacity}" style="width:130px">
           <b id="antique-opacity-val" style="color:#fbbf24;min-width:38px">${opacity}%</b>
         </div>
         <div style="display:flex;gap:6px">
-          <button type="button" id="ant-btn-max" class="fstats-btn" style="padding:4px 8px;font-size:.875rem">📜 قديم كامل</button>
+          <button type="button" id="ant-btn-max" class="fstats-btn" style="padding:4px 8px;font-size:.875rem">📜 الزخرفة كاملة</button>
           <button type="button" id="ant-btn-split" class="fstats-btn" style="padding:4px 8px;font-size:.875rem">⚖️ دمج 50%</button>
-          <button type="button" id="ant-btn-min" class="fstats-btn" style="padding:4px 8px;font-size:.875rem">🗺️ حديث فقط</button>
+          <button type="button" id="ant-btn-min" class="fstats-btn" style="padding:4px 8px;font-size:.875rem">🗺️ بلا زخرفة</button>
         </div>
       </div>
 
@@ -12579,11 +12589,7 @@ function openAntiqueMapLayerModal(initialOpacity = 75) {
         ${renderAntiqueSvg(opacity)}
       </div>
 
-      <div style="background:rgba(245,158,11,.08);border:1px solid var(--gold);border-radius:8px;padding:10px 14px;margin-top:12px;font-size:.875rem;color:var(--txt)">
-        <b style="color:var(--gold);display:block;margin-bottom:4px">💡 معالم الخريطة التاريخية:</b>
-        <p style="margin:2px 0">📍 <b>سراة بني عمرو والنماص:</b> الموطن التاريخي وقرى الأسرة الحصينة على قمم جبال السروات.</p>
-        <p style="margin:2px 0">🐪 <b>دروب القوافل القديمة:</b> مسارات التجارة والحج القديمة الرابطة بين جنوب الجزيرة ومكة والمدينة وبلاد الشام.</p>
-      </div>
+      <p class="sub" style="margin-top:12px">لا مقياس رسم فيه ولا مصدر؛ للزينة فقط.</p>
     </div>
   `;
 
@@ -13340,7 +13346,6 @@ function getMemberAlbumPhotos(memberId) {
   }
 
   (S.events || []).forEach(ev => {
-    const isAttendee = (ev.attendees && ev.attendees.includes(m.id)) || (ev._attendees && ev._attendees.includes(m.id));
     const evYear = ev.event_date ? localDT(ev.event_date).slice(0, 4) : '';
 
     if (ev._media && Array.isArray(ev._media)) {
@@ -13352,14 +13357,6 @@ function getMemberAlbumPhotos(memberId) {
           year: evYear,
           caption: item.caption || `مناسبة: ${ev.title}`
         });
-      });
-    } else if (isAttendee && S.photos.get(m.id)) {
-      photos.push({
-        id: `photo_ev_att_${ev.id}`,
-        url: S.photos.get(m.id),
-        eventTitle: ev.title,
-        year: evYear,
-        caption: `حضور مناسبة: ${ev.title}`
       });
     }
   });
@@ -13714,7 +13711,7 @@ function openPhotoExifMapModal() {
 
         <div class="exif-photo-list" id="exif-list-container">
           ${photos.map((p, idx) => `
-            <div class="exif-photo-item ${p === activePhoto ? 'active' : ''}" data-exif-idx="${idx}">
+            <div class="exif-photo-item ${p === activePhoto ? 'active' : ''}" data-exif-idx="${idx}" tabindex="0" role="button" aria-pressed="${p === activePhoto}">
               <img src="${esc(p.url)}" class="exif-photo-thumb" alt="${esc(p.title)}" loading="lazy">
               <div style="font-size:.875rem;font-weight:700;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.title)}</div>
               <div class="exif-meta-pill">${p.isExifLive ? '🛰️ GPS دقيق' : (p.memberId ? '👤 مدينة العضو: ' + esc(p.city) : '📍 بلا إحداثيات GPS')}</div>
@@ -14509,7 +14506,7 @@ function openQrShareModal(targetMemberId = null) {
                 <canvas id="qr-share-canvas" style="display:block;width:180px;height:180px"></canvas>
               </div>
 
-              <div style="font-size:.875rem;color:var(--mut)">امسح بالكاميرا للدخول المباشر</div>
+              <div style="font-size:.875rem;color:var(--mut)">امسح بالكاميرا لفتح الموقع، ثم أدخل رمزك</div>
             </div>
           </div>
         </div>
@@ -14629,6 +14626,7 @@ function checkPersonalInvitation() {
     const title = params.get('inv_title') || 'ابن العم الكريم';
     const ev = params.get('inv_ev') || 'شجرة وتاريخ العائلة';
     const host = params.get('inv_from') || 'أسرة آل مطارد';
+    const note = (params.get('inv_msg') || '').slice(0, 300); /* fix87: نص من الرابط — يُعرض مهرَّباً ومعنوناً أنه من صاحب الدعوة */
 
     // Show welcoming banner or dialog
     const welcomeHtml = `
@@ -14640,6 +14638,7 @@ function checkPersonalInvitation() {
         <p style="margin:0 0 10px 0;font-size:.875rem;color:var(--txt);line-height:1.6">
           يتشرف ${esc(host)} بدعوتكم الكريمة للاطلاع على <b>${esc(ev)}</b> في موقع شجرة عائلة آل مطارد المباركة.
         </p>
+        ${note ? `<p style="margin:0 0 10px;font-size:.875rem;color:var(--txt);line-height:1.6;white-space:pre-wrap"><span style="color:var(--mut)">رسالة صاحب الدعوة:</span>\n${esc(note)}</p>` : ''}
         <div style="display:flex;justify-content:center;gap:8px;margin-top:10px">
           <button type="button" class="fstats-btn" data-m04="close-profile" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 16px;font-size:.875rem">
             تصفح الشجرة الآن 🌳
@@ -14689,6 +14688,7 @@ function openPersonalInvitesModal() {
     params.set('inv_title', guestTitle);
     params.set('inv_ev', eventType);
     params.set('inv_from', hostName.trim());
+    if (customNote.trim()) params.set('inv_msg', customNote.trim().slice(0, 300));
     return `${base}?${params.toString()}`;
   }
 
@@ -14739,7 +14739,7 @@ function openPersonalInvitesModal() {
 
             <div>
               <label style="font-size:.875rem;color:var(--gold);display:block;margin-bottom:4px">رسالة الدعوة والترحيب المخصصة:</label>
-              <textarea id="pinv-note-inp" rows="3" style="width:100%;box-sizing:border-box;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.875rem;line-height:1.5;resize:none">${esc(customNote)}</textarea>
+              <textarea id="pinv-note-inp" rows="3" maxlength="300" style="width:100%;box-sizing:border-box;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.875rem;line-height:1.5;resize:none">${esc(customNote)}</textarea>
             </div>
           </div>
 
@@ -18498,15 +18498,18 @@ function openReadyReportsModal(initialReportType = 'branch') {
       toast('📊 جارٍ تنزيل ملف الإكسل (CSV)...');
     };
 
+    /* fix87: أرقام التقرير كما تظهر في بطاقاته — كانت المشاركة ترسل العنوان وحده */
+    const repSummary = () => [...document.querySelectorAll('#ready-report-print-container .fund-stat-box')].map(x => { const b = x.querySelector('b'), d = x.querySelector('div'); return b && d ? `• ${d.textContent.trim()}: ${b.textContent.trim()}` : ''; }).filter(Boolean).join('\n');
+
     // WhatsApp share
     $('#btn-wa-rep').onclick = () => {
-      const msg = `📑 *${reportTitle}*\nتاريخ الاستخراج: ${dayBoth(new Date())}\n\n— مستخرج عبر شجرة عائلة آل مطارد:\n${window.location.href}`;
+      const msg = `📑 *${reportTitle}*\nتاريخ الاستخراج: ${dayBoth(new Date())}\n\n${repSummary()}\n\n— مستخرج عبر شجرة عائلة آل مطارد:\n${window.location.href}`;
       window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
     };
 
     // Copy action
     $('#btn-copy-rep').onclick = () => {
-      const text = `${reportTitle}\nتاريخ التقرير: ${dayBoth(new Date())}\nعبر شجرة آل مطارد`;
+      const text = `${reportTitle}\nتاريخ التقرير: ${dayBoth(new Date())}\n${repSummary()}\nعبر شجرة آل مطارد`;
       copyText(text, '✅ تم نسخ ملخص التقرير بنجاح!');
     };
   }
