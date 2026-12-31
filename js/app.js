@@ -978,7 +978,7 @@ $('#gate-form').addEventListener('submit', async e => {
       /* fix17: في «الرابط المفتوح» يعيد الخادم حزمة الزائر للرمز الخاطئ — كانت البوابة تُغلق بلا رسالة ويُحفظ الرمز الخاطئ على الجهاز */
       const early = S.role === 'visitor' ? await tryUserLogin(code).catch(() => null) : null;
       if (S.role === 'visitor' && (!early || early.disabled)) { showGate(early ? 'حسابك معطّل من المالك — راجعه.' : badCodeMsg()); return; }
-      sessionStorage.setItem('code', code);
+      sessionStorage.setItem('code', code); localStorage.removeItem('almatarid_kids');
       if ($('#gate-remember')?.checked) await rememberCode(code); else rememberForget(); /* fix15 */
       $('#gate').close();
       scheduleIdentityAsk(); /* fix15: أول دخول بالرمز على هذا الجهاز — اختر اسمك */
@@ -4686,60 +4686,28 @@ let tlTourTimer = null;
 function openFamilyTimeline() {
   if (tlTourTimer) { clearInterval(tlTourTimer); tlTourTimer = null; }
 
-  const roots = S.roots || [];
-  const g2 = S.members.filter(m => gen(m) === 2);
-  const g3 = S.members.filter(m => gen(m) === 3);
-  const g4 = S.members.filter(m => gen(m) === 4);
-  const g5 = S.members.filter(m => gen(m) === 5);
-  const g67 = S.members.filter(m => gen(m) >= 6);
-
-  const milestones = [
-    {
-      era: 'بدايات التأسيس والرسوخ',
-      time: 'القرن الثالث عشر الهجري وما قبله',
-      title: '👑 الجيل الأول: مطارد وأجداد الأسرة في بني عمرو (النماص)',
-      desc: 'انطلاقة السلالة العريقة لأسرة آل مطارد في ديار بني عمرو بمحافظة النماص في منطقة عسير. حيث تميزت هذه الحقبة بترسيخ القيم الأصيلة، الكرم، والشجاعة والترابط الأسري المتين.',
-      members: roots
-    },
-    {
-      era: 'عهد الأجداد والامتداد',
-      time: 'القرن الرابع عشر الهجري (البدايات)',
-      title: '📜 الجيل الثاني والثالث: اتساع الفروع ورعاية الأبناء',
-      desc: 'مرحلة نمو الفروع الكبرى للأسرة، وبداية تدوين وتوارث الحكايات الشعبية والأنساب في قرى ومراكز النماص، وتوثيق صلات الرحم والمصاهرات الكريمة مع القبائل المجاورة.',
-      members: [...g2, ...g3.slice(0, 15)]
-    },
-    {
-      era: 'التوسع الجغرافي والنهضة السعودية',
-      time: 'منتصف القرن الرابع عشر الهجري',
-      title: '📍 الجيل الرابع: انتشار الأسرة في مدن ومناطق المملكة',
-      desc: 'مع التوحيد والنهضة المباركة للمملكة العربية السعودية، انتشر أبناء الأسرة للخدمة والمساهمة في بناء الوطن واستقروا في بيشة، الرياض، المدينة المنورة، مكة المكرمة، خميس مشيط، الدمام، وجدة.',
-      members: g4.slice(0, 20)
-    },
-    {
-      era: 'ذروة الكثافة والتعليم والإنجاز',
-      time: 'أواخر القرن الرابع عشر وأوائل الخامس عشر',
-      title: '🏅 الجيل الخامس: جيل الكفاءات والتعليم والشارات الرفيعة',
-      desc: 'يمثل هذا الجيل القمة العددية للأسرة ، وشهد بزوغ نخبة من الأطباء، المهندسين، الضباط، والأكاديميين الذين توجوا لوحة شرف آل مطارد.',
-      members: g5.slice(0, 20)
-    },
-    {
-      era: 'عصر التوثيق الرقمي والمستقبل',
-      time: 'القرن الخامس عشر الهجري (الحاضر والمستقبل)',
-      title: '🌱 الجيل السادس والسابع: حفظ التراث وصلة الرحم الرقمية',
-      desc: 'استمرار راية الأسرة بيد الأبناء والأحفاد، واجتماعهم على صلة الرحم والتواصل عبر هذا المشجر التفاعلي لتخليد تاريخ الأجداد للأجيال القادمة.',
-      members: g67.slice(0, 20)
-    }
-  ];
-
+  /* fix85: كانت المحطات نصوصاً عامة بلا مصدر. الآن: كل جيل من سجلات الشجرة، ثم وثائق الأرشيف المؤرخة التي ذُكر مصدرها */
+  const gens = [...new Set(S.members.map(gen))].sort((x, y) => x - y);
+  const docs = secOk('doc-archive') ? getArchiveItems().filter(it => it.year_hijri && String(it.source || '').trim()).sort((x, y) => x.year_hijri - y.year_hijri) : [];
+  const milestones = [...gens.map(g => {
+    const list = S.members.filter(m => gen(m) === g), years = list.map(birthHy).filter(Boolean), lo = Math.min(...years), hi = Math.max(...years);
+    return {
+      era: 'من سجلات الشجرة',
+      time: !years.length ? 'بلا تواريخ ميلاد مسجلة' : lo === hi ? `مواليد ${lo} هـ` : `مواليد ${lo} – ${hi} هـ`,
+      title: genLabel(g),
+      desc: `${list.length} فرداً، منهم ${years.length} بتاريخ ميلاد مسجل.`,
+      members: list.slice(0, 20)
+    };
+  }), ...docs.map(it => ({ era: 'من أرشيف العائلة', time: `${it.year_hijri} هـ`, title: `📜 ${esc(it.title)}`, desc: `المصدر: ${esc(it.source)}`, members: [] }))];
   const html = `
     <div class="tl-wrap">
       <div class="fstats-head">
         <h2>⏳ الخط الزمني لتاريخ وأجيال أسرة آل مطارد</h2>
-        <p class="sub">رحلة تاريخية متحركة توثق محطات الأسرة من الجد المؤسس وحتى الأجيال المعاصرة</p>
+        <p class="sub">أجيال الأسرة كما هي مسجلة في الشجرة، ثم وثائق الأرشيف المؤرخة بمصادرها</p>
       </div>
 
       <div class="tl-controls">
-        <span style="font-size:.875rem;color:var(--mut)">المحطات التاريخية: <b>${milestones.length} محطات</b></span>
+        <span style="font-size:.875rem;color:var(--mut)">المحطات: <b>${milestones.length}</b></span>
         <button type="button" id="btn-tl-tour" class="tl-btn-tour">▶️ تشغيل الجولة التلقائية</button>
       </div>
 
@@ -6250,6 +6218,7 @@ $('#m-family').onclick = menuClose(() => familyEditor(null));
       else if (u) { applyUserSession(u, code); loadFamilyState(); }
       else if (u === null) { forgetCode(); toast('تغيّر رمز الدخول — ادخل بالرمز الجديد'); }
     }
+    if (localStorage.getItem('almatarid_kids')) { if (S.code && S.members.length) openKidsMode(); else localStorage.removeItem('almatarid_kids'); } /* fix85 */
     if (S.role && S.role !== 'visitor' && !endMsg) scheduleIdentityAsk(); /* fix15: جهاز بلا هوية بعد — اختر اسمك (يتخطى إن اختير أو تُخطّي) */
   } catch (e) { /* fix26: عودة الاتصال تعيد الفتح — كانت الصفحة تبقى فارغة حتى يعيد تحميلها بنفسه */
     console.warn('[almatarid]', e); const net = /تعذر الاتصال|انتهت مهلة/.test((e && e.message) || '');
@@ -7211,7 +7180,11 @@ const archFields = it => [
   { k: 'year_hijri', label: 'السنة الهجرية', type: 'select', opts: yearOpts(true, 1000, '— غير معروفة —'), val: it.year_hijri || '' },
   { k: 'description', label: 'وصف موجز للوثيقة', type: 'area', val: it.description || '' },
   { k: 'transcription', label: 'نص الوثيقة المفرغ', type: 'area', val: it.transcription || '' },
-  { k: 'source', label: 'المصدر أو الحافظ', val: it.source || '' }];
+  { k: 'source', label: 'المصدر أو الحافظ', val: it.source || '' },
+  { k: 'img', label: 'صورة الوثيقة (اختياري — تُصغَّر قبل الحفظ)', type: 'file' }];
+/* fix85: كانت كل وثيقة جديدة تظهر بصورة الشعار، ولا سبيل لرفع صورتها */
+const archPhoto = async d => d.img && d.img.size ? compressDocPhoto(d.img) : null;
+const archFits = list => { if (new TextEncoder().encode(JSON.stringify(list)).length > 950000) throw new Error('امتلأ قسم الأرشيف — احذف صورة أو وثيقة قديمة ثم أضف'); };
 function archValues(d, it) {
   const y = parseInt(d.year_hijri, 10), [era, eraLabel] = isNaN(y) ? ['post1410', 'غير محددة'] : y < 1350 ? ['pre1350', 'ما قبل 1350 هـ'] : y < 1380 ? ['1350_1380', '1350 - 1380 هـ'] : y < 1410 ? ['1380_1410', '1380 - 1410 هـ'] : ['post1410', '1410 هـ فصاعداً'];
   return { title: d.title.trim(), type: d.type,
@@ -7223,7 +7196,9 @@ function archValues(d, it) {
 function editArchiveItem(item, after) {
   const seen = { ...item };
   openForm('✏️ تعديل وثيقة الأرشيف', archFields(item), async d => {
-    const cur = famEdit('almatarid_archive_items', item.id, x => famPatch(x, seen, archValues(d, x)));
+    const photo = await archPhoto(d);
+    if (photo) archFits(famList('almatarid_archive_items').map(x => x.id === item.id ? { ...x, image_url: photo } : x));
+    const cur = famEdit('almatarid_archive_items', item.id, x => { famPatch(x, seen, archValues(d, x)); if (photo) x.image_url = photo; });
     toast('✅ تم تعديل الوثيقة'); if (after) after(cur);
   });
 }
@@ -7416,7 +7391,9 @@ function openFamilyArchive() {
   const addBtn = $('#btn-add-archive');
   if (addBtn) {
     addBtn.onclick = () => openForm('➕ إضافة وثيقة أو صورة للأرشيف', archFields({}), async d => {
-      famAdd('almatarid_archive_items', { id: 'arch_user_' + Date.now(), ...archValues(d), year_greg: null, image_url: 'logo.jpg', members_linked: '' });
+      const item = { id: 'arch_user_' + Date.now(), ...archValues(d), year_greg: null, image_url: (await archPhoto(d)) || 'logo.jpg', members_linked: '' };
+      archFits([item, ...famList('almatarid_archive_items')]);
+      famAdd('almatarid_archive_items', item);
       toast('✅ أُضيفت الوثيقة إلى الأرشيف');
       openFamilyArchive();
     });
@@ -8311,7 +8288,7 @@ function openKidsMode(selectedMid = null) {
 
       <div style="max-width:400px;margin:16px auto;display:flex;gap:8px;align-items:center">
         <label for="kids-sel" style="font-weight:700;color:#facc15;font-size:1rem">اختر:</label>
-        <select id="kids-sel" style="flex:1;padding:10px 14px;border-radius:12px;background:rgba(0,0,0,.6);border:2px solid #38bdf8;color:#fff;font-size:1rem;font-weight:700">
+        <select id="kids-sel" style="flex:1;min-width:0;padding:10px 14px;border-radius:12px;background:rgba(0,0,0,.6);border:2px solid #38bdf8;color:#fff;font-size:1rem;font-weight:700">
           ${membersWithKids.map(m => `<option value="${esc(m.id)}" ${m.id === curMember.id ? 'selected' : ''}>${esc(m.full_name)}</option>`).join('')}
         </select>
       </div>
@@ -8380,7 +8357,7 @@ function openKidsMode(selectedMid = null) {
   `;
 
   document.body.appendChild(overlay);
-
+  localStorage.setItem('almatarid_kids', '1'); /* fix85: يعود الوضع بعد إعادة التحميل إلى أن يُدخل الرمز */
   const sel = overlay.querySelector('#kids-sel');
   if (sel) {
     sel.onchange = () => openKidsMode(sel.value);
@@ -8388,7 +8365,7 @@ function openKidsMode(selectedMid = null) {
 
   const exitBtn = overlay.querySelector('#btn-kids-exit');
   if (exitBtn) {
-    exitBtn.onclick = () => overlay.remove();
+    exitBtn.onclick = kidsExit;
   }
 
   overlay.querySelectorAll('[data-kid-target]').forEach(c => {
@@ -8401,7 +8378,6 @@ function openKidsMode(selectedMid = null) {
   const gameBtn = overlay.querySelector('#kids-btn-game');
   if (gameBtn) {
     gameBtn.onclick = () => {
-      overlay.remove();
       openFamilyGame();
     };
   }
@@ -8409,7 +8385,6 @@ function openKidsMode(selectedMid = null) {
   const audioBtn = overlay.querySelector('#kids-btn-audio');
   if (audioBtn) {
     audioBtn.onclick = () => {
-      overlay.remove();
       openAudioStories();
     };
   }
@@ -8417,12 +8392,23 @@ function openKidsMode(selectedMid = null) {
   const cardBtn = overlay.querySelector('#kids-btn-card');
   if (cardBtn) {
     cardBtn.onclick = () => {
-      overlay.remove();
       openLineageCard(curMember.id);
     };
   }
 }
 
+/* fix85: الخروج يعيد جلسة صاحب الجهاز كاملة، فيُطلب رمزها */
+function kidsClose() { localStorage.removeItem('almatarid_kids'); document.querySelector('.kids-overlay')?.remove(); }
+function kidsExit() {
+  if (!S.code || CFG.DEMO) return kidsClose();
+  const latin = v => String(v || '').trim().replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c));
+  openForm('🔒 الخروج من وضع الأطفال', [{ k: 'code', label: 'رمز الدخول', type: 'password', req: true, val: '' }], async d => {
+    if (latin(d.code) !== latin(S.code)) throw new Error('الرمز غير صحيح');
+    kidsClose();
+  }, 'خروج');
+  const i = $('#form-fields [name=code]'); if (i) { i.autocomplete = 'new-password'; i.focus(); }
+  setTimeout(() => { _formWas = null; }, 1); /* لا يُسأل «هل تترك ما كتبته؟» عن رمز */
+}
 $('#m-kids-mode').onclick = menuClose(() => openKidsMode());
 
 /* ---------- 60) إشعارات ورسائل واتساب للإعلانات والمناسبات (فرع تجربة) ---------- */
@@ -10571,7 +10557,7 @@ function openSetMeModal() {
 /* fix15 (طلب المالك 21 ديسمبر 2026): الجهاز يتذكر الدخول (اختياري من البوابة)، وبعد أول دخول بالرمز يُسأل الداخل عن اسمه
    باختيار متسلسل من الشجرة بلا كتابة (الأصل ← الفرع ← الأب ← أنا). يُحفظ على الجهاز، ويُتخطّى إن اختير من قبل أو ضُغط «تخطٍّ»،
    ويُغيَّر لاحقاً من 👤. الكود الفردي المربوط بعضو يُحدد هويته تلقائياً بلا سؤال. نصوص المفاتيح حرفية لا ثوابت: تُستدعى قبل اكتمال السكربت. */
-function forgetCode() { sessionStorage.removeItem('code'); sessionStorage.removeItem('almatarid_not_user'); sessionStorage.removeItem('almatarid_user_token'); sessionStorage.removeItem('almatarid_women_auth'); _womenToken = null; _womenTokenExp = 0; /* fix26 */ rememberForget(); }
+function forgetCode() { localStorage.removeItem('almatarid_kids'); sessionStorage.removeItem('code'); sessionStorage.removeItem('almatarid_not_user'); sessionStorage.removeItem('almatarid_user_token'); sessionStorage.removeItem('almatarid_women_auth'); _womenToken = null; _womenTokenExp = 0; /* fix26 */ rememberForget(); }
 /* fix46: الرمز المتذكَّر يُحفظ مشفّراً بمفتاح غير قابل للاستخراج في IndexedDB، لا نصاً. المحفوظ نصاً من إصدار سابق
    يُشفَّر عند أول فتح دون إخراج صاحبه؛ وإن تعذّر التشفير يبقى كما هو */
 async function remKey(create) {
@@ -15189,6 +15175,10 @@ function openFamilyVoteModal() {
             const cnt = tally(poll), otherVotes = cnt.other;
             const totalVotes = Object.values(cnt).reduce((a, x) => a + x, 0);
             const userChoice = myChoice(poll.id);
+            /* fix85: المغلق يعرض النتيجة ولا يقبل صوتاً */
+            const closed = poll.status === 'closed', top = Math.max(0, ...Object.values(cnt));
+            const winners = [...pollOpts(poll).filter(o => top && cnt[o.id] === top).map(o => o.text), ...(top && cnt.other === top ? ['أخرى'] : [])];
+            const others = isStaff() ? [...readBallots(poll.id).filter(x => x.opt === 'other' && x.text), ...(Array.isArray(poll.otherTexts) ? poll.otherTexts.filter(x => x && x.text) : [])] : [];
 
             return `
               <div class="fvote-card">
@@ -15197,8 +15187,8 @@ function openFamilyVoteModal() {
                     <h3 style="margin:0 0 4px 0;color:var(--gold);font-size:.98rem">${esc(poll.title)}</h3>
                     <div style="font-size:.875rem;color:var(--mut)">🕒 ${esc(poll.endDateText)} · إجمالي الأصوات: <b>${totalVotes}</b></div>
                   </div>
-                  <span class="fnews-tag" style="background:rgba(34,197,94,.15);color:#22c55e;border:1px solid #22c55e">
-                    🟢 تصويت متاح
+                  <span class="fnews-tag" style="${closed ? 'background:rgba(148,163,184,.15);color:#cbd5e1;border:1px solid #94a3b8' : 'background:rgba(34,197,94,.15);color:#22c55e;border:1px solid #22c55e'}">
+                    ${closed ? '🔒 أُغلق التصويت' : '🟢 تصويت متاح'}
                   </span>
                   ${canEdit() ? `<button type="button" class="x" data-edit-poll="${esc(poll.id)}" style="font-size:.875rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
                 </div>
@@ -15212,7 +15202,7 @@ function openFamilyVoteModal() {
                     const isVoted = userChoice === opt.id;
 
                     return `
-                      <div class="fvote-option-row ${isVoted ? 'voted' : ''}" data-poll-id="${esc(poll.id)}" data-opt-id="${esc(opt.id)}" role="button" tabindex="0" aria-pressed="${isVoted}">
+                      <div class="fvote-option-row ${isVoted ? 'voted' : ''}"${closed ? '' : ` data-poll-id="${esc(poll.id)}" data-opt-id="${esc(opt.id)}" role="button" tabindex="0" aria-pressed="${isVoted}"`}>
                         <div class="fvote-progress-fill" style="width:${pct}%"></div>
 
                         <div style="position:relative;z-index:2;display:flex;align-items:center;gap:8px">
@@ -15228,7 +15218,7 @@ function openFamilyVoteModal() {
                     `;
                   }).join('')}
                   ${(() => { const pct = totalVotes > 0 ? Math.round(((otherVotes || 0) / totalVotes) * 100) : 0; const isVoted = userChoice === 'other'; return `
-                      <div class="fvote-option-row ${isVoted ? 'voted' : ''}" data-opt-other="${esc(poll.id)}" role="button" tabindex="0" aria-pressed="${isVoted}">
+                      <div class="fvote-option-row ${isVoted ? 'voted' : ''}"${closed ? '' : ` data-opt-other="${esc(poll.id)}" role="button" tabindex="0" aria-pressed="${isVoted}"`}>
                         <div class="fvote-progress-fill" style="width:${pct}%"></div>
 
                         <div style="position:relative;z-index:2;display:flex;align-items:center;gap:8px">
@@ -15242,6 +15232,9 @@ function openFamilyVoteModal() {
                         </div>
                       </div>`; })()}
                 </div>
+                ${closed ? `<p style="margin:0;font-size:.875rem;color:var(--gold);font-weight:700">🏆 النتيجة: ${winners.length ? esc(winners.join('، ')) + ' (' + top + ')' : 'لا أصوات'}</p>` : ''}
+                ${others.length ? `<details><summary style="cursor:pointer;font-size:.875rem;color:var(--gold)">💬 آراء «أخرى» (${others.length})</summary>${others.map(o => `<div style="font-size:.875rem;color:var(--txt);line-height:1.6">• ${esc(o.text)}${o.name ? ' — <span style="color:var(--mut)">' + esc(o.name) + '</span>' : ''}</div>`).join('')}</details>` : ''}
+                ${canEdit() ? `<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="fstats-btn" data-close-poll="${esc(poll.id)}" style="padding:3px 10px;font-size:.875rem">${closed ? '🔓 إعادة فتح التصويت' : '🔒 إغلاق التصويت'}</button>${closed ? `<button type="button" class="fstats-btn" data-announce-poll="${esc(poll.id)}" style="padding:3px 10px;font-size:.875rem;background:#25d366;color:#0f172a;font-weight:700">📢 إعلان النتيجة</button>` : ''}</div>` : ''}
 
                 <!-- Footer & Share -->
                 <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--line);padding-top:8px;margin-top:2px">
@@ -15272,9 +15265,11 @@ function openFamilyVoteModal() {
       row.onclick = async () => {
         const pid = row.dataset.pollId;
         const oid = row.dataset.optId;
+        if (readPolls().find(x => x.id === pid)?.status === 'closed') { toast('أُغلق هذا التصويت'); return renderVoteModal(); }
         if (voteBusy || (myChoice(pid) === oid && !acctId(pid))) { if (!voteBusy) toast('لقد صوّت بالفعل لهذا الخيار!'); return; } /* صاحب الحساب قد يكون غيّر صوته من جهاز آخر: يُسأل الخادم أولاً */
-        voteBusy = true; let poll, done; try { poll = await freshPoll(pid); if (poll && myChoice(pid) !== oid) done = await castBallot(pid, oid); } finally { voteBusy = false; }
+        voteBusy = true; let poll, done; try { poll = await freshPoll(pid); if (poll && poll.status !== 'closed' && myChoice(pid) !== oid) done = await castBallot(pid, oid); } finally { voteBusy = false; }
         if (!poll) return;
+        if (poll.status === 'closed') { toast('أُغلق هذا التصويت'); return renderVoteModal(); }
         if (done !== undefined && done !== false) { if (done === true) toast('🗳️ تم تسجيل صوتك بنجاح، شكراً لمشاركتك!'); if (voteUp()) renderVoteModal(); return; }
 
         const prevChoice = myChoice(pid);
@@ -15316,8 +15311,9 @@ function openFamilyVoteModal() {
         if (!opinion || !opinion.trim() || voteBusy) return;
         const me = S.byId.get(localStorage.getItem('almatarid_me_id') || '');
         const say = { text: opinion.trim(), name: me ? me.full_name : 'أحد أفراد الأسرة', time: new Date().toISOString() };
-        voteBusy = true; let poll, done; try { poll = await freshPoll(pid); if (poll && myChoice(pid) !== 'other') done = await castBallot(pid, 'other', { text: say.text.slice(0, 500), name: say.name, time: say.time }); } finally { voteBusy = false; }
+        voteBusy = true; let poll, done; try { poll = await freshPoll(pid); if (poll && poll.status !== 'closed' && myChoice(pid) !== 'other') done = await castBallot(pid, 'other', { text: say.text.slice(0, 500), name: say.name, time: say.time }); } finally { voteBusy = false; }
         if (!poll) return;
+        if (poll.status === 'closed') { toast('أُغلق هذا التصويت'); return renderVoteModal(); }
         const prevChoice = myChoice(pid);
         if (done === undefined) { toast('سُجّل رأيك الآخر بالفعل في هذا الاستطلاع!'); return; }
         if (done === 'no') { if (voteUp()) renderVoteModal(); return; }
@@ -15358,6 +15354,19 @@ function openFamilyVoteModal() {
       };
     });
 
+    document.querySelectorAll('[data-close-poll]').forEach(btn => btn.onclick = async () => {
+      const pid = btn.dataset.closePoll, cur = readPolls().find(x => x.id === pid), closing = !!cur && cur.status !== 'closed';
+      if (closing && !await confirmDlg('إغلاق التصويت؟ لا يُقبل بعده صوت.')) return;
+      if (!await freshPoll(pid)) return;
+      if (!famDo(() => famEdit(POLLS, pid, x => { x.status = closing ? 'closed' : 'active'; x.endDateText = closing ? 'أُغلق في ' + dayHj(new Date()) : 'مفتوح'; }, allPolls))) return;
+      toast(closing ? '🔒 أُغلق التصويت' : '🔓 فُتح التصويت'); renderVoteModal();
+    });
+    document.querySelectorAll('[data-announce-poll]').forEach(btn => btn.onclick = () => {
+      const poll = readPolls().find(x => x.id === btn.dataset.announcePoll); if (!poll) return;
+      const cnt = tally(poll), lines = pollOpts(poll).map(o => `• ${o.text}: ${cnt[o.id]}`);
+      if (cnt.other) lines.push(`• أخرى: ${cnt.other}`);
+      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(`🗳️ *نتيجة التصويت:* ${poll.title}\n\n${lines.join('\n')}`)}`, '_blank');
+    });
     document.querySelectorAll('[data-edit-poll]').forEach(btn => btn.onclick = () => {
       const poll = allPolls.find(x => x.id === btn.dataset.editPoll); if (!poll) return;
       const seen = JSON.parse(JSON.stringify(poll));
@@ -16364,7 +16373,7 @@ function openFamilyRules() {
   const waBtn = $('#btn-share-charter');
   if (waBtn) {
     waBtn.onclick = () => {
-      let msg = `⚖️ *ميثاق وقواعد أسرة آل مطارد:*\n\n`;
+      let msg = `⚖️ *ميثاق وقواعد أسرة آل مطارد (مسودة):*\n_${T('rulesBannerSub')}_\n\n`;
       FAMILY_RULES.forEach(r => { msg += `${r.num}. *${r.title}*:\n${r.text}\n\n`; });
       msg += `— عبر موقع شجرة آل مطارد:\n${window.location.href}`;
       window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
@@ -18966,7 +18975,7 @@ function openExportTreeMediaModal() {
    والطبقتان بصنف لا بمعرّف، فلا يُغلق شيء؛ والنقر على زر الخروج يوقف مؤقتي الشرائح والساعة ويخرج من ملء الشاشة كالمعتاد.
    (في ملء الشاشة يستهلك المتصفح أول Escape للخروج منه، والثاني يغلق.) */
 addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return; /* fix85: Escape في نافذة فوق الطبقة يغلقها وحدها */
   const x = document.querySelector('.kiosk-overlay #btn-kiosk-exit') || document.querySelector('.kids-overlay #btn-kids-exit');
   if (x) { e.preventDefault(); x.click(); return; }
   /* fix13: قائمة الأقسام (details) لا يغلقها Escape أصلاً — تُغلق إن لم تكن فوقها نافذة */
