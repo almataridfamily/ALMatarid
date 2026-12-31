@@ -24,12 +24,13 @@ const BRANCH = { label: 'فرع تجريبي', root_id: id(2), delegate_id: id(4
 
 /* ---------- الأدوار ورموزها المخترعة ---------- */
 const ROLES = [
-  { key: 'family', ar: 'عائلة', code: 'test-family', bundle: 'family', role: 'family', edit: false },
-  { key: 'user', ar: 'فرد بصلاحيات', code: '31415926', bundle: 'family', role: 'user', edit: true, perms: ['members.edit', 'events.manage', 'fund.details'] },
-  { key: 'reader', ar: 'قارئ فرع', code: 'test-reader', bundle: 'reader', role: 'reader', edit: false },
+  { key: 'family', ar: 'عائلة', code: 'test-family', bundle: 'family', role: 'family', edit: false, events: false },
+  /* بلا SQL 84 لا ينفّذ الخادم تعديل الشجرة ولا المناسبات لحساب فردي، فلا تُعرض أزرارها رغم منحها؛ وتفاصيل الصندوق منفَّذة */
+  { key: 'user', ar: 'فرد بصلاحيات', code: '31415926', bundle: 'family', role: 'user', edit: false, events: false, perms: ['members.edit', 'events.manage', 'fund.details'] },
+  { key: 'reader', ar: 'قارئ فرع', code: 'test-reader', bundle: 'reader', role: 'reader', edit: false, events: false },
   { key: 'branch', ar: 'مسؤول فرع', code: 'test-branch', bundle: 'branch', role: 'branch' },
-  { key: 'editor', ar: 'محرر', code: 'test-editor', bundle: 'editor', role: 'editor', edit: true },
-  { key: 'owner', ar: 'مالك', code: 'test-owner', bundle: 'owner', role: 'owner', edit: true, sizes: ['phone', 'desk'] },
+  { key: 'editor', ar: 'محرر', code: 'test-editor', bundle: 'editor', role: 'editor', edit: true, events: true },
+  { key: 'owner', ar: 'مالك', code: 'test-owner', bundle: 'owner', role: 'owner', edit: true, events: true, sizes: ['phone', 'desk'] },
 ];
 const calls = [];
 function rpc(fn, a) {
@@ -42,6 +43,7 @@ function rpc(fn, a) {
   }
   if (fn === 'app_user_login') return r && r.perms ? { success: true, name: 'فرد تجريبي', title: 'عضو', perms: r.perms, member_id: id(4), token: 't', expires_in: 3600 } : { success: false, message: 'رمز غير صحيح' };
   if (fn === 'get_feature_flags') return { success: true, visible: FEATURES, pinned: [] };
+  if (fn === 'list_suggestions') return { success: true, items: [] };
   return null; // دالة غير موجودة على الخادم — كما تعامل التطبيق مع خادم لم يُشغَّل عليه SQL
 }
 
@@ -129,6 +131,8 @@ try {
     if (!inside) { await p.close(); continue; }
     await sleep(1500); await p.ev(SHUT);
     if (R.edit !== undefined) ok(await p.ev(`!!canTree()`) === R.edit, `${tag}: ${R.edit ? 'يملك' : 'لا يملك'} تعديل الأفراد`);
+    if (R.events !== undefined) ok(await p.ev(`!!canEvents()`) === R.events, `${tag}: ${R.events ? 'يملك' : 'لا يملك'} إدارة المناسبات`);
+    if (R.perms) ok(await p.ev(`hasPerm('fund.details') && !hasPerm('events.manage')`), `${tag}: الصلاحية المنفَّذة تعمل وغير المنفَّذة لا تُعرض`);
     ok(await p.ev(`(()=>{const e=document.querySelector('#m-users');return !e||e.hidden===(S.role!=='owner')})()`), `${tag}: «المستخدمون» للمالك وحده`);
     ok(await p.ev(`document.documentElement.scrollWidth <= innerWidth`), `${tag}: بلا فيض أفقي`);
     const ids = await p.ev(`(()=>{const m=document.querySelector('.more');m.open=true;const out=[...m.querySelectorAll('[id^="m-"]')].filter(e=>!e.hidden&&!e.closest('[hidden]')&&getComputedStyle(e).display!=='none').map(e=>e.id);m.open=false;return out})()`);

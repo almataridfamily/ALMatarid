@@ -15,4 +15,5 @@ jobs:
       # الاختبار يحتاج متصفحاً — الإصدار نفسه الذي جُرّب محلياً
       - run: npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install --with-deps chromium
       - run: node tools/test_closed_access.js
+      - run: node tools/test_roles.mjs
       - run: python3 tools/check_selectors.py

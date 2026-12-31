@@ -2073,6 +2073,8 @@ async function getBundle(code, etag) { /* fix26: S.code لا يتغير إلا �
 /* م-1 (الجولة 11): بوابة 2FA تشمل أيضاً حذف عضو، وتعيين/إلغاء مسؤول فرع،
    ورمز قراءة فرع، وأعلام الميزات، وأمين الأسرة. */
 const _TWOFA_GATED = new Set(['secure_set_access_mode', 'secure_set_women_names_visible', 'secure_set_family_code', 'secure_set_editor_code', 'secure_restore_snapshot', 'secure_set_owner_2fa_pin', 'secure_delete_member', 'secure_set_branch_editor', 'secure_clear_branch_editor', 'secure_set_branch_read_code', 'secure_set_feature_flags', 'secure_send_push', 'secure_set_event_reminder', 'secure_set_family_secretary', 'secure_merge_members', 'secure_list_app_users', 'secure_save_app_user', 'secure_delete_app_user', 'secure_list_women_codes', 'secure_issue_women_code', 'secure_revoke_women_code', 'secure_set_fund_treasurer']);
+/* رمز الرد من الخادم يحكم، ونص الرسالة احتياط لخادم لم يُشغَّل عليه SQL 84 بعد */
+const replyIs = (r, code, text) => { const c = r && (r instanceof Error ? r.reply : r.code); return c ? c === code : text.test((r && r.message) || ''); };
 async function op(name, args, demo) {
   if (CFG.DEMO) { demo(); index(); render(); return { success: true }; }
   const withToken = _TWOFA_GATED.has(name) && _owner2faServerReady;
@@ -2086,7 +2088,7 @@ async function op(name, args, demo) {
     const a = useToken ? { ...args, p_2fa_token: _owner2faToken } : args;
     const r = await rpc(name, a);
     /* ann95: بعض الدوال ترجع {'ok': true} لا {'success': true} (مثل secure_set_member_dates §20) — اقبلها نجاحًا */
-    if (!r.success && !r.ok) throw new Error(r.message || 'تعذر الحفظ');
+    if (!r.success && !r.ok) throw Object.assign(new Error(r.message || 'تعذر الحفظ'), { reply: r.code }); /* fix92: رمز الرد الثابت (البند 48) */
     return r;
   };
   try { return await call(withToken); }
@@ -2636,7 +2638,7 @@ async function delMember(m) {
   if (!await confirmDlg(`حذف «${m.full_name}» نهائياً؟ لا يمكن التراجع، وخذ نسخة احتياطية قبل ذلك.`)) return;
   if (S.role !== 'owner') { /* fix25: طلب العضو وحده أولاً — لا تُحذف زوجاته ثم يرفض الخادم حذفه؛ ويعمل تلقائياً إن سمح به الخادم لاحقاً */
     try { await op('secure_delete_member', { member_id: m.id, passcode: S.code }, () => { S.members = S.members.filter(x => x.id !== m.id); }); $('#profile').close(); if (!CFG.DEMO) await refresh(); toast('🗑 حُذف'); }
-    catch (err) { toast(/صلاحية/.test(err.message || '') ? '🔒 لم يُحذف: الخادم يقبل حذف الأعضاء من المالك وحده — اطلبه من المالك' : err.message); }
+    catch (err) { toast(replyIs(err, 'forbidden', /صلاحية/) ? '🔒 لم يُحذف: الخادم يقبل حذف الأعضاء من المالك وحده — اطلبه من المالك' : err.message); }
     return;
   }
   const del = () => op('secure_delete_member', { member_id: m.id, passcode: S.code }, () => { S.members = S.members.filter(x => x.id !== m.id); S.wives = S.wives.filter(w => w.husband_id !== m.id); });
@@ -2645,7 +2647,7 @@ async function delMember(m) {
     /* fix26: يُطلب حذف الفرد أولاً، ولا تُحذف زوجاته إلا إن كان ارتباطهن هو المانع — كان انقطاعٌ أو رمز منتهٍ يحذف زوجاته ويبقيه */
     try { await del(); }
     catch (e) {
-      if (!/مرتبط/.test(e.message || '')) throw e;
+      if (!replyIs(e, 'linked', /مرتبط/)) throw e;
       for (const w of S.wives.filter(x => x.husband_id === m.id)) { await op('secure_delete_wife', { wife_id: w.id, passcode: S.code }, () => {}); gone++; }
       await del();
     }
@@ -3253,7 +3255,7 @@ async function tryUserLogin(code) {
     if (r && r.success) return r;
     if (r && r.disabled) return { disabled: true };
     /* fix26: رمز العائلة ليس كوداً فردياً — كان كل تحديث للصفحة يُحسب محاولة خاطئة (ثمانٍ تقفل الجهاز)؛ يُتذكر في هذه النافذة فقط */
-    if (r && !/محاولات خاطئة/.test(r.message || '')) try { sessionStorage.setItem('almatarid_not_user', _codeHash(code)); } catch (e) { /* تجاهل */ }
+    if (r && !replyIs(r, 'locked', /محاولات خاطئة/)) try { sessionStorage.setItem('almatarid_not_user', _codeHash(code)); } catch (e) { /* تجاهل */ }
     return null;
   } catch (e) { if (_sql09Missing(e)) return null; throw e; }
 }
@@ -4929,7 +4931,7 @@ async function userRecheck() {
     if (Date.now() - _whoAt < 6e5) return;
     _whoAt = Date.now();
     const r = await rpc('app_user_login', { p_code: S.code });
-    u = r && r.success ? { success: true, active: true, ...r } : r && r.disabled ? { success: true, active: false } : { success: false, locked: /محاولات خاطئة/.test((r && r.message) || '') };
+    u = r && r.success ? { success: true, active: true, ...r } : r && r.disabled ? { success: true, active: false } : { success: false, locked: replyIs(r, 'locked', /محاولات خاطئة/) };
     if (r && r.token) sessionStorage.setItem('almatarid_user_token', r.token);
   }
   if (!u || u.locked || (u.success && typeof u.active !== 'boolean')) return; /* القفل المؤقت أو رد غير مفهوم لا يُخرج أحداً */

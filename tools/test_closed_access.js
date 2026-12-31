@@ -10,7 +10,7 @@ const GOOD = 'good-code-123';
 const MARK = 'علامة-فرد-سري';
 const members = [{ id: 'm1', full_name: MARK, gender: 'male', father_id: null, birth_order: 1, is_alive: true, city: 'علامة-مدينة' }];
 const bundle = role => ({ ok: true, role, members, wives: [], events: [{ id: 'e1', title: 'علامة-مناسبة', event_date: '2030-01-01' }], branches: [] });
-const PUBLIC = ['get_feature_flags', 'get_access_mode']; // لا تحمل بيانات عائلية
+const PUBLIC = ['get_feature_flags', 'get_access_mode', 'app_caps']; // لا تحمل بيانات عائلية (app_caps: أي دوال الخادم موجودة)
 let pass = 0; const bad = [];
 const ok = (c, name, got) => { if (c) { pass++; console.log('  ✅ ' + name); } else { bad.push(name); console.log('  ❌ ' + name + (got === undefined ? '' : ' ← ' + JSON.stringify(got))); } };
 const serve = () => new Promise(res => {
