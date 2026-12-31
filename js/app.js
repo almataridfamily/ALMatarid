@@ -377,6 +377,9 @@ function famEdit(key, id, change, mem) {
   change(cur); famListSave(key, list, mem); return cur;
 }
 const famAdd = (key, item, mem, last) => { const list = famList(key); if (last) list.push(item); else list.unshift(item); famListSave(key, list, mem); return item; };
+const famDel = (key, id, mem) => { const list = famList(key), at = list.findIndex(x => String(x.id) === String(id)); if (at < 0) throw famGone(); list.splice(at, 1); famListSave(key, list, mem); };
+/* fix95: وصف حذف عنصر من قوائم الأقسام لزر النموذج */
+const delOf = (what, key, id, mem, done) => ({ msg: `حذف ${what} نهائياً؟`, run: () => { famDel(key, id, mem); toast('🗑️ حُذف'); done(); } });
 /* زر بلا نموذج: الخطأ يظهر للمستخدم ولا تُقال «تم» كاذبة */
 const famDo = fn => { try { return fn(); } catch (e) { console.warn('[almatarid]', e); toast('⚠️ ' + e.message); return null; } };
 /* حساب الصندوق والمطّلعون وحدة واحدة (بنك باسم وآيبان من جهازين خطأ مالي): إن غيّرهما غيرك يُسأل صاحب التعديل ولا يُستبدل صامتاً */
@@ -2162,7 +2165,19 @@ function withSearch(sel) {
   const inp = document.createElement('input'), wrap = document.createElement('div'); inp.className = 'selfilter'; inp.type = 'search'; inp.placeholder = '🔍 ابحث بالاسم…'; wrap.className = 'selrow';
   sel.before(wrap); wrap.append(inp, sel); bindSelectSearch(sel, inp);
 }
-function openForm(title, fields, onSubmit, okText = 'حفظ') {
+/* fix95 (طلب المالك 31 ديسمبر 2026): «🗑️ حذف» داخل كل نموذج تعديل، للمالك وحده وبتأكيد. del إما { msg, run } يُؤكَّد هنا ثم يُنفَّذ،
+   أو { own } لما له حذف قائم بتأكيده وشروطه (فرد، زوجة، مسؤول فرع). ومن غير المالك لا يظهر له */
+async function formDelete(del) {
+  const run = S.onForm, b = $('#form-del'), mine = () => S.onForm === run && $('#form').open;
+  if (S.role !== 'owner') return;
+  if (del.own) { $('#form').close(); return del.own(); }
+  if (!await confirmDlg(del.msg) || !mine()) return;
+  b.disabled = true;
+  try { await del.run(); if (mine()) $('#form').close(); }
+  catch (err) { const t = err.message || 'تعذر الحذف'; if (mine()) { $('#form-err').textContent = t; $('#form-err').hidden = false; } else toast('⚠️ ' + t); }
+  if (S.onForm === run) b.disabled = false;
+}
+function openForm(title, fields, onSubmit, okText = 'حفظ', del = null) {
   $('#form-title').textContent = title; $('#form-err').hidden = true; S.onForm = onSubmit;
   /* fix26: قيمة محفوظة ليست في القائمة (تصنيف قديم) كان الحفظ بلا تغيير يبدّلها صامتاً بأول خيار */
   fields = fields.map(f => f.type === 'select' && f.val != null && f.val !== '' && !f.opts.some(([v]) => String(v) === String(f.val)) ? { ...f, opts: [...f.opts, [f.val, S.byId.has(f.val) ? S.byId.get(f.val).full_name : /^[0-9a-f-]{20,}$/i.test(f.val) ? 'غير موجود في القائمة' : f.val]] } : f);
@@ -2177,6 +2192,7 @@ function openForm(title, fields, onSubmit, okText = 'حفظ') {
   document.querySelectorAll('#form-fields .dpk').forEach(wireCal);
   pwEyes($('#form-fields'));
   const sb = $('#form-el [type=submit]'); if (sb) { sb.disabled = false; sb.textContent = okText; }
+  const db = $('#form-del'); if (db) { db.hidden = !del || S.role !== 'owner'; db.disabled = false; db.onclick = db.hidden ? null : () => formDelete(del); }
   nameDlg($('#form')); if (!$('#form').open) $('#form').showModal();
   _formWas = null; setTimeout(() => { _formWas = formState(); }, 0); /* بعد ما يعبّئه المستدعي */
 }
@@ -2387,7 +2403,7 @@ function memberForm(m, parentId) {
     { type: 'raw', html: '</div>' },
     f('namepub', 'إظهار الاسم رغم إخفاء أسماء النساء (للإناث)', m?.name_public ? '1' : '0', 'select', { opts: [['0', 'لا'], ['1', 'نعم']] }),
     f('namehid', 'إخفاء الاسم برغبة صاحبة الاسم (للإناث)', m?.name_hidden ? '1' : '0', 'select', { opts: [['0', 'لا'], ['1', 'نعم']] }),
-    ...(rel ? [] : storyF)], d => rel ? addToFamily(fid, d, st) : saveMember(m, fid, d, st));
+    ...(rel ? [] : storyF)], d => rel ? addToFamily(fid, d, st) : saveMember(m, fid, d, st), 'حفظ', m && { own: () => { profile(m.id); verifyOwner2FA(() => delMember(m)); } });
   { const i = $('#form-fields [name=name_en]'); if (i) i.dir = 'ltr'; } /* fix88 */
   /* ann82: تحديث المقابل الميلادي لحظيًا لمنتقيي التاريخ */
   const wireHDate = p => {
@@ -2498,7 +2514,7 @@ function wifeForm(m, existing, back) { /* ann61: existing = تعديل زوجة 
         () => Object.assign(existing, { full_name: name, family_name: fam, member_id: linked?.id || null, name_public: d.namepub === '1', name_hidden: d.namehid === '1' }));
     } else await addWifeRec(husband.id, name, fam, linked?.id || null, d.namepub === '1', d.namehid === '1', d.mstatus);
     if (!CFG.DEMO) await refresh(); profile(back || husband.id);
-  });
+  }, 'حفظ', existing && { own: () => { profile(back || m.id); delWife(existing.id); } });
   /* ann96: حقل الربط يظهر فقط عند اختيار «من نساء الأسرة»؛ fix71: واسم النص فقط لمن هي من خارجها */
   const sync = () => { const link = formEl('mode').value === 'link'; formShow('member', link); formShow('name', !link); };
   formEl('mode').addEventListener('change', sync); sync();
@@ -3535,12 +3551,12 @@ function eventForm(e) {
     await op('secure_save_event', { p_id: e?.id ?? null, p_title: v.title, p_event_date: v.event_date, p_location_name: v.location_name, p_location_url: v.location_url, p_description: v.description, p_doc_code: d.doccode.trim(), p_passcode: S.code },
       () => { if (e) Object.assign(e, v); else S.events.push({ id: 'e' + Date.now(), ...v }); });
     if (!CFG.DEMO) await refresh(); showEvent(); eventsList();
-  });
+  }, 'حفظ', e && { msg: `حذف المناسبة «${e.title}»؟`, run: () => delEventNow(String(e.id)) });
 }
+async function delEventNow(id) { await op('secure_delete_event', { event_id: id, passcode: S.code }, () => { S.events = S.events.filter(x => String(x.id) !== id); }); if (!CFG.DEMO) await refresh(); showEvent(); eventsList(); }
 async function delEvent(id) {
   const e = S.events.find(x => String(x.id) === id); if (!e || !await confirmDlg(`حذف المناسبة «${e.title}»؟`)) return;
-  try { await op('secure_delete_event', { event_id: id, passcode: S.code }, () => { S.events = S.events.filter(x => String(x.id) !== id); }); if (!CFG.DEMO) await refresh(); showEvent(); eventsList(); }
-  catch (err) { toast(err.message); }
+  try { await delEventNow(id); } catch (err) { toast(err.message); }
 }
 const CORR_FIELDS = [['full_name', 'الاسم الكامل'], ['nickname', 'الكنية'], ['gender', 'الجنس'], ['is_alive', 'الحالة'], ['birth_year_text', 'سنة الميلاد'], ['death_year_text', 'سنة الوفاة'], ['city', 'المدينة'], ['phone', 'الهاتف'], ['achievement_badge', 'الشارة'], ['badge_is_job', 'نوع الشارة'], ['birth_order', 'الترتيب بين الأبناء'], ['wife_mother_id', 'الأم'], ['biography_story', 'النبذة']];
 const corrFieldLabel = k => (CORR_FIELDS.find(([v]) => v === k) || [, k])[1];
@@ -4550,7 +4566,7 @@ function branchForm(rootId) {
       const name = S.byId.get(d.delegate)?.full_name, b = S.branches.find(x => x.root_id === rootId);
       if (b) Object.assign(b, { delegate_id: d.delegate, label: name }); else S.branches.push({ root_id: rootId, delegate_id: d.delegate, label: name }); });
     if (!CFG.DEMO) await refresh(); branchesList();
-  });
+  }, 'حفظ', cur && { own: () => { branchesList(); delBranch(rootId); } });
 }
 async function delBranch(root) {
   if (!await confirmDlg(`إلغاء تفويض مسؤول فرع «${S.byId.get(root)?.full_name || ''}»؟ سيفقد دخوله فوراً.`)) return;
@@ -4749,7 +4765,11 @@ function editAnnouncement(a) {
       if (S.thumbCache) S.thumbCache.delete(a.id);
       renderNewsbar(); toast('تم تعديل الإعلان');
     } catch (e) { console.warn('[almatarid]', e); throw new Error('تعذر تعديل الإعلان — ما كتبته باقٍ هنا، حاول مرة أخرى'); } /* fix26: كان النموذج يُغلق فيضيع النص */
-  });
+  }, 'حفظ', { msg: 'حذف هذا الإعلان نهائياً؟', run: async () => { try { await delAnnouncement(a.id); } catch (e) { console.warn('[almatarid]', e); throw new Error('تعذر حذف الإعلان'); } if ($('#btn-edit-ann-detail')) $('#profile').close(); } });
+}
+async function delAnnouncement(id) {
+  if (!CFG.DEMO) { const r = await rpc('secure_delete_announcement', { p_passcode: S.code, p_id: id }); if (!r || !r.ok) throw new Error('delete failed'); }
+  S.ann = (S.ann || []).filter(z => z.id !== id); renderNewsbar(); toast('تم حذف الإعلان');
 }
 function showAnnouncementDetail(a) {
   showInfo(`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><h2>📢 ${esc(a.member_name)}</h2>${annEdit(a) ? '<button type="button" id="btn-edit-ann-detail" style="flex:none">✏️ تعديل</button>' : ''}</div><div class="story">${esc(a.body || '').replace(/\n/g, '<br>')}</div>`);
@@ -4789,10 +4809,7 @@ async function renderNewsbar() {
     e.stopPropagation();
     if (!await confirmDlg('حذف هذا الإعلان نهائياً؟')) return;
     const id = x.dataset.andel;
-    try {
-      if (!CFG.DEMO) { const r = await rpc('secure_delete_announcement', { p_passcode: S.code, p_id: id }); if (!r || !r.ok) throw new Error('delete failed'); }
-      S.ann = (S.ann || []).filter(z => z.id !== id); renderNewsbar(); toast('تم حذف الإعلان');
-    } catch (e) { console.warn('[almatarid]', e); toast('تعذر حذف الإعلان'); }
+    try { await delAnnouncement(id); } catch (e) { console.warn('[almatarid]', e); toast('تعذر حذف الإعلان'); }
   });
   /* ann84: تعديل الإعلان — العام: العنوان + النص؛ البطاقات: الاسم الظاهر (+ نص الشكر إن وُجد) */
   bar.querySelectorAll('[data-anedit]').forEach(x => x.onclick = e => {

@@ -256,6 +256,7 @@ dd{overflow-wrap:anywhere;white-space:normal;overflow:visible;text-overflow:clip
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--red-deep);margin-inline-start:6px;vertical-align:middle}
 .kin b{color:var(--gold)}
 button.danger{background:#7f1d1d;color:#fecaca}
+#form-del{margin-inline-start:auto}
 .x{background:transparent;color:var(--red-soft);padding:0 6px;font-size:.9rem}
 
 /* ---------- 6) الحركة ---------- */

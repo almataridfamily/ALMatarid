@@ -501,7 +501,7 @@ function audioStoryForm(s) {
       await audioLoad();
     }
     toast('✅ عُدّلت القصة'); openAudioStories(s.id, true);
-  });
+  }, 'حفظ', s.srv ? null : { msg: `حذف القصة «${s.title}» نهائياً؟`, run: () => { localAudioStories = localAudioStories.filter(x => x !== s); toast('🗑️ حُذف'); openAudioStories(null, true); } }); /* المحفوظة على الخادم لا دالة حذف لها فيه: تُخفى من خانة «الظهور» */
 }
 async function openAudioStories(selectedStoryId = null, loaded = false) {
   if (!loaded && !CFG.DEMO && S.code && S.role !== 'visitor' && audioSrv !== false) {
@@ -1640,7 +1640,7 @@ function editArchiveItem(item, after) {
     if (photo) archFits(famList('almatarid_archive_items').map(x => x.id === item.id ? { ...x, image_url: photo } : x));
     const cur = famEdit('almatarid_archive_items', item.id, x => { famPatch(x, seen, archValues(d, x)); if (photo) x.image_url = photo; });
     toast('✅ تم تعديل الوثيقة'); if (after) after(cur);
-  });
+  }, 'حفظ', delOf(`الوثيقة «${item.title}»`, 'almatarid_archive_items', item.id, null, () => openFamilyArchive()));
 }
 function openArchiveItemDetail(item) {
   const html = `
@@ -4745,7 +4745,7 @@ function editHelpRequest(id) {
     const list = getHelpRequests(), cur = list.find(x => x.id === id); if (!cur) throw famGone();
     famPatch(cur, req, { title: d.title.trim(), type: d.type, target: d.target.trim() || 'العائلة', desc: d.desc.trim(), requester: d.requester.trim(), status: d.status });
     saveHelpRequests(list); toast('✅ تم تعديل الطلب'); openRelativesHelpBoard();
-  });
+  }, 'حفظ', delOf(`الطلب «${req.title}»`, 'almatarid_help_requests', id, null, openRelativesHelpBoard));
 }
 function openRelativesHelpBoard() {
   const requests = getHelpRequests();
@@ -5064,7 +5064,10 @@ function openMemberPhotoAlbum(memberId, groupBy = 'event') {
         famPatch(x, own, { caption: d.caption.trim(), eventTitle: d.eventTitle.trim() || d.caption.trim(), year: d.year ? +d.year : '' });
         famListSave('almatarid_album_' + memberId, list);
         toast('✅ تم تعديل بيانات الصورة'); openMemberPhotoAlbum(memberId, groupBy);
-      });
+      }, 'حفظ', { msg: 'حذف هذه الصورة من الألبوم نهائياً؟', run: () => { /* الألبوم في ذاكرة الجلسة لا في تخزين الجهاز، فيُقرأ بدالته */
+        const list = albumRead(memberId), at = list.findIndex(y => y.id === own.id); if (at < 0) throw famGone();
+        list.splice(at, 1); famListSave('almatarid_album_' + memberId, list); toast('🗑️ حُذف'); openMemberPhotoAlbum(memberId, groupBy);
+      } });
     };
   });
 
@@ -5824,7 +5827,7 @@ function openCemeteriesModal() {
       openForm('✏️ تعديل موقع المقبرة', cemFields(cem), async d => {
         const v = cemValues(d); famEdit('almatarid_cemeteries', cem.id, x => famPatch(x, cem, v), allCemeteries);
         toast('✅ تم تعديل المقبرة'); renderModal();
-      });
+      }, 'حفظ', delOf(`المقبرة «${cem.name}»`, 'almatarid_cemeteries', cem.id, allCemeteries, renderModal));
     });
     // Add cemetery binding
     const addBtn = $('#btn-add-cemetery');
@@ -6315,7 +6318,7 @@ function openPersonalInvitesModal() {
         { k: 'eventType', label: 'المناسبة أو الغرض', type: 'select', opts: pick(EVENTS, v.eventType), val: v.eventType }], async d => {
         famEdit('almatarid_personal_invites', v.id, x => famPatch(x, v, { guestName: d.guestName.trim(), guestTitle: d.guestTitle, eventType: d.eventType }));
         toast('✅ تم تعديل الدعوة'); renderModal();
-      });
+      }, 'حفظ', delOf(`دعوة «${v.guestName}»`, 'almatarid_personal_invites', v.id, null, renderModal));
     }; });
   }
 
@@ -6528,7 +6531,7 @@ function openFamilyNewsModal(filterCat = 'all') {
         const v = postValues(d, post); famEdit(POSTS, seen.id, p => famPatch(p, seen, v), allPosts);
         sec = v.category === COND ? 'cond' : 'news'; if (sec === 'news' && activeCat !== 'all') activeCat = v.category; /* ما نُقل يُعرض في قسمه الجديد لا يختفي */
         toast(G.edited); renderNewsModal();
-      });
+      }, 'حفظ', { msg: 'حذف هذا المنشور وتعليقاته؟', run: () => { famDel(POSTS, seen.id, allPosts); toast('🗑️ حُذف المنشور'); renderNewsModal(); } });
     });
     // Add new post
     const addBtn = $('#btn-add-fnews');
@@ -6851,7 +6854,7 @@ function openFamilyVoteModal() {
           pollOpts(seen).forEach((o, i) => { const t = (d['opt' + i] || '').trim(), c = pollOpts(p).find(x => x.id === o.id); if (t && t !== o.text && c) c.text = t; });
         }, allPolls);
         toast('✅ تم تعديل الاستطلاع'); renderVoteModal();
-      });
+      }, 'حفظ', { msg: `حذف الاستطلاع «${seen.title}» وأصواته نهائياً؟`, run: async () => { await familyPull('family_polls'); famDel(POLLS, seen.id, allPolls); toast('🗑️ حُذف'); renderVoteModal(); } });
     });
     // Create poll — fix26: نموذج بدل سلسلة أسئلة «إلغاء» أيٍّ منها ينشئ الاستطلاع بخيارات افتراضية
     const createBtn = $('#btn-create-poll');
@@ -7062,7 +7065,7 @@ function openCareersDirectoryModal() {
         const v = careerValues(d);
         if (famList(CAREERS).some(x => x.id === seen.id)) famEdit(CAREERS, seen.id, x => famPatch(x, seen, v)); else if (derived) famAdd(CAREERS, { ...seen, ...v }); else throw famGone();
         loadCareers(); toast('✅ تم تعديل بيانات الدليل'); renderModal();
-      });
+      }, 'حفظ', derived ? null /* مصدرها وظيفة الفرد في سجله */ : { msg: 'حذف هذه البطاقة من دليل المهن؟', run: () => { famDel(CAREERS, seen.id); loadCareers(); toast('🗑️ حُذفت البطاقة'); renderModal(); } });
     });
     document.querySelectorAll('[data-del-career]').forEach(btn => btn.onclick = async () => {
       if (!await confirmDlg('حذف هذه البطاقة من دليل المهن؟')) return;
@@ -7256,7 +7259,7 @@ function openTimeCapsuleModal(activeFilter = 'all') {
       openForm('✏️ تعديل الرسالة الموقوتة', [...capFields(cap), { k: 'status', label: 'الحالة', type: 'select', opts: [['locked', '🔒 مغلقة حتى موعدها'], ['unlocked', '🔓 مفتوحة للجميع']], val: cap.status }], async d => {
         famEdit(CAPS, seen.id, x => famPatch(x, seen, { ...capValues(d), status: d.status }), allCapsules);
         toast('✅ تم تعديل الرسالة'); renderModal();
-      });
+      }, 'حفظ', delOf(`الرسالة «${seen.title}»`, CAPS, seen.id, allCapsules, renderModal));
     });
     // Add new timed capsule — fix26: نموذج بدل ستة أسئلة «إلغاء» أيٍّ منها يحفظ الرسالة ناقصة
     const addBtn = $('#btn-add-capsule');
@@ -7489,7 +7492,7 @@ function openLifeStoryModal(targetMemberId = null) {
         const list = lsReadMilestones(m.id), cur = list.find(x => famItemKey(x) === famItemKey(ms)); if (!cur) throw famGone(); /* fix26: بمفتاحها لا بترتيبها */
         famPatch(cur, ms, msValues(d)); famListSave(MS, list);
         toast('✅ تم تعديل المحطة'); renderModal();
-      });
+      }, 'حفظ', { msg: `حذف المحطة «${ms.title}» نهائياً؟`, run: () => { const list = lsReadMilestones(m.id), at = list.findIndex(x => famItemKey(x) === famItemKey(ms)); if (at < 0) throw famGone(); list.splice(at, 1); famListSave(MS, list); toast('🗑️ حُذف'); renderModal(); } });
     });
     const addBtn = $('#btn-add-milestone');
     if (addBtn) addBtn.onclick = () => openForm('➕ إضافة محطة حياة جديدة', msFields({}), async d => {
@@ -7711,7 +7714,7 @@ function openMemberStoriesModal(filterMemberId = null) {
           const catLabels = { bravery: '⚔️ شجاعة ومروءة', travel: '🐪 رحلات وذكريات', waqf: '🏛️ أوقاف وبناء', generosity: '☕ كرم وضيافة' };
           famEdit(STORIES, story.id, x => famPatch(x, story, { title: (d.title || '').trim(), memberId: m ? m.id : '', memberName: m ? cardLongName(m) : story.memberName, category: d.category, categoryLabel: catLabels[d.category] || story.categoryLabel, era: (d.era || '').trim(), narrator: (d.narrator || '').trim(), body: (d.body || '').trim() }), allStories);
           toast('✅ تم تعديل القصة'); renderModal();
-        });
+        }, 'حفظ', delOf(`القصة «${story.title}»`, STORIES, story.id, allStories, renderModal));
       };
     });
 
@@ -7967,7 +7970,7 @@ function openNotablesBiographies() {
           if (!name) throw new Error(T('bioErrNoName'));
           famEdit(BIOS, bio.id, x => famPatch(x, bio, { memberId: m ? m.id : '', name, title: (d.title || '').trim(), era: (d.era || '').trim(), location: (d.location || '').trim(), achievements: (d.achievements || '').trim(), descendants: (d.descendants || '').trim(), legacy: (d.legacy || '').trim() }), allBios);
           toast('✅ تم تعديل الترجمة'); renderBios();
-        });
+        }, 'حفظ', delOf(`ترجمة «${bio.name}»`, BIOS, bio.id, allBios, renderBios));
       };
     });
 
@@ -8073,6 +8076,8 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
   };
   /* fix26: رد الخادم يستبدل كائنات القوائم والنموذج مفتوح، فكان التعديل يُكتب على نسخة منفصلة ويضيع مع «✅ تم» — يُطلب السجل الحالي عند الحفظ */
   const fresh = (list, seen) => { const h = famHash(seen), k = famItemKey(seen), y = list.find(x => famHash(x) === h) || list.find(x => famItemKey(x) === k && (x.status || 'current') === (seen.status || 'current')); if (!y) throw famGone(); return y; };
+  /* fix95: حذف سجل من المجلس من داخل نموذجه — القائمة تُقرأ وقت الحذف لأن رد الخادم يستبدلها */
+  const councilDel = (msg, list, seen, save) => ({ msg, run: () => { const l = list(); l.splice(l.indexOf(fresh(l, seen)), 1); save(); toast('🗑️ حُذف'); renderModal(); } });
   function pushCouncil(kind) { pushCouncilKind(kind, councilPayload(kind), openSig[kind], councilApplied); }
   councilLoad(councilApplied);
   const canManageComm = () => isStaff() || ['council.decisions', 'council.members', 'council.offices'].some(hasPerm);
@@ -8154,7 +8159,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
       if (r) famPatch(fresh(allDecrees, seen), seen, next);
       else allDecrees.push({ id: 'reg-u' + Date.now(), type: 'reg', number: '', statusLabel: '', signatories: '', span: '', ...next });
       sumSaved();
-    });
+    }, 'حفظ', r && councilDel('حذف هذا البند من ملخص قرارات المجلس نهائياً؟', () => allDecrees, seen, saveDecrees));
   }
   function sumCycleForm(c) {
     const seen = { ...c };
@@ -8167,7 +8172,12 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
       const notes = (d.notes || '').split('\n').map(s => s.trim()).filter(Boolean).map(s => { const cat = SUM_CATS.find(k => s.startsWith(k + ':')); return cat ? { category: cat, text: s.slice(cat.length + 1).trim() } : { category: '', text: s }; });
       famPatch(fresh(allDecrees, seen), seen, { title: (d.title || '').trim(), summary: (d.summary || '').trim(), notes, note: (d.note || '').trim() });
       sumSaved();
-    });
+    }, 'حفظ', { msg: `حذف دورة «${c.title}» نهائياً؟`, run: () => {
+      const n = allDecrees.filter(d => d.type === 'reg' && +d.cycle === +c.cycle).length;
+      if (n) throw new Error(`لا يمكن حذف دورة فيها بنود (${n}) — احذفها أو انقلها إلى دورة أخرى أولاً`);
+      if (allDecrees.filter(d => d.type === 'cycle').length < 2) throw new Error('لا يمكن حذف الدورة الأخيرة — كل بند يُضاف إلى دورة، فعدّل بياناتها بدل حذفها');
+      councilDel('', () => allDecrees, seen, saveDecrees).run();
+    } });
   }
   function bindSummary() {
     const add = $('#csum-add'); if (add) add.onclick = () => sumForm(null);
@@ -8514,7 +8524,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
           famPatch(fresh(allDecrees, seen), seen, { status: st[0], statusLabel: st[1], number: (d.number || '').trim(), title: (d.title || '').trim(), category: d.category, dateText: (d.dateText || '').trim(), summary: (d.summary || '').trim(), signatories: (d.signatories || '').trim() || 'مجلس الأسرة' });
           saveDecrees();
           toast('✅ تم تعديل قرار المجلس'); renderModal();
-        });
+        }, 'حفظ', councilDel(`حذف القرار «${dec.title}» نهائياً؟`, () => allDecrees, seen, saveDecrees));
       };
     });
 
@@ -8533,7 +8543,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
         ], async d => {
           inOrder(d); famPatch(fresh(allMembers, seen), seen, { role: (d.role || '').trim(), branch: (d.branch || '').trim(), term: (d.term || '').trim(), startDate: (d.startDate || '').trim(), endDate: (d.endDate || '').trim() });
           saveMembers(); toast('✅ تم تعديل عضو المجلس'); renderModal();
-        });
+        }, 'حفظ', councilDel(`حذف سجل «${m.name}» من أعضاء المجلس نهائياً؟`, () => allMembers, seen, saveMembers));
       };
     });
 
@@ -8552,7 +8562,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
         ], async d => {
           inOrder(d); famPatch(fresh(allOffices, seen), seen, { holderName: (d.holderName || '').trim(), holderMemberId: d.holderMemberId || '', term: (d.term || '').trim(), startDate: (d.startDate || '').trim(), endDate: (d.endDate || '').trim() });
           saveOffices(); toast('✅ تم تعديل بيانات المنصب'); renderModal();
-        });
+        }, 'حفظ', councilDel(`حذف سجل «${o.holderName}» من منصب ${o.office} نهائياً؟`, () => allOffices, seen, saveOffices));
       };
     });
 
@@ -8672,7 +8682,12 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
         ], async d => {
           commData.meta[c.key] = famPatch({ ...(commData.meta[c.key] || {}) }, meta, { tasks: (d.tasks || '').trim(), formedDate: (d.formedDate || '').trim(), status: d.status });
           saveCommittees(); toast('✅ حُفظت بيانات ' + c.name); renderModal();
-        });
+        }, 'حفظ', commData.custom.some(x => x.key === c.key) ? { msg: `حذف «${c.name}» نهائياً؟`, run: () => { /* اللجان الأساسية جزء من الموقع: تُخفى ولا تُحذف */
+          const n = commData.members.filter(x => x.committee === c.key).length;
+          if (n) throw new Error(`لا يمكن حذف لجنة فيها سجلات أعضاء (${n}) — احذفها أولاً`);
+          const at = commData.custom.findIndex(x => x.key === c.key); if (at < 0) throw famGone();
+          commData.custom.splice(at, 1); delete commData.meta[c.key]; saveCommittees(); toast('🗑️ حُذف'); renderModal();
+        } } : null);
       };
     });
     document.querySelectorAll('[data-comm-editmem]').forEach(btn => {
@@ -8690,7 +8705,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
           if (d.role === 'رئيس اللجنة' && cur.status !== 'former' && pres && pres !== cur) throw new Error('للجنة رئيس حالي: ' + pres.name + ' — استخدم زر «تغيير الرئيس»'); /* fix26: رئيسان كان أحدهما يختفي من الصفحة */
           famPatch(cur, seen, { role: d.role, term: (d.term || '').trim(), startDate: (d.startDate || '').trim(), endDate: (d.endDate || '').trim() });
           saveCommittees(); toast('✅ تم تعديل عضو اللجنة'); renderModal();
-        });
+        }, 'حفظ', councilDel(`حذف سجل «${m.name}» من اللجنة نهائياً؟`, () => commData.members, seen, saveCommittees));
       };
     });
     document.querySelectorAll('[data-comm-end]').forEach(btn => {
