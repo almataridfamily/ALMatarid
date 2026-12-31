@@ -251,7 +251,7 @@ async function fundCtlLoad() {
 }
 const familyFamilyKind = kind => ['family_posts', 'family_polls', 'help_requests', 'personal_invites'].includes(kind) || kind.startsWith('rsvp:');
 const familyBase = {}, familyMem = new Map(); /* familyMem: نسخ الخادم التي لا تُخزَّن على الجهاز (الألبومات) */
-let familyV2 = null, familyMergeRpc = null, familyChain = Promise.resolve(), familyLastErr = '';
+let familyV2 = null, familyMergeRpc = null, familyChain = Promise.resolve(), familyLastErr = '', familyDenied = false;
 const SYNC_PENDING = 'almatarid_sync_pending', SP = 'almatarid_sp:', PK = 'almatarid_pk:';
 const famItemKey = x => x && typeof x === 'object' && !Array.isArray(x) ? (x.id != null ? 'i:' + x.id : x.key != null ? 'k:' + x.key : x.name != null ? 'n:' + String(x.name).trim() : 'j:' + JSON.stringify(x)) : 'v:' + JSON.stringify(x);
 const famKeyObj = k => k[0] === 'i' ? { id: k.slice(2) } : k[0] === 'k' ? { key: k.slice(2) } : k[0] === 'n' ? { name: k.slice(2) } : JSON.parse(k.slice(2));
@@ -567,7 +567,7 @@ function familyWriteLocal(kind, items) {
 /* قراءة قسم: المحلي (عليه تعديل) ثم نسخة الخادم في الذاكرة */
 const familyRead = (lsKey, dflt) => { try { const v = localStorage.getItem(lsKey); if (v != null) return JSON.parse(v); } catch (e) { console.warn('[almatarid]', e); } const kind = familyKindOf(lsKey); return kind && familyMem.has(kind) ? familyMem.get(kind) : dflt; };
 async function familySaveMerged(kind, baseSig, items) {
-  familyLastErr = '';
+  familyLastErr = ''; familyDenied = false;
   /* صلاحيات المستخدم الفردي تُطبَّق بعد التحميل — حتى ذلك الحين الخادم وحده يحكم */
   const userPending = S.role === 'family' && !!sessionStorage.getItem('almatarid_user_token');
   if (FAMILY_PRIVATE.has(kind) && !userPending && !familyPrivateWriteOk(kind)) { familyLastErr = 'حساب الصندوق للمالك وأمين الصندوق وصاحب الصلاحية'; return null; }
@@ -577,7 +577,7 @@ async function familySaveMerged(kind, baseSig, items) {
     try {
       const w = await rpc('secure_merge_family_state', { p_passcode: S.code, p_kind: kind, p_put: d.put, p_put_front: d.putFront, p_delete: d.del });
       familyMergeRpc = true;
-      if (!w || w.success === false) { familyLastErr = (w && w.message) || ''; return null; }
+      if (!w || w.success === false) { familyLastErr = (w && w.message) || ''; familyDenied = !!w && w.code === 'forbidden'; return null; }
       return Array.isArray(w.items) ? w.items : famApply([], d);
     } catch (e) { if (!_sql09Missing(e)) throw e; familyMergeRpc = false; }
   }
@@ -606,12 +606,28 @@ function familyFlush(kind, quiet) {
     let items; try { items = JSON.parse(localStorage.getItem(k)); } catch (e) { return false; }
     if (items == null) { spSet(id, null); return true; } /* fix26: مُسحت نسخة القسم من الجهاز (خروج نافذة أخرى) — لا شيء يُرسل، ولا يُمحى الخادم */
     let merged;
-    try { merged = await familySaveMerged(kind, pd.base, items); } catch (e) { console.warn('[almatarid]', e); merged = null; familyLastErr = ''; }
+    try {
+      merged = await familySaveMerged(kind, pd.base, items);
+      if (merged == null && familyDenied) merged = await familySaveMerged(kind, pd.base, items); /* fix84: قد يكون سباقاً مع كتابة غيرك: تُعاد مرة فوق أحدث نسخة */
+      if (merged == null && familyDenied) return await familyDrop(kind, pd, items, quiet);
+    } catch (e) { console.warn('[almatarid]', e); merged = null; familyLastErr = ''; }
     if (merged == null) { if (!quiet) syncFailToast(); return false; }
     familyBase[kind] = famSig(merged); famVerify(kind, pd.base && pd.base.fl, merged);
     if (syncDone(id, pd, famSent(famSig(items), k, x => famTouched(items, x)))) familyWriteLocal(kind, merged); /* لا يُكتب فوق تعديل أحدث أثناء الإرسال */
     return true;
   });
+}
+/* fix84: تعديل يمنعه الخادم (على ما أضافه غيرك) لا يبقى معلقاً ليُعاد بلا نهاية: ما أضفته أنت جديداً يُرسل وحده، وتعود نسخة الخادم */
+async function familyDrop(kind, pd, items, quiet) {
+  const why = familyLastErr, r = await familyFetch(kind), srv = r && r.state ? r.state[kind] : null, now2 = spGet('f:' + kind);
+  if (!Array.isArray(srv) || (now2 && now2.v !== pd.v)) return false; /* تعذر الجلب أو عُدّل ثانية: يُعاد لاحقاً */
+  const known = new Set([...srv.map(famItemKey), ...((pd.base && pd.base.a) || []).map(([k]) => k)]);
+  const fresh = (Array.isArray(items) ? items : []).filter(x => !known.has(famItemKey(x)));
+  let now = srv;
+  if (fresh.length) { const w = await rpc('secure_merge_family_state', { p_passcode: S.code, p_kind: kind, p_put: [], p_put_front: fresh, p_delete: [] }); if (w && Array.isArray(w.items)) now = w.items; }
+  spSet('f:' + kind, null); familyBase[kind] = famSig(now); familyWriteLocal(kind, now);
+  if (!quiet) toast('⚠️ ' + why);
+  return false;
 }
 function pushFamily(kind, items, prev) {
   if (CFG.DEMO || !S.code || familySuppress) return;
@@ -868,7 +884,7 @@ async function load(code) {
   const keepUser = S.role === 'user' && (code || '') === S.code; /* fix17: إعادة التحميل بالكود نفسه (بوابة النساء) لا تُسقط هوية المستخدم الفردي — كالتحديث الصامت */
   if (CFG.DEMO) { b = { ok: true, role: 'visitor', members: demo(), wives: [] }; }
   else {
-    try { b = await getBundle(code); }
+    try { await openPrime(code); b = await getBundle(code); }
     catch (e) {
       /* ع-2 (الجولة 11): الكاش احتياط لانقطاع الشبكة فقط — رفض الخادم
          (رمز خاطئ/قفل/انتهاء جلسة) لا يعرض الكاش أبداً، وإلا رأى الداخل
@@ -943,6 +959,7 @@ fzApply(fzGet());
 function showGate(msg) {
 $('#gate-err').hidden = !msg; $('#gate-err').textContent = msg || '';
   $('#code').value = ''; if (!$('#gate').open) $('#gate').showModal(); $('#code').focus(); /* fix26: فتح المفتوح كان يرمي خطأً فتظهر «تعذر الاتصال» بدل السبب */
+  capsPeek();
 }
 $('#gate-form').addEventListener('submit', async e => {
   e.preventDefault();
@@ -1983,7 +2000,7 @@ function profile(id) {
     ${m.achievement_badge ? (m.badge_is_job ? `<p class="sub">الوظيفة: ${esc(m.achievement_badge)}</p>` : `<p><span class="bd">${esc(m.achievement_badge)}</span></p>`) : ''}${officeBadgeHtml(m) ? `<p>${officeBadgeHtml(m)}</p>` : ''}
     <dl>${row(father && isFemale(father) ? 'الأم' : 'الأب', father ? esc(father.full_name) : '')}${row('الأم', mother ? (isVisitor ? 'محمية 🔒' : esc(mother.full_name)) : '')}
       ${row(hub && hub.marriage_status === 'divorced' ? 'زوج سابق' : 'الزوج', husband ? esc(husband.full_name) + (canMember(husband) ? ` <button class="x" data-we="${esc(hub.id)}" aria-label="تعديل بيانات الزواج">✏️</button>` : '') : '')}${lh ? '' : row('الزوج', outH ? esc(outH) + ' · من خارج الأسرة' + (canMember(m) ? ' <button class="x" data-act="edit" aria-label="تعديل الزوج في النبذة">✏️</button>' : '') : '')}
-      ${row('الزوجات', wives.map(w => { const wkids = S.members.filter(x => x.wife_mother_id === w.id); const div = w.marriage_status === 'divorced'; return esc(w.full_name) + (w.family_name ? ' (' + esc(w.family_name) + ')' : '') + (div ? ' · <b>زوجة سابقة</b>' : '') + (wkids.length ? ' · أبناؤها: ' + wkids.map(k => esc(k.full_name)).join('، ') : '') + (w.member_id ? ' · من الأسرة' + (S.byId.get(w.member_id)?.name_masked ? '' : ' <button class="x" data-so="' + esc(w.member_id) + '">ملفها</button>') : '') + (canMember(m) ? `<button class="x" data-we="${esc(w.id)}" aria-label="تعديل بيانات الزوجة">✏️</button><button class="x" data-ws="${esc(w.id)}" data-wst="${div ? 'current' : 'divorced'}">${div ? '↩ إعادة كزوجة حالية' : '💔 إنهاء الزواج (طلاق)'}</button><button class="x" data-wd="${esc(w.id)}" aria-label="حذف زوجة">✕</button>` : ''); }).join('، ') + (noMotherKids.length && wives.length ? ' · أبناء بلا أم مسجلة: ' + noMotherKids.map(k => esc(k.full_name)).join('، ') : ''))}
+      ${row('الزوجات', wives.map(w => { const wkids = S.members.filter(x => x.wife_mother_id === w.id); const div = w.marriage_status === 'divorced'; return esc(w.full_name) + (w.family_name ? ' (' + esc(w.family_name) + ')' : '') + (div ? ' · <b>زوجة سابقة</b>' : '') + (wkids.length ? ' · أبناؤها: ' + wkids.map(k => esc(k.full_name)).join('، ') : '') + (w.member_id ? ' · من الأسرة' + (S.byId.get(w.member_id)?.name_masked ? '' : ' <button class="x" data-so="' + esc(w.member_id) + '">ملفها</button>') : '') + (canMember(m) ? `<button class="x" data-we="${esc(w.id)}" aria-label="تعديل بيانات الزوجة">✏️</button><button class="x" data-ws="${esc(w.id)}" data-wst="${div ? 'current' : 'divorced'}">${div ? '↩ إعادة كزوجة حالية' : '💔 إنهاء الزواج (طلاق)'}</button>${isStaff() || S.role === 'branch' ? `<button class="x" data-wd="${esc(w.id)}" aria-label="حذف زوجة">✕</button>` : ''}` : ''); }).join('، ') + (noMotherKids.length && wives.length ? ' · أبناء بلا أم مسجلة: ' + noMotherKids.map(k => esc(k.full_name)).join('، ') : ''))}
       ${row('مسؤول الفرع', esc(delegateName(S.branches.find(x => x.root_id === m.id))))}${row('الأبناء', (S.kids.get(m.id) || []).length ? (S.kids.get(m.id).length + ': ' + S.kids.get(m.id).map(k => k.name_masked ? esc(k.full_name) : '<button class="x" data-so="' + esc(k.id) + '">' + esc(k.full_name) + '</button>').join('، ')) : '')}${row('الميلاد', esc(born))}${row('الوفاة', esc(died))}${lh ? '' : row('المدينة', esc(cityOf(m)))}${featOn('photo-album') ? row('ألبوم الصور', `<span style="display:inline-flex;align-items:center;gap:6px"><span>${tagCountText(id) || 'صور ومناسبات'}</span><button type="button" class="x" data-act="open-album" style="color:var(--gold);font-weight:700">🖼️ فتح الألبوم ←</button></span>`) : ''}${row('المشاركات', partText(id))}
       ${row('الهاتف', phoneText)}</dl>
     ${!lh && m.audio_url ? `<audio controls preload="none" src="${esc(m.audio_url)}" style="width:100%"></audio>` : ''}
@@ -2232,12 +2249,25 @@ async function saveMemberData(m, over, fresh) {
   const cur = (fresh || await freshMembers()).get(m.id);
   if (!cur) throw new Error('هذا الفرد لم يعد موجوداً — حُذف من جهاز آخر');
   const v = { ...memberFields(cur), ...over }, has = ks => ks.some(k => k in over), demo = () => Object.assign(S.byId.get(m.id) || m, over);
-  if (has(MEMBER_BASE)) {
-    if (!fresh) await memberGuard([{ cur, over }]);
-    await op('secure_save_member', { p_id: m.id, p_full_name: v.full_name, p_nickname: v.nickname, p_gender: v.gender, p_father_id: cur.father_id, p_wife_mother_id: v.wife_mother_id, p_birth_order: v.birth_order, p_phone: v.phone, p_is_alive: v.is_alive, p_birth_year_text: v.birth_year_text, p_death_year_text: v.death_year_text, p_biography_story: v.biography_story, p_passcode: S.code }, demo);
+  if (has(MEMBER_BASE) && !fresh) await memberGuard([{ cur, over }]);
+  const base = has(MEMBER_BASE) ? { full_name: v.full_name, nickname: v.nickname, gender: v.gender, father_id: cur.father_id, wife_mother_id: v.wife_mother_id, birth_order: v.birth_order, phone: v.phone, is_alive: v.is_alive, birth_year_text: v.birth_year_text, death_year_text: v.death_year_text, biography_story: v.biography_story } : null;
+  const extras = has(MEMBER_EXTRA) ? { city: v.city, achievement_badge: v.achievement_badge, badge_is_job: v.badge_is_job, audio_url: v.audio_url, name_public: v.name_public, name_hidden: v.name_hidden } : null;
+  const dates = has(['birth_date', 'death_date']) ? { birth_date: v.birth_date, death_date: v.death_date } : null;
+  await writeMember(m.id, base, extras, dates, demo, demo);
+}
+/* fix84: الحقول كلها في نداء واحد ومعاملة واحدة حين يعلنه الخادم: كانت ثلاثة نداءات ينجح بعضها ويفشل بعضها */
+async function writeMember(id, base, extras, dates, demoBase, demoRest, st) {
+  if (!CFG.DEMO && S.caps && S.caps.save_all) {
+    try { const r = await op('secure_save_member_all', { p_passcode: S.code, p_id: id, p_base: base, p_extras: extras, p_dates: dates }, demoBase); if (st) st.id = r.id ?? id; return r.id ?? id; }
+    catch (e) { if (!_fnMissing(e)) throw e; capsDrop(); }
   }
-  if (has(MEMBER_EXTRA)) await op('secure_update_member_extras', { p_id: m.id, p_city: v.city, p_achievement_badge: v.achievement_badge, p_badge_is_job: v.badge_is_job, p_audio_url: v.audio_url, p_name_public: v.name_public, p_name_hidden: v.name_hidden, p_passcode: S.code }, demo);
-  if (has(['birth_date', 'death_date'])) await op('secure_set_member_dates', { p_passcode: S.code, p_id: m.id, p_birth_date: v.birth_date, p_death_date: v.death_date }, demo);
+  if (base) {
+    const r = await op('secure_save_member', { p_id: id, p_full_name: base.full_name, p_nickname: base.nickname, p_gender: base.gender, p_father_id: base.father_id, p_wife_mother_id: base.wife_mother_id, p_birth_order: base.birth_order, p_phone: base.phone, p_is_alive: base.is_alive, p_birth_year_text: base.birth_year_text, p_death_year_text: base.death_year_text, p_biography_story: base.biography_story, p_passcode: S.code }, demoBase);
+    id = r.id ?? (st && st.id) ?? id; if (st) st.id = id; /* انقطاع بعدها: «حفظ» ثانية تكمل السجل ولا تنشئ عضواً مكرراً */
+  }
+  if (extras) await op('secure_update_member_extras', { p_id: id, p_city: extras.city, p_achievement_badge: extras.achievement_badge, p_badge_is_job: extras.badge_is_job, p_audio_url: extras.audio_url, p_name_public: extras.name_public, p_name_hidden: extras.name_hidden, p_passcode: S.code }, demoRest);
+  if (dates) await op('secure_set_member_dates', { p_passcode: S.code, p_id: id, p_birth_date: dates.birth_date, p_death_date: dates.death_date }, demoRest);
+  return id;
 }
 /* السنة النصية: ما كتبه في «التقريبي» أولاً، ثم سنة المنتقي إن غيّرها — كان النص القديم المعبّأ يغلب التاريخ الجديد، ومسحه لا يُحفظ */
 function yearText(approx, y, oldTxt, oldIso) {
@@ -2279,13 +2309,11 @@ async function saveMember(m, fid, d, st = {}) {
     if (Object.keys(over).length) await saveMemberData(m, over);
   } else {
     /* fix26: st.id = سجل أُنشئ ثم انقطع الاتصال قبل بقية حقوله — «حفظ» ثانية تكمله ولا تنشئ عضواً مكرراً */
-    const r = await op('secure_save_member', { p_id: st.id ?? null, p_full_name: v.full_name, p_nickname: v.nickname, p_gender: v.gender, p_father_id: fid,
-      p_wife_mother_id: v.wife_mother_id, p_birth_order: v.birth_order, p_phone: v.phone, p_is_alive: v.is_alive, p_birth_year_text: v.birth_year_text,
-      p_death_year_text: v.death_year_text, p_biography_story: v.biography_story, p_passcode: S.code },
-      () => S.members.push({ id: st.id = 'n' + Date.now(), father_id: fid, audio_url: null, created_at: Date.now(), ...v }));
-    id = st.id = r.id ?? st.id;
-    if (MEMBER_EXTRA.some(k => v[k])) await op('secure_update_member_extras', { p_id: id, p_city: v.city, p_achievement_badge: v.achievement_badge, p_badge_is_job: v.badge_is_job, p_audio_url: null, p_name_public: v.name_public, p_name_hidden: v.name_hidden, p_passcode: S.code }, () => {});
-    if (birthD || deathD) await op('secure_set_member_dates', { p_passcode: S.code, p_id: id, p_birth_date: birthD, p_death_date: deathD }, () => {});
+    const base = { full_name: v.full_name, nickname: v.nickname, gender: v.gender, father_id: fid, wife_mother_id: v.wife_mother_id, birth_order: v.birth_order, phone: v.phone, is_alive: v.is_alive,
+      birth_year_text: v.birth_year_text, death_year_text: v.death_year_text, biography_story: v.biography_story };
+    const extras = MEMBER_EXTRA.some(k => v[k]) ? { city: v.city, achievement_badge: v.achievement_badge, badge_is_job: v.badge_is_job, audio_url: null, name_public: v.name_public, name_hidden: v.name_hidden } : null;
+    id = await writeMember(st.id ?? null, base, extras, birthD || deathD ? { birth_date: birthD, death_date: deathD } : null,
+      () => S.members.push({ id: st.id = 'n' + Date.now(), father_id: fid, audio_url: null, created_at: Date.now(), ...v }), () => {}, st);
   }
   if (fid) S.open.add(fid);
   if (!CFG.DEMO) await refresh(); else render();
@@ -2669,6 +2697,8 @@ async function collectBackup(say) {
   await get('حضور المناسبات', 'event_attendees', async () => okItems(await rpc('get_event_attendees', { p_code: S.code, p_event_id: null })));
   await get('أسماء من في الصور', 'photo_tags', async () => okItems(await rpc('get_photo_tags', { p_code: S.code, p_event_id: null })));
   await get('إعدادات الأقسام', 'feature_flags', async () => { const r = await rpc('get_feature_flags', {}); return r && r.success ? { visible: r.visible, pinned: r.pinned } : null; });
+  if (S.role === 'owner' && S.caps && S.caps.export) await get('نسخة القاعدة للاستعادة', 'database', async () => { const r = await rpc('secure_export_data', { p_passcode: S.code, p_2fa_token: _owner2faToken }, 90000); return r && r.success ? r.data : null; });
+  if (out.database && (out.database.member_photos || []).length >= (out.member_photos || []).length) delete out.member_photos; /* الصور فيها أصلاً، فلا تُكتب مرتين */
   if (S.role === 'owner') {
     await get('الاقتراحات', 'suggestions', async () => okItems(await rpc('list_suggestions', { p_passcode: S.code })));
     await get('المستخدمون (بلا رموزهم)', 'app_users', async () => okItems(await rpc('secure_list_app_users', { p_passcode: S.code })));
@@ -2693,9 +2723,11 @@ async function decryptBackup(buf, pw) {
   let raw; try { raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: _unb64(h.iv) }, await bkKey(pw, _unb64(h.salt), h.it, 'decrypt'), u.subarray(nl + 1))); } catch (e) { throw new Error('كلمة السر غير صحيحة، أو الملف تالف'); }
   return JSON.parse(new TextDecoder().decode(h.z ? await bkZip(raw, 'd') : raw));
 }
-function openExternalBackup() {
+function openExternalBackup(verified) {
   /* الجولة 13 (ب): للمالك ومن له صلاحية التصدير */
   const may = S.role === 'owner' || hasPerm('backup.export'), old = hasOldCopies() ? oldLocalBackups() : [];
+  /* fix84: نسخة القاعدة الكاملة التي تصلح للاستعادة يلزمها رمز التحقق */
+  if (!verified && !CFG.DEMO && S.role === 'owner' && S.caps && S.caps.export && !_owner2faTokenFresh()) return verifyOwner2FA(() => openExternalBackup(true));
   $('.more').open = false;
   if (!may && !old.length) { toast('تصدير النسخة الاحتياطية متاح للمالك ومن له صلاحية التصدير فقط'); return; }
   const last = +localStorage.getItem('almatarid_export_at') || 0;
@@ -2741,7 +2773,7 @@ function openExternalBackup() {
     box.textContent = '⏳ أفتح الملف…';
     try {
       const o = await decryptBackup(await f.arrayBuffer(), $('#bx-pf').value), n = x => Array.isArray(x) ? x.length : 0;
-      box.innerHTML = `<div class="backup-item"><div><b>✅ الملف سليم</b><div class="backup-meta">تاريخه: ${esc(o.exported_at ? dayBoth(o.exported_at) : 'غير مكتوب')}<br>الأفراد ${n(o.members)} · الزوجات ${n(o.wives)} · المناسبات ${n(o.events)} · صور الأفراد ${n(o.member_photos)} · ملفات المناسبات ${n(o.event_media)}</div></div></div>`;
+      box.innerHTML = `<div class="backup-item"><div><b>✅ الملف سليم</b><div class="backup-meta">تاريخه: ${esc(o.exported_at ? dayBoth(o.exported_at) : 'غير مكتوب')}<br>الأفراد ${n(o.members)} · الزوجات ${n(o.wives)} · المناسبات ${n(o.events)} · صور الأفراد ${n(o.member_photos || (o.database && o.database.member_photos))} · ملفات المناسبات ${n(o.event_media)}${o.database ? '<br>✅ فيه نسخة القاعدة الكاملة للاستعادة' : ''}</div></div></div>`;
     } catch (e) { box.textContent = '⚠️ ' + e.message; }
   };
 }
@@ -3137,9 +3169,29 @@ function hasPerm(k) {
 /* ما يعلنه الخادم من قدرات: يُقرأ من آخر جواب محفوظ، ويُراجع بعد الدخول مرة في الجلسة (والمالك كل دخول) */
 const CAPS_KEY = 'almatarid_caps';
 const capsRead = () => { try { const c = JSON.parse(localStorage.getItem(CAPS_KEY) || 'null'); return c && typeof c === 'object' ? c : null; } catch (e) { return null; } };
+const capsSave = c => { S.caps = c; try { localStorage.setItem(CAPS_KEY, JSON.stringify(c)); } catch (e) { /* تجاهل */ } };
+const capsDrop = () => capsSave({ v: 0, at: Date.now() });
+/* fix84: القدرات تُقرأ عند عرض البوابة (بلا رمز) ليُستعمل النداء الواحد من أول دخول */
+let _capsPeeked = false;
+async function capsPeek() {
+  if (CFG.DEMO || _capsPeeked || (capsRead() || {}).open) return; _capsPeeked = true;
+  try { const c = await rpc('app_caps', {}); if (c && c.v) capsSave({ ...c, at: Date.now() }); } catch (e) { /* الخادم لم يُحدَّث بعد */ }
+}
+/* fix84: دخول بنداء واحد حين يعلنه الخادم، والرمز يُفحص فيه مرة واحدة */
+async function openPrime(code) {
+  if (!code || !(S.caps || capsRead() || {}).open) return;
+  const a = bundleArgs(code); let r;
+  try { r = await rpc('app_open', a); }
+  catch (e) { if (/تعذر الاتصال|انتهت مهلة/.test(e.message || '')) throw e; if (_fnMissing(e)) capsDrop(); return; }
+  if (!r || !r.calls) return;
+  devSet(r.device);
+  rpcPrime({ get_bundle: a, get_family_state_v2: { p_passcode: code, p_kind: null }, get_council_state: { p_passcode: code }, get_announcements: { p_code: code },
+    get_feature_flags: {}, app_caps: {}, list_suggestions: { p_passcode: code }, app_user_login: { p_code: code } }, r.calls);
+}
 async function capsCheck() {
   if (CFG.DEMO || !S.code) return;
-  const old = capsRead(); if (old && S.role !== 'owner' && Date.now() - (old.at || 0) < 864e5) return;
+  const old = capsRead();
+  if (old && old.device && !devGet()) rpc('app_device', { p_code: S.code }).then(r => devSet(r && r.token)).catch(() => {}); if (old && S.role !== 'owner' && Date.now() - (old.at || 0) < 864e5) return;
   let c = { v: 0 };
   try { c = (await rpc('app_caps', {})) || c; } catch (e) { if (!_fnMissing(e)) return; }
   const same = JSON.stringify([c.v, c.perms, c.open]) === JSON.stringify([(S.caps || { v: 0 }).v, (S.caps || {}).perms, (S.caps || {}).open]);
@@ -3201,6 +3253,7 @@ function applyUserSession(u, code) {
   S.code = code;
   if (u.token) sessionStorage.setItem('almatarid_user_token', u.token);
   applyRole(); render(); renderNewsbar(); /* fix26: شريط الإعلانات رُسم قبل معرفة الصلاحية فلا يظهر ✏️ لصاحبها */
+  inboxBadge();
 }
 
 async function openUsersPanel() {
@@ -3393,7 +3446,7 @@ function eventsList() {
           ${canEvents() ? `
             <button type="button" class="ev-btn" data-ee="${esc(e.id)}" style="background:transparent;border:1px solid var(--line);color:var(--txt)">✏️ تعديل</button>
           ` : ''}
-          ${canEvents() ? `
+          ${isStaff() ? `
             <button type="button" class="ev-btn" data-ed="${esc(e.id)}" style="background:transparent;border:1px solid var(--line);color:#fca5a5">✕ حذف</button>
           ` : ''}
         </div>
@@ -3554,7 +3607,7 @@ function suggestForm(targetId) {
 async function inboxBadge() {
   const b = $('#inbox-badge'), d = $('#menu-dot');
   if (!b) return;
-  if (CFG.DEMO || S.role !== 'owner' || !S.code) { b.hidden = true; if (d) d.hidden = true; return; }
+  if (CFG.DEMO || !hasPerm('settings.inbox') || !S.code) { b.hidden = true; if (d) d.hidden = true; return; }
   try {
     const r = await rpc('list_suggestions', { p_passcode: S.code });
     const n = r.success ? (r.items || []).filter(x => (x.status || 'pending') === 'pending').length : 0;
@@ -3580,12 +3633,12 @@ async function inbox() {
       : st === 'rejected' ? `<small style="color:#fb7185">مؤرشف كمرفوض${s.decided_at ? ' · ' + dayHj(s.decided_at) : ''}</small>` : '';
     const btns = st !== 'pending' ? stTxt
       : structured
-      ? `${m ? `<button class="x" data-so="${esc(m.id)}">فتح</button>` : ''}<button class="x" data-sa="${esc(s.id)}">اعتماد وتطبيق ✅</button><button class="x" data-sd="${esc(s.id)}">رفض وأرشفة</button>`
+      ? `${m ? `<button class="x" data-so="${esc(m.id)}">فتح</button>` : ''}${S.role === 'owner' ? `<button class="x" data-sa="${esc(s.id)}">اعتماد وتطبيق ✅</button>` : '<small>التطبيق للمالك</small>'}<button class="x" data-sd="${esc(s.id)}">رفض وأرشفة</button>`
       : `${m ? `<button class="x" data-so="${esc(m.id)}">فتح</button>` : ''}<button class="x" data-sd="${esc(s.id)}">أرشفة ✓</button>`;
     return `<div class="evrow"><div><b>${REQ_TYPES[s.request_type] || '💡 مقترح'}${m ? ' — ' + esc(m.full_name) : ''}</b>${detail}</div><span>${btns}</span></div>`;
   };
   const pend = items.filter(x => (x.status || 'pending') === 'pending').length;
-  showInfo(`<h2>📥 صندوق الاقتراحات والشكاوى — للمالك فقط</h2><p class="sub">الكل: ${items.length} · جديدة: ${pend} · مؤرشفة: ${items.length - pend} — لا يُحذف أي طلب أبداً</p>${items.map(rowHtml).join('') || '<p class="sub">لا توجد رسائل بعد.</p>'}`);
+  showInfo(`<h2>${S.role === 'owner' ? '📥 صندوق الاقتراحات والشكاوى — للمالك فقط' : '📥 صندوق الاقتراحات والشكاوى'}</h2><p class="sub">الكل: ${items.length} · جديدة: ${pend} · مؤرشفة: ${items.length - pend} — لا يُحذف أي طلب أبداً</p>${items.map(rowHtml).join('') || '<p class="sub">لا توجد رسائل بعد.</p>'}`);
 }
 async function applySuggestion(id) {
   if (!await confirmDlg('اعتماد هذا التعديل وتطبيقه مباشرة على بيانات العضو؟')) return;
@@ -5532,7 +5585,8 @@ function openBranchPerms(rootId) {
 $('#m-branch-perms').onclick = () => { $('.more').open = false; openBranchPerms(); };
 function readCodeForm(root) {
   openForm(`رمز قراءة فرع «${S.byId.get(root)?.full_name || ''}»`, [
-    { k: 'code', label: 'رمز قراءة جديد (6 خانات فأكثر) — للقراءة فقط، يوزّعه المسؤول على أهل الفرع، وتغييره يبطل القديم فوراً', type: 'password', req: true }], async d => {
+    { k: 'code', label: 'رمز قراءة جديد (8 خانات فأكثر) — للقراءة فقط، يوزّعه المسؤول على أهل الفرع، وتغييره يبطل القديم فوراً', type: 'password', req: true }], async d => {
+    if (d.code.trim().length < 8) throw new Error('الرمز قصير (8 خانات على الأقل)');
     await op('secure_set_branch_read_code', { p_root: root, p_code: d.code, p_passcode: S.code }, () => { const b = S.branches.find(x => x.root_id === root); if (b) b.reader_set = true; });
     if (!CFG.DEMO) await refresh(); branchesList();
   });
@@ -5733,7 +5787,7 @@ async function openSnapshots() {
     if (!r.success) return toast(r.message);
     items = r.items || [];
   } catch (e) { console.warn('[almatarid]', e); if (/تعذر الاتصال|انتهت مهلة/.test((e && e.message) || '')) return toast(e.message); rpcMissing = true; } /* fix26: انقطاع الشبكة ليس نقصاً في القاعدة */
-  const row = s => `<div class="evrow"><div><b>لقطة رقم ${esc(s.id)} — ${esc(s.label || '')}</b><small>${esc(new Date(s.created_at).toLocaleString(dloc('ar-SA-u-ca-gregory'), { dateStyle: 'medium', timeStyle: 'short' }))} · ${s.members} فرداً · ${s.wives} زوجة · ${s.events} مناسبة</small></div><button class="ghost" data-restore="${esc(s.id)}" data-label="${esc(s.label || '')}">↩ استعادة</button></div>`;
+  const row = s => `<div class="evrow"><div><b>لقطة رقم ${esc(s.id)} — ${esc(s.label || '')}</b><small>${esc(new Date(s.created_at).toLocaleString(dloc('ar-SA-u-ca-gregory'), { dateStyle: 'medium', timeStyle: 'short' }))} · ${s.members} فرداً · ${s.wives} زوجة · ${s.events} مناسبة</small></div>${S.role === 'owner' ? `<button class="ghost" data-restore="${esc(s.id)}" data-label="${esc(s.label || '')}">↩ استعادة</button>` : ''}</div>`;
   showInfo(`<h2>📸 اللقطات الاحتياطية</h2><p class="sub">يأخذ الخادم لقطة كل ليلة إن تغيّر شيء، حتى لو لم يفتح أحد الموقع. تبقى آخر 20 لقطة تلقائية، واليدوية تبقى دائماً.</p>
     ${rpcMissing ? '<p class="sub">قائمة اللقطات تحتاج تشغيل SQL التجريبي (02_trial_additions.sql) — يمكنك أخذ لقطة جديدة فقط الآن.</p>' : ''}
     <div class="row"><button id="snap-new">📸 لقطة جديدة الآن</button></div>
@@ -5932,7 +5986,7 @@ async function renderNewsbar() {
   if (!items.length) { bar.hidden = true; bar.innerHTML = ''; stopNbCycle(); return; }
   bar.hidden = false;
   bar.onpointerenter = bar.onfocusin = () => stopNbCycle(); bar.onpointerleave = bar.onfocusout = () => startNbCycle(items.length); /* ann43: إيقاف الحركة عند التمرير/اللمس */
-  bar.innerHTML = items.map((a, i) => `<div class="nbcard${i === 0 ? ' on' : ''}${a.kind === 'condolence' ? ' cond' : ''}" data-ann="${esc(a.id)}"><img alt=""><span tabindex="0" role="button">${annCard(a) ? CARDS[a.kind].nb : '📢 إعلان'}: ${esc(a.member_name)}</span>${annEdit(a) ? `<button type="button" class="nbdel nbedit" data-anedit="${esc(a.id)}" aria-label="تعديل الإعلان" title="تعديل الإعلان">✏️</button>` : ''}${canEdit() ? `<button type="button" class="nbdel" data-andel="${esc(a.id)}" aria-label="حذف الإعلان" title="حذف الإعلان">✕</button>` : ''}</div>`).join('');
+  bar.innerHTML = items.map((a, i) => `<div class="nbcard${i === 0 ? ' on' : ''}${a.kind === 'condolence' ? ' cond' : ''}" data-ann="${esc(a.id)}"><img alt=""><span tabindex="0" role="button">${annCard(a) ? CARDS[a.kind].nb : '📢 إعلان'}: ${esc(a.member_name)}</span>${annEdit(a) ? `<button type="button" class="nbdel nbedit" data-anedit="${esc(a.id)}" aria-label="تعديل الإعلان" title="تعديل الإعلان">✏️</button>` : ''}${isStaff() ? `<button type="button" class="nbdel" data-andel="${esc(a.id)}" aria-label="حذف الإعلان" title="حذف الإعلان">✕</button>` : ''}</div>`).join('');
   for (const a of items) {
     const img = [...bar.querySelectorAll('[data-ann]')].find(x => x.dataset.ann === a.id)?.querySelector('img'); if (!img) continue; /* قد يُحذف الإعلان أثناء رسم ما قبله */
     if (!annCard(a)) { img.style.display = 'none'; continue; }
@@ -11255,9 +11309,12 @@ function openSiblingReorderModal(selectedParentId) {
       if (!CFG.DEMO && todo.length) {
         saveBtn.disabled = true;
         try {
-          const fresh = await freshMembers();
-          await memberGuard(todo.map(x => ({ cur: fresh.get(x.m.id) || x.m, over: {} })));
-          for (const x of todo) await saveMemberData(x.m, { birth_order: x.order }, fresh);
+          if (S.caps && S.caps.birth_order) for (const x of todo) await op('secure_set_birth_order', { p_passcode: S.code, p_id: x.m.id, p_birth_order: x.order }, () => {});
+          else {
+            const fresh = await freshMembers();
+            await memberGuard(todo.map(x => ({ cur: fresh.get(x.m.id) || x.m, over: {} })));
+            for (const x of todo) await saveMemberData(x.m, { birth_order: x.order }, fresh);
+          }
         } catch (e) {
           console.warn('Server sync error:', e); saveBtn.disabled = false;
           toast('⚠️ لم يُحفظ الترتيب كاملاً على الخادم: ' + (e.message || '') + ' — أعد المحاولة'); return;
@@ -15416,6 +15473,7 @@ function openCareersDirectoryModal() {
       const cat = jobCatFor(m.achievement_badge);
       return {
         id: 'car_member_' + m.id,
+        memberId: m.id,
         name: m.full_name,
         category: cat.key,
         categoryLabel: cat.label,
@@ -15432,7 +15490,12 @@ function openCareersDirectoryModal() {
   const CAREERS = 'almatarid_careers', allCareers = [];
   const loadCareers = () => { const own = famList(CAREERS), ids = new Set(own.map(x => x.id)); allCareers.splice(0, allCareers.length, ...own, ...memberCareers.filter(x => !ids.has(x.id))); };
   loadCareers();
+  /* fix84: صاحب البطاقة (حساب فردي مربوط باسمه) يعدّلها ويحذفها، والفرد يُختار من قائمة لا بتشابه الاسم */
+  const carMe = () => S.role === 'user' && S.user && S.user.member_id ? String(S.user.member_id) : '';
+  const carMay = c => canEdit() || (!!carMe() && String(c.memberId || '') === carMe());
+  const carOpts = () => [['', '— بدون ربط بعضو —'], ...[...S.members].filter(m => !m.name_masked).sort(byName).map(m => [m.id, cardLongName(m)])];
   const careerFields = c => [
+    ...(canEdit() ? [{ k: 'memberId', label: 'صاحب البطاقة (من أفراد الشجرة)', type: 'select', opts: carOpts(), val: c.memberId || '' }] : []),
     { k: 'name', label: 'الاسم مع اللقب (مثال: د. عبدالله بن صالح المطارد)', req: true, val: c.name || '' },
     { k: 'title', label: 'المسمى المهني والوظيفة', req: true, val: c.title || '' },
     { k: 'category', label: 'التصنيف', type: 'select', opts: CAREER_CATS.filter(x => x.key !== 'all').map(x => [x.key, x.label]), val: c.category || 'other' },
@@ -15440,7 +15503,7 @@ function openCareersDirectoryModal() {
     { k: 'specialty', label: 'التخصص الدقيق (اختياري)', val: c.specialty || '' },
     { k: 'city', label: 'المدينة (اختياري)', val: c.city || '' },
     { k: 'phone', label: 'رقم الجوال للتواصل المهني (اختياري — يظهر لكل من يفتح الدليل)', val: c.phone || '' }];
-  const careerValues = d => ({ name: d.name.trim(), title: d.title.trim(), category: d.category, categoryLabel: (CAREER_CATS.find(x => x.key === d.category) || {}).label || '📌 مهن أخرى', workplace: d.workplace.trim(), specialty: d.specialty.trim(), city: d.city.trim(), phone: d.phone.trim() });
+  const careerValues = d => ({ name: d.name.trim(), title: d.title.trim(), category: d.category, categoryLabel: (CAREER_CATS.find(x => x.key === d.category) || {}).label || '📌 مهن أخرى', workplace: d.workplace.trim(), specialty: d.specialty.trim(), city: d.city.trim(), phone: d.phone.trim(), memberId: (canEdit() ? d.memberId : carMe()) || null });
 
   let activeCat = 'all';
   let searchQuery = '';
@@ -15470,9 +15533,9 @@ function openCareersDirectoryModal() {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(15,23,42,.7);padding:8px 12px;border-radius:8px;border:1px solid var(--line)">
           <input type="text" id="career-search-inp" value="${esc(searchQuery)}" placeholder="ابحث باسم القريب، المهنة، التخصص، أو المدينة (مثال: طبيب، مهندس، الرياض)..." style="flex:1;min-width:200px;background:#0f172a;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.875rem">
 
-          <button type="button" class="fstats-btn" id="btn-add-career" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 12px;font-size:.875rem">
+          ${canEdit() || carMe() ? `<button type="button" class="fstats-btn" id="btn-add-career" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 12px;font-size:.875rem">
             ➕ إضافة مهنتي وتخصصي في الدليل
-          </button>
+          </button>` : '<span style="font-size:.875rem;color:var(--mut)">لإضافة مهنتك ادخل بكودك الفردي، أو أرسلها للمشرف من زر الاقتراحات.</span>'}
         </div>
 
         <!-- Category Pills -->
@@ -15487,8 +15550,8 @@ function openCareersDirectoryModal() {
         <!-- Directory Grid -->
         <div class="career-grid" style="max-height:480px;overflow-y:auto;padding-left:4px">
           ${filtered.length ? filtered.map(item => {
-            const plain = String(item.name || '').replace(/^(د\.|م\.|المستشار|أ\.د\.|أ\.)\s*/, '').trim(), own = /^car_member_/.test(item.id || '') && S.byId.get(item.id.slice(11));
-            const matchedMember = own || (plain && S.members.find(m => m.full_name && m.full_name.includes(plain))), wa = saPhone(item.phone) || String(item.phone || '').replace(/\D/g, '');
+            const own = /^car_member_/.test(item.id || '') && S.byId.get(item.id.slice(11));
+            const matchedMember = (item.memberId && S.byId.get(item.memberId)) || own, wa = saPhone(item.phone) || String(item.phone || '').replace(/\D/g, '');
             return `
               <div class="career-card">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">
@@ -15513,7 +15576,8 @@ function openCareersDirectoryModal() {
                     </button>
                   ` : `<span></span>`}
 
-                  ${canEdit() ? `<button type="button" class="x" data-edit-career="${esc(item.id)}" style="font-size:.875rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
+                  ${carMay(item) ? `<button type="button" class="x" data-edit-career="${esc(item.id)}" style="font-size:.875rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
+                  ${carMay(item) && famList(CAREERS).some(x => x.id === item.id) ? `<button type="button" class="x" data-del-career="${esc(item.id)}" style="font-size:.875rem;color:#fca5a5">🗑️ حذف</button>` : ''}
                   ${wa ? `
                     <a href="https://api.whatsapp.com/send?phone=${wa}&text=${encodeURIComponent('السلام عليكم ورحمة الله، تواصل مهني عبر دليل أسرة آل مطارد.')}" target="_blank" rel="noopener" class="fstats-btn" style="text-decoration:none;font-size:.875rem;padding:3px 8px;background:rgba(37,211,102,.15);color:#25d366;border-color:#25d366">
                       📲 واتساب
@@ -15567,8 +15631,13 @@ function openCareersDirectoryModal() {
         loadCareers(); toast('✅ تم تعديل بيانات الدليل'); renderModal();
       });
     });
-    const addBtn = $('#btn-add-career');
-    if (addBtn) addBtn.onclick = () => openForm('➕ إضافة مهنتي وتخصصي في الدليل', careerFields({}), async d => {
+    document.querySelectorAll('[data-del-career]').forEach(btn => btn.onclick = async () => {
+      if (!await confirmDlg('حذف هذه البطاقة من دليل المهن؟')) return;
+      if (!famDo(() => { famListSave(CAREERS, famList(CAREERS).filter(x => x.id !== btn.dataset.delCareer)); return true; })) return;
+      loadCareers(); toast('🗑️ حُذفت البطاقة'); renderModal();
+    });
+    const addBtn = $('#btn-add-career'), me = carMe() ? S.byId.get(carMe()) : null;
+    if (addBtn) addBtn.onclick = () => openForm('➕ إضافة مهنتي وتخصصي في الدليل', careerFields(me && !canEdit() ? { name: cardLongName(me) } : {}), async d => {
       famAdd(CAREERS, { id: 'car_user_' + Date.now(), ...careerValues(d) }); loadCareers();
       toast('✅ تمت إضافة بياناتك المهنية إلى دليل العائلة بنجاح!');
       renderModal();
@@ -15598,15 +15667,17 @@ function openTimeCapsuleModal(activeFilter = 'all') {
     { k: 'author', label: 'اسم الوالد / الجد / كاتب الرسالة', req: true, val: c.author || '' },
     { k: 'occasion', label: 'المناسبة المستهدفة (مثال: يوم تخرج فلان)', val: c.occasion || '' },
     { k: 'unlockConditionText', label: 'شرط وموعد فتح الرسالة (مثال: عام 1448هـ)', val: c.unlockConditionText || '' },
+    { k: 'openDate', label: 'تاريخ الفتح (اختياري): تُفتح للجميع تلقائياً في هذا اليوم', type: 'date', val: c.openDate || '' },
     { k: 'body', label: 'نص الرسالة أو الوصية', type: 'area', req: true, val: c.body || '' }];
-  const capValues = d => ({ author: d.author.trim(), occasion: d.occasion.trim() || 'مناسبة عائلية خاصة', unlockConditionText: d.unlockConditionText.trim() || 'عند حلول المناسبة', body: d.body.trim() });
+  const capValues = d => ({ author: d.author.trim(), occasion: d.occasion.trim() || 'مناسبة عائلية خاصة', unlockConditionText: d.unlockConditionText.trim() || 'عند حلول المناسبة', body: d.body.trim(), openDate: d.openDate || '' });
+  const capOpen = c => c.status === 'unlocked' || (!!c.openDate && c.openDate <= isoToday());
 
   let currentTab = activeFilter;
 
   function renderModal() {
     const filtered = allCapsules.filter(c => {
-      if (currentTab === 'unlocked') return c.status === 'unlocked';
-      if (currentTab === 'locked') return c.status === 'locked';
+      if (currentTab === 'unlocked') return capOpen(c);
+      if (currentTab === 'locked') return !capOpen(c);
       return true;
     });
 
@@ -15623,7 +15694,7 @@ function openTimeCapsuleModal(activeFilter = 'all') {
         </p>
 
         <p style="margin:6px 0 0;font-size:.875rem;color:#fbbf24;line-height:1.6">
-          ⚠️ تنبيه: قفل الرسالة تنظيمي فقط — الرسالة ورمزها محفوظان كنص صريح في هذا الجهاز، وأي من يصل إلى الجهاز يستطيع قراءتها؛ لا تضع فيها معلومات حساسة.
+          ${S.caps && S.caps.capsule ? '🔒 نص الرسالة المقفلة محفوظ في الخادم، ولا يصل إلى أجهزة العائلة قبل فتحها. يراه المالك والمحرر وصاحب صلاحية التعديل.' : '⚠️ تنبيه: قفل الرسالة تنظيمي فقط — الرسالة ورمزها محفوظان كنص صريح في هذا الجهاز، وأي من يصل إلى الجهاز يستطيع قراءتها؛ لا تضع فيها معلومات حساسة.'}
         </p>
 
         <!-- Filters & Action Toolbar -->
@@ -15634,15 +15705,15 @@ function openTimeCapsuleModal(activeFilter = 'all') {
             <button type="button" class="fstats-btn ${currentTab === 'locked' ? 'active' : ''}" id="cap-locked" style="padding:4px 10px;font-size:.875rem">🔒 رسائل موقوتة مغلقة</button>
           </div>
 
-          <button type="button" class="fstats-btn" id="btn-add-capsule" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.875rem">
+          ${canEdit() ? `<button type="button" class="fstats-btn" id="btn-add-capsule" style="background:var(--gold);color:#0f172a;font-weight:700;padding:5px 12px;font-size:.875rem">
             ✍️ تدوين رسالة موقوتة جديدة
-          </button>
+          </button>` : ''}
         </div>
 
         <!-- Messages List -->
         <div style="display:flex;flex-direction:column;gap:12px;max-height:480px;overflow-y:auto;padding-left:4px">
           ${filtered.length ? filtered.map(item => {
-            const isUnlocked = item.status === 'unlocked';
+            const isUnlocked = capOpen(item);
             return `
               <div class="capsule-card ${isUnlocked ? 'unlocked' : 'locked'}">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
@@ -15670,18 +15741,18 @@ function openTimeCapsuleModal(activeFilter = 'all') {
 
                 <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--line);padding-top:8px;margin-top:2px">
                   <span style="font-size:.875rem;color:var(--mut)">
-                    ${isUnlocked ? '🤲 نسأل الله له المغفرة والرحمة والبركة في عقبه' : '⏳ يفتحها من لديه رمزها عند حلول المناسبة'}
+                    ${isUnlocked ? '🤲 نسأل الله له المغفرة والرحمة والبركة في عقبه' : item.openDate ? '⏳ تُفتح تلقائياً في ' + esc(dayHj(item.openDate)) : '⏳ يفتحها من لديه رمزها عند حلول المناسبة'}
                   </span>
 
                   ${isUnlocked ? `
                     <button type="button" class="fstats-btn" data-share-cap="${esc(item.id)}" style="padding:3px 10px;font-size:.875rem;background:#25d366;color:#0f172a;font-weight:700">
                       📲 مشاركة الوصية عبر واتساب
                     </button>
-                  ` : `
+                  ` : canEdit() || S.role === 'branch' || item.hasSecret || item.secretCode ? `
                     <button type="button" class="fstats-btn" data-unlock-cap="${esc(item.id)}" style="padding:3px 10px;font-size:.875rem">
                       🔑 فتح برمز خاص
                     </button>
-                  `}
+                  ` : ''}
                 </div>
               </div>
             `;
@@ -15722,6 +15793,15 @@ function openTimeCapsuleModal(activeFilter = 'all') {
         if (cap) {
           const pass = await promptDlg('أدخل رمز الفتح الخاص بالكبسولة (أو رمز المالك/المحرر/الفرع):');
           if (!pass) return;
+          /* fix84: النص المقفل لا يصل الجهاز؛ الخادم يفتحه بالرمز ويحد المحاولات */
+          if (!canEdit() && S.caps && S.caps.capsule && !CFG.DEMO) {
+            try {
+              const r = await rpc('open_capsule', { p_code: S.code, p_id: id, p_secret: pass.trim() });
+              if (!r || !r.success) return toast((r && r.message) || 'تعذر الفتح');
+              cap.body = r.body; cap.status = 'unlocked'; toast('🔓 فُتحت الرسالة لك على هذه الشاشة'); renderModal();
+            } catch (e) { console.warn('[almatarid]', e); toast(e.message); }
+            return;
+          }
           /* fix26: رمز الدخول يفتحها لمن له الإدارة فقط — كان رمز العائلة المشترك يفتح كل كبسولة مقفلة لأي فرد */
           const master = canEdit() || S.role === 'branch' ? (S.code || '').trim() : '', h = cap.secretCode ? await sha256Hex(pass) : null;
           /* الجولة 13 (هـ): قارن تجزئة الرمز لا نصّه — مع ترحيل الكبسولات القديمة المخزنة نصاً عند أول فتح ناجح */
@@ -15738,6 +15818,7 @@ function openTimeCapsuleModal(activeFilter = 'all') {
 
     document.querySelectorAll('[data-edit-cap]').forEach(btn => btn.onclick = () => {
       const cap = allCapsules.find(x => x.id === btn.dataset.editCap); if (!cap) return;
+      if (cap.sealed) return toast('أعد تحميل الصفحة ثم عدّل الرسالة'); /* نسخة بلا نص لا تُحفظ فوق الأصل */
       const seen = { ...cap };
       openForm('✏️ تعديل الرسالة الموقوتة', [...capFields(cap), { k: 'status', label: 'الحالة', type: 'select', opts: [['locked', '🔒 مغلقة حتى موعدها'], ['unlocked', '🔓 مفتوحة للجميع']], val: cap.status }], async d => {
         famEdit(CAPS, seen.id, x => famPatch(x, seen, { ...capValues(d), status: d.status }), allCapsules);

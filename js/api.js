@@ -1,12 +1,22 @@
 // كل التواصل مع Supabase يمر من هنا. لا قراءة ولا كتابة مباشرة على الجداول.
+/* fix84: رمز «الجهاز المعروف» يمنحه الخادم بعد دخول صحيح، فلا تقفله أخطاء غيره على الشبكة نفسها. ليس رمز دخول، فيبقى بعد الخروج */
+const DEV_KEY = 'almatarid_device';
+const devGet = () => { try { const t = localStorage.getItem(DEV_KEY) || ''; return /^[0-9a-f]{64}$/.test(t) ? t : ''; } catch (e) { return ''; } };
+const devSet = t => { if (/^[0-9a-f]{64}$/.test(t || '')) try { localStorage.setItem(DEV_KEY, t); } catch (e) { /* التخزين ممنوع */ } };
+/* fix84: app_open يفحص الرمز مرة ويعيد ردود النداءات التي تلي الدخول؛ يُقرأ كل رد من هنا مرة واحدة، لثوانٍ، وبالوسائط نفسها. وأي كتابة تمسحها */
+const _pre = new Map();
+function rpcPrime(want, calls) { _pre.clear(); const until = Date.now() + 20000; for (const [n, a] of Object.entries(want)) if (calls && n in calls) _pre.set(n, { key: JSON.stringify(a), v: calls[n], until }); }
 async function rpc(name, args, ms = 15000) { /* ms: مهلة أطول لما هو كبير (القصص الصوتية) */
-  const ctl = new AbortController();
+  if (/^(secure_|submit_|open_)/.test(name)) _pre.clear();
+  const pre = _pre.get(name);
+  if (pre) { _pre.delete(name); if (Date.now() < pre.until && pre.key === JSON.stringify(args || {})) return pre.v; }
+  const ctl = new AbortController(), dev = devGet();
   const timer = setTimeout(() => ctl.abort(), ms);
   let res;
   try {
     res = await fetch(`${CFG.URL}/rest/v1/rpc/${name}`, {
       method: 'POST',
-      headers: { apikey: CFG.KEY, Authorization: `Bearer ${CFG.KEY}`, 'Content-Type': 'application/json' },
+      headers: { apikey: CFG.KEY, Authorization: `Bearer ${CFG.KEY}`, 'Content-Type': 'application/json', ...(dev ? { 'x-alm-device': dev } : {}) },
       body: JSON.stringify(args || {}),
       signal: ctl.signal
     });

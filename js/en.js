@@ -4,6 +4,19 @@
 'use strict';
 /* DICT: المفتاح = مقطع العرض العربي كما يظهر (بلا رموز طرفيه)، و⟦n⟧ موضع متغيّر */
 const DICT = {
+  "صاحب البطاقة (من أفراد الشجرة)": "Card owner (family member)",
+  "لإضافة مهنتك ادخل بكودك الفردي، أو أرسلها للمشرف من زر الاقتراحات.": "To add your profession, sign in with your personal code or send it to the supervisor from the suggestions button.",
+  "حذف هذه البطاقة من دليل المهن؟": "Delete this card from the professions directory?",
+  "حُذفت البطاقة": "Card deleted",
+  "تاريخ الفتح (اختياري): تُفتح للجميع تلقائياً في هذا اليوم": "Opening date (optional): opens for everyone automatically on this day",
+  "نص الرسالة المقفلة محفوظ في الخادم، ولا يصل إلى أجهزة العائلة قبل فتحها. يراه المالك والمحرر وصاحب صلاحية التعديل.": "A locked message text is kept on the server and does not reach family devices before it opens. The owner, editor and members with edit permission can read it.",
+  "تُفتح تلقائياً في": "Opens automatically on",
+  "تعذر الفتح": "Could not open",
+  "أعد تحميل الصفحة ثم عدّل الرسالة": "Reload the page, then edit the message",
+  "التطبيق للمالك": "Only the owner applies it",
+  "رمز قراءة جديد (8 خانات فأكثر) — للقراءة فقط، يوزّعه المسؤول على أهل الفرع، وتغييره يبطل القديم فوراً": "New read code (8 characters or more) — read only; the branch manager shares it with the branch, and changing it cancels the old one immediately",
+  "فيه نسخة القاعدة الكاملة للاستعادة": "Includes a full database copy for restoring",
+  "نسخة القاعدة للاستعادة": "database copy for restoring",
   "على هذا الجهاز نسخ قديمة مكشوفة من الشجرة — الأقسام ← «نسخة خارج القاعدة» لتنزيلها أو حذفها": "This device holds old readable copies of the tree — Sections → “Off-database backup” to download or delete them",
   "نسخ قديمة مكشوفة على هذا الجهاز (⟦0⟧)": "Old readable copies on this device (⟦0⟧)",
   "حذفها من هذا الجهاز": "Delete them from this device",
