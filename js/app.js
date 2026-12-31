@@ -4442,6 +4442,7 @@ $('#m-3d-view').onclick = menuClose(() => open3dView());
 
 /* ---------- تصدير الشجرة PDF والطباعة ومحرر المشجر الجداري (فرع تجربة) ---------- */
 $('#m-pdf').onclick = menuClose(() => openPdfExport());
+$('#m-wall').onclick = menuClose(() => openPdfExport('A0')); /* fix98: النافذة نفسها، والمقاس الجداري مختار سلفاً */
 $('#m-blank-tree').onclick = menuClose(() => openBlankTreeModal());
 $('#m-ready-reports').onclick = menuClose(() => openReadyReportsModal());
 $('#m-export-tree-media').onclick = menuClose(() => openExportTreeMediaModal());
@@ -5213,6 +5214,7 @@ const FEATURES = [
   { key: 'branch-gaps', btn: null, cat: 'data', name: '📋 تقرير النواقص لكل فرع', desc: 'أعضاء بلا سنة ميلاد أو بلا تاريخ وفاة أو بلا أم مسجلة — لكل فرع، لتمكين حملة إكمال البيانات (التعبئة عمل مسؤولو الفروع، لا تُملأ أي بيانة تلقائياً)' },
   { key: 'csv-import', btn: '#m-csv-import', cat: 'data', name: '📥 استيراد جماعي من Excel/CSV', desc: 'إضافة أعضاء دفعة واحدة مع معاينة، بلا حذف' },
   /* المخططات والعرض */
+  { key: 'wall-tree', btn: '#m-wall', cat: 'charts', def: true, always: true, role: 'owner', /* fix98: كان المشجر الجداري داخل «تصدير PDF» المخفي فلا يفتحه المالك */ name: '🖼️ مشجر جداري', desc: 'للمالك فقط: لوحة الشجرة الجدارية للطباعة بمقاس A0، أو A3 وA4، أو ملف PDF' },
   { key: 'alt-charts', btn: '#m-alt-charts', cat: 'charts', name: '📊 مخططات بديلة', desc: 'مروحة الأجداد والساعة الرملية والنسل' },
   { key: 'network-graph', btn: '#m-network-graph', cat: 'charts', name: '🕸️ مخطط شبكة علاقات', desc: 'شبكة القرابة الكاملة في مخطط واحد' },
   { key: 'anc-desc-filter', btn: '#m-anc-desc', cat: 'charts', name: '🎯 عرض أسلاف فقط / نسل فقط', desc: 'تصفية الشجرة على أسلاف شخص أو نسله' },
@@ -7679,6 +7681,7 @@ MENU_EN = {
   'm-completion-hints': '💡 Tree Completion Hints & Suggestions',
   'm-suggest': '📝 Suggest & Correct',
   'm-pdf': '📄 Export Tree for Printing (PDF)',
+  'm-wall': '🖼️ Wall Chart',
   'm-blank-tree': '🖨️ Blank Printable Tree (3–5 Generations)',
   'm-ready-reports': '📑 Ready Reports (Full Branch Report, Generation List, Places Register)',
   'm-export-tree-media': '🖼️ Export Tree as Image (PNG) or File (SVG)',
@@ -7773,6 +7776,7 @@ FEATURES_EN = {
   'blank-tree': ['🖨️ Blank Printable Tree', 'A blank 3–5 generation tree for printing and hand-filling'],
   'ready-reports': ['📑 Ready Reports', 'Ready reports about the tree and members'],
   'export-tree-media': ['🖼️ Export Tree as PNG/SVG', 'Export the tree chart as an image or SVG file'],
+  'wall-tree': ['🖼️ Wall Chart', 'Owner only: the family tree wall chart for printing at A0, A3 or A4, or as a PDF file'],
   'pdf-export': ['📄 PDF Export', 'Export the tree or reports as a PDF file'],
   'fullstats': ['📊 Statistics', 'Tree statistics: generations, counts, and cities']
 };

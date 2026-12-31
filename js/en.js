@@ -1298,6 +1298,7 @@ const DICT = {
   "المدينة غير محددة": "City not specified",
   "المعروض: ⟦0⟧ ⟦1⟧": "Shown: ⟦0⟧ ⟦1⟧",
   "الشجرة كاملة (كافة الفروع والأجيال)": "The full tree (all branches and generations)",
+  "مشجر جداري": "Wall chart",
   "تصدير الشجرة للطباعة (PDF / مشجر جداري)": "Export the tree for printing (PDF / wall chart)",
   "إعداد وتجهيز شجرة العائلة للطباعة الورقية بمقاسات مختلفة (A4، A3، أو مشجر جداري كبير)": "Prepare the family tree for paper printing in different sizes (A4, A3, or a large wall chart)",
   "توثيق الأنساب والتراث · ⟦0⟧ ⟦1⟧ · ⟦2⟧ أجيال": "Documenting lineage and heritage · ⟦0⟧ ⟦1⟧ · ⟦2⟧ generations",

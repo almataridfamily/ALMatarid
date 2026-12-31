@@ -977,13 +977,13 @@ function open3dView() {
 }
 
 /* ---------- تصدير الشجرة PDF والطباعة ومحرر المشجر الجداري (فرع تجربة) ---------- */
-function openPdfExport() {
+function openPdfExport(size = 'A3') { /* fix98: زر «مشجر جداري» يفتحها على A0 */
   const maxGen = Math.max(1, ...S.members.map(gen));
   const branchOpts = [['all', 'الشجرة كاملة (كافة الفروع والأجيال)'], ...exportBranches()];
   const html = `
     <div class="pdf-export-box">
       <div class="fstats-head">
-        <h2>📄 تصدير الشجرة للطباعة (PDF / مشجر جداري)</h2>
+        <h2>${size === 'A0' ? '🖼️ مشجر جداري' : '📄 تصدير الشجرة للطباعة (PDF / مشجر جداري)'}</h2>
         <p class="sub">إعداد وتجهيز شجرة العائلة للطباعة الورقية بمقاسات مختلفة (A4، A3، أو مشجر جداري كبير)</p>
       </div>
 
@@ -1022,7 +1022,7 @@ function openPdfExport() {
           <label>مقاس الصفحة المقترح</label>
           <select id="pdf-size">
             <option value="A4">A4 (عرضي - مناسب للكتيبات)</option>
-            <option value="A3" selected>A3 (عرضي - مناسب للجدار المتوسط)</option>
+            <option value="A3">A3 (عرضي - مناسب للجدار المتوسط)</option>
             <option value="A0">مشجر جداري عملاق (Poster A0/A1)</option>
           </select>
         </div>
@@ -1062,7 +1062,7 @@ function openPdfExport() {
   const sheets = () => { const v = $('#pdf-size').value, [, W, H] = PAPER[v]; return buildTreePages($('#pdf-scope').value, { maxGen: +$('#pdf-gen').value, frame: $('#pdf-theme').value === 'royal' }, true, W, H, v !== 'A0'); };
   const countPages = () => { const n = sheets().length; $('#pdf-pages').textContent = n === 1 ? 'ستُطبع في صفحة واحدة' : `ستُطبع في ${n} صفحات: نظرة عامة ثم صفحة لكل فرع`; };
   ['#pdf-scope', '#pdf-gen', '#pdf-size'].forEach(q => $(q).addEventListener('change', countPages));
-  countPages();
+  $('#pdf-size').value = size; countPages();
   $('#btn-do-print').onclick = () => {
     const [size, W, H] = PAPER[$('#pdf-size').value];
     printHtml('شجرة آل مطارد — ' + scopeName(), sheets().map(x => `<div class="pg">${x.replace(/^<\?xml[^>]*>\s*/, '')}</div>`).join(''), `@page{size:${size};margin:8mm}html,body{margin:0;padding:0}.pg{width:${W}mm;height:${H}mm;overflow:hidden;break-after:page}.pg:last-child{break-after:auto}.pg svg{display:block;width:100%;height:100%}`);
