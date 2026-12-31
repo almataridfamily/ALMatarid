@@ -6550,26 +6550,46 @@ function openIdentityPicker(first) {
   const kidsVis = id => (S.kids.get(id) || []).filter(m => !m.name_masked);
   const roots0 = S.roots.filter(m => !m.name_masked);
   const path = roots0.length === 1 ? [roots0[0].id] : []; /* مؤسس واحد: البداية من فروعه مباشرة */
+  /* fix92 (البند 13): المحجوبة أسماؤهن لا يظهرن في القائمة؛ تختار أباها ثم ترتيبها بين بناته بلا ظهور اسم */
+  const daughters = id => (S.kids.get(id) || []).filter(m => isFemale(m) && m.is_alive !== false);
+  const anyHidden = S.members.some(m => m.name_masked && isFemale(m));
+  let women = false, dad = null;
+  const meBtn = (m, attr, label) => `<button type="button" class="idp-me" data-${attr}="${esc(m.id)}">${label}</button>`;
+  const wire = () => {
+    const body = $('#profile-body');
+    body.querySelectorAll('[data-down]').forEach(b => b.onclick = () => { path.push(b.dataset.down); draw(); });
+    body.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { path.length = +b.dataset.up + 1; draw(); });
+    body.querySelectorAll('[data-me]').forEach(b => b.onclick = () => { $('#profile').close(); setIdentity(b.dataset.me); });
+    body.querySelectorAll('[data-dad]').forEach(b => b.onclick = () => { dad = b.dataset.dad; draw(); });
+    const w = $('#idp-women'); if (w) w.onclick = () => { women = !women; draw(); };
+    const back = $('#idp-back'); if (back) back.onclick = () => { if (dad) dad = null; else path.pop(); draw(); };
+    const skip = $('#idp-skip'); if (skip) skip.onclick = () => { try { localStorage.setItem(ME_SKIP, codeTag(S.code)); } catch (e) { console.warn('[almatarid]', e); } $('#profile').close(); toast('لا بأس — حدّد اسمك متى شئت من 👤 في الأعلى'); };
+    const f = $('#idp-h'); if (f) f.focus({ preventScroll: true }); /* fix81: كان على «أنا» لأول شخص، فضغطة Enter تحفظ هوية غيرك */
+  };
   const draw = () => {
+    if (dad) {
+      showInfo(`<div class="idp">
+      <h2 id="idp-h" tabindex="-1" style="outline:none">👩 اختاري ترتيبك بين بنات ${esc(triName(S.byId.get(dad)))}</h2>
+      <p class="sub">أسماء النساء محجوبة، فاختاري ترتيبك بين أخواتك كما هو مسجّل.</p>
+      <div class="idp-list" role="list">${daughters(dad).map((d, i) => `<div class="idp-row" role="listitem"><span class="idp-nm">${d.name_masked ? `البنت ${i + 1}` : esc(triName(d))}</span><span class="idp-act">${meBtn(d, 'me', '✅ أنا')}</span></div>`).join('')}</div>
+      <div class="idp-foot"><button type="button" id="idp-back" class="ghost">‹ رجوع</button><span></span></div>
+    </div>`);
+      return wire();
+    }
     const curId = path[path.length - 1];
     const list = curId ? kidsVis(curId) : S.roots.filter(m => !m.name_masked);
     const crumbs = path.map((id, i) => `<button type="button" class="idp-crumb" data-up="${i}">${esc(firstPart(S.byId.get(id)))}</button>`).join('<span aria-hidden="true">›</span>');
     showInfo(`<div class="idp">
       <h2 id="idp-h" tabindex="-1" style="outline:none">👤 ${first ? 'أهلاً بك — من أنت في الشجرة؟' : 'اختر اسمك من الشجرة'}</h2>
-      <p class="sub">اختر بالتسلسل بلا كتابة: ابدأ من الفرع وانزل إلى أبيك حتى تجد اسمك، ثم اضغط «✅ أنا». يُحفظ على هذا الجهاز، وتغيّره لاحقاً من الأقسام ← 👤 ملفي.</p>
+      ${women ? '<p class="sub">اختاري بالتسلسل حتى تجدي أباك، ثم اضغطي «👩 أنا ابنته». لا يظهر أي اسم محجوب.</p>' : '<p class="sub">اختر بالتسلسل بلا كتابة: ابدأ من الفرع وانزل إلى أبيك حتى تجد اسمك، ثم اضغط «✅ أنا». يُحفظ على هذا الجهاز، وتغيّره لاحقاً من الأقسام ← 👤 ملفي.</p>'}
+      ${anyHidden ? `<button type="button" id="idp-women" class="ghost" style="margin-bottom:8px">${women ? '‹ العودة لاختيار الرجال' : '👩 أنا من نساء الأسرة'}</button>` : ''}
       <nav class="idp-crumbs" aria-label="مسار الاختيار"><button type="button" class="idp-crumb" data-up="-1">🌳 الأصل</button>${path.length ? '<span aria-hidden="true">›</span>' + crumbs : ''}</nav>
       <div class="idp-list" role="list">${list.map(m => { const n = kidsVis(m.id).length; return `<div class="idp-row" role="listitem">
         <span class="idp-nm">${esc(triName(m))}<small>${T('genWord')} ${gen(m)}${n ? ' · ' + (isFemale(m) ? 'أبناؤها' : 'أبناؤه') + ' ' + n : ''}</small></span>
-        <span class="idp-act">${m.is_alive === false ? '' : `<button type="button" class="idp-me" data-me="${esc(m.id)}">✅ أنا</button>`}${n ? `<button type="button" class="idp-down ghost" data-down="${esc(m.id)}" aria-label="أبناء ${esc(triName(m))}">أبناؤ${isFemale(m) ? 'ها' : 'ه'} ›</button>` : ''}</span></div>`; }).join('') || '<p class="sub">لا أبناء مسجلون هنا — ارجع خطوة.</p>'}</div>
+        <span class="idp-act">${women && !isFemale(m) ? (daughters(m.id).some(d => d.name_masked) ? meBtn(m, 'dad', '👩 أنا ابنته') : '') : m.is_alive === false ? '' : meBtn(m, 'me', '✅ أنا')}${n ? `<button type="button" class="idp-down ghost" data-down="${esc(m.id)}" aria-label="أبناء ${esc(triName(m))}">أبناؤ${isFemale(m) ? 'ها' : 'ه'} ›</button>` : ''}</span></div>`; }).join('') || '<p class="sub">لا أبناء مسجلون هنا — ارجع خطوة.</p>'}</div>
       <div class="idp-foot">${path.length ? '<button type="button" id="idp-back" class="ghost">‹ رجوع</button>' : '<span></span>'}<button type="button" id="idp-skip" class="ghost">تخطٍّ — لا تسألني مجدداً</button></div>
     </div>`);
-    const body = $('#profile-body');
-    body.querySelectorAll('[data-down]').forEach(b => b.onclick = () => { path.push(b.dataset.down); draw(); });
-    body.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { path.length = +b.dataset.up + 1; draw(); });
-    body.querySelectorAll('[data-me]').forEach(b => b.onclick = () => { $('#profile').close(); setIdentity(b.dataset.me); });
-    const back = $('#idp-back'); if (back) back.onclick = () => { path.pop(); draw(); };
-    $('#idp-skip').onclick = () => { try { localStorage.setItem(ME_SKIP, codeTag(S.code)); } catch (e) { console.warn('[almatarid]', e); } $('#profile').close(); toast('لا بأس — حدّد اسمك متى شئت من 👤 في الأعلى'); };
-    const f = $('#idp-h'); if (f) f.focus({ preventScroll: true }); /* fix81: كان على «أنا» لأول شخص، فضغطة Enter تحفظ هوية غيرك */
+    wire();
   };
   draw();
 }
