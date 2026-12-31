@@ -95,7 +95,7 @@ const serve = () => new Promise(res => {
   await t.ctx.close();
 
   // الملف العام لا يحمل سجل أسماء ولا خيار فتح
-  const app = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+  const app = ['js/app.js', 'js/sections.js'].map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
   ok(!/holderName:\s*'[^']+'/.test(app), 'لا أسماء أصحاب مناصب مكتوبة في الملف العام');
   ok(!/\['open_link'/.test(app) && !/p_mode:\s*d\./.test(app), 'لا خيار «رابط مفتوح» في إعدادات المالك');
 

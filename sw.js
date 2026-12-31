@@ -1,8 +1,8 @@
 /* PWA: شبكة أولًا دائمًا (لا محتوى قديم)، والنسخة المخزنة فقط عند انقطاع الاتصال. طلبات Supabase وغيرها من النطاقات لا تُلمس */
-const C = 'almatarid-fix88', V = C.slice(C.indexOf('-') + 1);
+const C = 'almatarid-fix89', V = C.slice(C.indexOf('-') + 1);
 /* fix26: ملفات الفتح تُحفظ مع تثبيت العامل — كان المخزن يبقى فارغاً بعد أول زيارة وبعد كل تحديث، فلا تفتح الصفحة دون اتصال إلا بعد زيارة ثانية.
    إن تعذر الأساسي يفشل التثبيت ويبقى العامل السابق بمخزنه. */
-const CORE = ['./', ...['css/style.css', 'js/config.js', 'js/api.js', 'js/app.js', 'js/pwa.js', 'js/photo-tools.js'].map(f => f + '?v=' + V)];
+const CORE = ['./', ...['css/style.css', 'js/config.js', 'js/api.js', 'js/app.js', 'js/pwa.js', 'js/photo-tools.js', 'js/sections.js'].map(f => f + '?v=' + V)];
 const MORE = ['fonts/cairo-arabic.woff2', 'fonts/cairo-latin.woff2', 'logo-sq.webp', 'logo-sq-en.webp', 'verse-banner.webp', 'icons/favicon-64.png', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 /* fix75: قاموس الإنجليزية (js/en.js) يُحفظ مع التحديث لمن استعمل الإنجليزية فقط، فلا يُحمَّل على غيره */
 const usedEnglish = () => caches.keys().then(ks => Promise.all(ks.map(k => caches.open(k).then(c => c.keys()).then(rs => rs.some(r => r.url.includes('/js/en.js')))))).then(a => a.some(Boolean)).catch(() => false);
