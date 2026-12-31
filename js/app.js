@@ -4862,42 +4862,9 @@ async function openAudioStories(selectedStoryId = null, loaded = false) {
     if (!$('#as-wait') || !$('#profile').open) return; /* أُغلقت النافذة أو فُتح غيرها أثناء التحميل */
   }
   const srv = audioOn();
-  const defaultStories = [
-    {
-      id: 'story-1',
-      title: 'ذكريات النماص وبني عمرو وبدايات الأسرة',
-      speaker: 'كبار أعيان الأسرة',
-      member_id: S.roots[0]?.id || S.members[0]?.id,
-      duration: '4:15',
-      date: 'توثيق تراثي',
-      audio_url: '',
-      text: 'كانت ديار بني عمرو في النماص عامرة بالمجالس والترابط الوثيق. وكان كبار الأسرة يجتمعون للتشاور وصلة الأرحام وحل النزاعات. تميز أجدادنا بحب الخير وإكرام الضيف، وظلت تلك القيم متوارثة جيلاً بعد جيل حتى يومنا هذا.'
-    },
-    {
-      id: 'story-2',
-      title: 'رحلة الاستقرار في بيشة وتجارة الحبوب والتمور',
-      speaker: 'أحد أعلام الجيل الرابع',
-      member_id: (S.members.find(m => m.city === 'بيشة') || S.members[1])?.id,
-      duration: '3:40',
-      date: 'أواسط القرن 14 هـ',
-      audio_url: '',
-      text: 'انتقل بعض الآباء والأجداد في عهد النهضة المباركة إلى بيشة نظراً لأهميتها الزراعية وموقعها التجاري الخصيب، وأسسوا هناك بيوتاً كريمة كانت وما زالت منارات للضيافة وصلة الرحم بين أبناء عمومتهم.'
-    },
-    {
-      id: 'story-3',
-      title: 'حكاية النخوة ونجدة القريب في مواسم الحصاد',
-      speaker: 'الرواة والذاكرة الشفهية',
-      member_id: (S.members.find(m => gen(m) === 3) || S.members[2])?.id,
-      duration: '5:10',
-      date: 'من تراث الأجداد',
-      audio_url: '',
-      text: 'في مواسم الأمطار والزراعة، كان أبناء آل مطارد يقفون صفاً واحداً مع كل قريب يحتاج العون. لا يُترك أحد حتى تكتمل مزارعه وبيته، وكان هذا التكاتف هو سر بقاء الأسرة وسمعتها الطيبة بين القبائل.'
-    }
-  ];
-
-  const allStories = [...(srv ? srv.items : []), ...defaultStories, ...localAudioStories];
-  let curStory = allStories.find(s => s.id === selectedStoryId) || allStories[0];
-  const speakerMember = S.byId.get(curStory.member_id);
+  const allStories = [...(srv ? srv.items : []), ...localAudioStories]; /* fix85: لا قصص مكتوبة في الكود تُنسب لأفراد */
+  const curStory = allStories.find(s => s.id === selectedStoryId) || allStories[0] || null;
+  const speakerMember = curStory ? S.byId.get(curStory.member_id) : null;
 
   const html = `
     <div class="audio-stories-wrap">
@@ -4906,7 +4873,7 @@ async function openAudioStories(selectedStoryId = null, loaded = false) {
         <p class="sub">تسجيلات وذكريات وروايات أجداد وكبار أسرة آل مطارد مربوطة بملفات أصحابها</p>
       </div>
 
-      <div class="as-player-card">
+      ${curStory ? `<div class="as-player-card">
         <div class="as-speaker-header">
           <img class="as-avatar" src="${esc((speakerMember && S.photos.get(speakerMember.id)) || logoSq())}" alt="">
           <div class="as-speaker-info">
@@ -4931,6 +4898,7 @@ async function openAudioStories(selectedStoryId = null, loaded = false) {
           </div>
         ` : ''}
       </div>
+      ` : '<p class="sub" style="margin:0">لا توجد قصص صوتية بعد.</p>'}
 
       ${srv && !srv.can_add ? '<p class="sub" style="margin:0">🎙️ إضافة القصص للمالك والمحرر — أرسل لهم تسجيلك ليحفظوه هنا.</p>' : `<div class="as-record-box">
         <div style="display:flex;justify-content:space-between;align-items:center">
@@ -9024,20 +8992,9 @@ function auditFamilyDataQuality() {
         typeName: 'اسم مكرر',
         icon: '⚠️',
         desc: `تكرار الاسم «${group[0].full_name}» (${group.length} مرات بنفس الأب)`,
-        fixLabel: 'دمج السجلات المكررة',
+        fixLabel: 'عرض السجل',
         members: group,
-        action: () => {
-          const keep = group[0];
-          const toRemove = group.slice(1);
-          const removeIds = new Set(toRemove.map(x => x.id));
-          S.members.forEach(child => {
-            if (removeIds.has(child.father_id)) child.father_id = keep.id;
-          });
-          S.members = S.members.filter(x => !removeIds.has(x.id));
-          index(); render();
-          toast(`تم دمج تكرار «${keep.full_name}» بنجاح!`);
-          openDataQualityDashboard();
-        }
+        action: () => { $('#profile').close(); profile(group[0].id); }
       });
     }
   }
@@ -9049,13 +9006,8 @@ function auditFamilyDataQuality() {
         typeName: 'رابط أب مفقود',
         icon: '🔗',
         desc: `العضو «${m.full_name}» مربوط بمعرّف أب غير موجود (#${m.father_id})`,
-        fixLabel: 'ربط بالفرع الرئيسي',
-        action: () => {
-          m.father_id = S.roots[0] ? S.roots[0].id : null;
-          index(); render();
-          toast(`تم ربط «${m.full_name}» بالفرع الرئيسي!`);
-          openDataQualityDashboard();
-        }
+        fixLabel: 'اختيار الأب الصحيح', form: m,
+        action: () => { $('#profile').close(); memberForm(m); }
       });
     }
   });
@@ -9067,13 +9019,7 @@ function auditFamilyDataQuality() {
         typeName: 'زواج متعارض',
         icon: '💍',
         desc: `الزوجة «${w.full_name}» مربوطة بمعرّف زوج غير موجود (#${w.husband_id})`,
-        fixLabel: 'تصحيح وحذف الربط المكسور',
-        action: () => {
-          S.wives = S.wives.filter(x => x.id !== w.id);
-          index(); render();
-          toast(`تم تصحيح سجل الزوجة «${w.full_name}»!`);
-          openDataQualityDashboard();
-        }
+        fixLabel: ''
       });
     }
   });
@@ -9157,17 +9103,23 @@ function openMergeDialog(iss, keepId, note) {
   };
 }
 
+/* fix85: ما ينقص من الخانات — كانت النسبة 100٪ مع نقص كثير */
+function dataGaps() {
+  const ppl = S.members.filter(m => !m.name_masked), dead = ppl.filter(m => !m.is_alive), alive = ppl.filter(m => m.is_alive), city = canEdit();
+  const miss = { birth: ppl.filter(m => !m.birth_year_text && !m.birth_date).length, death: dead.filter(m => !m.death_year_text && !m.death_date).length, city: city ? alive.filter(m => !cityOf(m)).length : 0 };
+  const total = ppl.length + dead.length + (city ? alive.length : 0), gap = miss.birth + miss.death + miss.city;
+  return { ...miss, showCity: city, pct: total ? Math.floor((total - gap) * 100 / total) : 100 };
+}
 function openDataQualityDashboard() {
-  const mergeOk = S.role === 'owner' && mergeSrv, issues = auditFamilyDataQuality(), ed = canTree(), autoN = issues.filter(i => !i.form && !(mergeOk && i.type === 'duplicate')).length; /* fix26: أزرار الإصلاح لمن يعدّل فقط، والعائلة تقرأ الملاحظات */
+  const mergeOk = S.role === 'owner' && mergeSrv, issues = auditFamilyDataQuality(), ed = canTree(), gaps = dataGaps();
   const dupCount = issues.filter(i => i.type === 'duplicate').length;
   const brokenCount = issues.filter(i => i.type.includes('broken')).length;
 
   const html = `
     <div class="dq-wrap">
       <div class="fstats-head">
-        <h2>🛡️ لوحة جودة البيانات وتصحيحها التلقائي</h2>
-        <p class="sub">فحص ذكي وفوري لكشف وتصحيح الأسماء المكررة، الروابط المقطوعة، والزيجات المتعارضة بزر واحد</p>
-        ${CFG.DEMO || !ed || !autoN ? '' : `<p class="sub" style="color:#fbbf24">⚠️ ${mergeOk && dupCount ? 'دمج المكرر يُحفظ على الخادم. بقية ' : ''}أزرار الإصلاح تعدّل هذه الشاشة فقط ولا تُحفظ على الخادم — لتثبيت التصحيح عدّل السجل من ملف الفرد.</p>`}
+        <h2>🛡️ لوحة جودة البيانات</h2>
+        <p class="sub">الأسماء المكررة والروابط المقطوعة وتناقض التواريخ، وما ينقص من الخانات. كل تصحيح يُفتح في نموذجه ويُحفظ على الخادم.</p>
       </div>
 
       <div class="dq-stat-grid">
@@ -9184,19 +9136,13 @@ function openDataQualityDashboard() {
           <div class="dq-stat-lbl">روابط تحتاج تصحيح</div>
         </div>
         <div class="dq-stat-card">
-          <div class="dq-stat-num" style="color:#10b981">${Math.max(0, Math.round(((S.members.length - issues.length) / Math.max(1, S.members.length)) * 100))}%</div>
-          <div class="dq-stat-lbl">مؤشر دقة واكتمال الشجرة</div>
+          <div class="dq-stat-num" style="color:${gaps.pct >= 90 ? '#10b981' : '#f59e0b'}">${gaps.pct}%</div>
+          <div class="dq-stat-lbl">اكتمال البيانات</div>
         </div>
       </div>
+      <p class="sub" style="margin:4px 0">ينقص: سنة الميلاد ${gaps.birth} · سنة الوفاة ${gaps.death}${gaps.showCity ? ' · المدينة ' + gaps.city : ''}</p>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0">
-        <b style="font-size:.875rem;color:var(--gold)">قائمة الملاحظات والحلول الفورية:</b>
-        ${ed && autoN ? `
-          <button type="button" class="btn" id="btn-fix-all-dq" style="background:#047857;color:#fff;font-size:.875rem;padding:6px 14px;border-radius:6px;font-weight:700">
-            ⚡ إصلاح الكل بنقرة واحدة
-          </button>
-        ` : ''}
-      </div>
+      <div style="margin:6px 0"><b style="font-size:.875rem;color:var(--gold)">قائمة الملاحظات:</b></div>
 
       <div style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto" id="dq-issues-box">
         ${issues.length ? issues.map((iss, i) => `
@@ -9207,15 +9153,14 @@ function openDataQualityDashboard() {
               </span>
               <div style="font-size:.875rem;color:#e2e8f0;margin-top:4px">${esc(iss.desc)}</div>
             </div>
-            ${ed || (iss.form && canMember(iss.form)) ? `<button type="button" class="dq-fix-btn" data-fix-idx="${i}">
-              ${iss.form ? '✏️' : '⚡'} ${esc(iss.fixLabel)}
+            ${iss.action && (ed || (iss.form && canMember(iss.form))) ? `<button type="button" class="dq-fix-btn" data-fix-idx="${i}">
+              ${iss.form ? '✏️' : '🔎'} ${esc(mergeOk && iss.type === 'duplicate' ? 'دمج السجلات المكررة' : iss.fixLabel)}
             </button>` : ''}
           </div>
         `).join('') : `
           <div style="background:rgba(16,185,129,.1);border:1.5px solid #10b981;border-radius:10px;padding:24px;text-align:center;color:#6ee7b7">
             <div style="font-size:2.2rem;margin-bottom:6px">✓</div>
-            <b style="font-size:1.1rem">ممتاز! جودة بيانات الشجرة 100%</b>
-            <div style="font-size:.875rem;margin-top:4px;color:#a7f3d0">لا توجد أسماء مكررة أو روابط متعارضة في شجرة العائلة حالياً.</div>
+            <b style="font-size:1.1rem">لا أسماء مكررة ولا روابط متعارضة</b>
           </div>
         `}
       </div>
@@ -9226,26 +9171,13 @@ function openDataQualityDashboard() {
 
   document.querySelectorAll('[data-fix-idx]').forEach(btn => {
     btn.onclick = () => {
-      const idx = parseInt(btn.dataset.fixIdx, 10);
-      if (issues[idx] && issues[idx].type === 'duplicate' && mergeOk) return openMergeDialog(issues[idx]);
-      if (issues[idx] && issues[idx].action) {
-        issues[idx].action(); S._sig = '';
-        if (!CFG.DEMO && !issues[idx].form) toast('⚠️ طُبّق الإصلاح على هذه الشاشة فقط — لم يُحفظ على الخادم');
-      }
+      const iss = issues[parseInt(btn.dataset.fixIdx, 10)];
+      if (!iss) return;
+      if (iss.type === 'duplicate' && mergeOk) return openMergeDialog(iss);
+      if (iss.action) iss.action();
     };
   });
-
-  const fixAllBtn = $('#btn-fix-all-dq');
-  if (fixAllBtn) {
-    fixAllBtn.onclick = () => {
-      issues.forEach(iss => { if (iss.action && !iss.form && !(mergeOk && iss.type === 'duplicate')) iss.action(); }); S._sig = ''; /* fix26: ما يحتاج نموذجاً (التواريخ) كان يفتح نماذجه كلها فوق بعض */
-      openDataQualityDashboard();
-      const rest = issues.filter(i => i.form).length, dups = mergeOk ? dupCount : 0;
-      toast((CFG.DEMO ? '✓ تم تطبيق الإصلاحات التلقائية' : '⚠️ طُبّقت الإصلاحات على هذه الشاشة فقط — لم تُحفظ على الخادم') + (rest ? ` · بقي ${rest} تاريخ يُعدَّل من نموذجه` : '') + (dups ? ` · بقي ${dups} اسم مكرر يُدمج من زره` : ''));
-    };
-  }
 }
-
 $('#m-data-quality').onclick = menuClose(() => openDataQualityDashboard());
 
 /* ---------- 64) تلميحات واقتراحات إكمال الشجرة (فرع تجربة) ---------- */
@@ -13201,38 +13133,7 @@ function getHelpRequests() {
   if (stored) {
     try { const v = JSON.parse(stored); if (Array.isArray(v)) return v.filter(x => x && typeof x === 'object'); } catch (e) { console.warn('[almatarid]', e);}
   }
-  return [
-    {
-      id: 'req_1',
-      title: 'طلب صورة أو مسودة لوثيقة حجة قديمة تخص أراضي الجد في النماص',
-      type: 'وثيقة',
-      target: 'سراة بني عمرو / النماص',
-      desc: 'نبحث عن أي صورة واضحة لحجج الأملاك القديمة أو وثائق الصلح لحفظها في الأرشيف الرقمي للعائلة.',
-      requester: 'لجنة توثيق تاريخ الأسرة',
-      status: 'open',
-      date: '2024-10-15'
-    },
-    {
-      id: 'req_2',
-      title: 'البحث عن صورة واضحة للجد في السبعينيات الميلادية',
-      type: 'صورة',
-      target: 'الجيل الثالث والرابع',
-      desc: 'من يملك صورة قديمة من ألبومات الوالد أو الأعمام يرجى تزويدنا بها لترميمها وإضافتها لملفه الشخصي.',
-      requester: 'إدارة الموقع',
-      status: 'open',
-      date: '2024-11-01'
-    },
-    {
-      id: 'req_3',
-      title: 'تدوين وتسجيل الرواية الشفهية حول بناء الحصن العائلي',
-      type: 'تسجيل',
-      target: 'كبار السن في النماص',
-      desc: 'نرجو من الأحبة تسجيل مقطع صوتي مع كبار السن لتوثيق تفاصيل بناء الحصن ومناسبات العائلة القديمة.',
-      requester: 'مجلس الأسرة',
-      status: 'open',
-      date: '2024-11-10'
-    }
-  ];
+  return []; /* fix85: لا طلبات جاهزة تظهر كأنها حقيقية */
 }
 
 const saveHelpRequests = list => famListSave('almatarid_help_requests', list);
@@ -13264,7 +13165,7 @@ function openRelativesHelpBoard() {
       </div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin:12px 0 8px 0;flex-wrap:wrap;gap:8px">
-        <span style="font-weight:700;color:var(--gold);font-size:.875rem">الطلبات النشطة (${requests.filter(r => r.status === 'open').length}):</span>
+        <span style="font-weight:700;color:var(--gold);font-size:.875rem">الطلبات النشطة (${requests.filter(r => r.status === 'open').length}):</span>${requests.length ? '' : '<span class="sub">لا توجد طلبات بعد.</span>'}
         <button type="button" id="help-btn-create" class="fstats-btn" style="background:var(--gold);color:#0f172a;font-weight:700;padding:6px 14px;font-size:.875rem">
           ➕ إضافة طلب مساعدة جديد
         </button>
@@ -13973,6 +13874,25 @@ function openPhotoExifMapModal() {
 }
 
 /* ---------- 84) نسخ الوثائق الخطية والتسجيلات إلى نص قابل للبحث (فرع تجربة) ---------- */
+/* fix85: صورة الوثيقة تُصغَّر حتى يسع القسم (حده في الخادم ميغابايت) */
+function compressDocPhoto(file) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(img.src);
+      let side = 1100, out = '';
+      for (;;) {
+        const k = Math.min(1, side / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k)), cv = document.createElement('canvas');
+        cv.width = w; cv.height = h; cv.getContext('2d').drawImage(img, 0, 0, w, h);
+        for (let q = .75; q >= .45; q -= .1) { out = cv.toDataURL('image/jpeg', q); if (out.length <= 120000) return res(out); }
+        if (side <= 600) return res(out);
+        side -= 200;
+      }
+    };
+    img.onerror = () => rej(new Error('تعذرت قراءة الصورة'));
+    img.src = URL.createObjectURL(file);
+  });
+}
 function openTranscribeModal(initialTab = 'docs') {
   // Built-in initial sample historical documents and transcripts
   /* بلا نسخ افتراضية مختلقة — النسخ من إدخال المستخدم فقط (يرفع وثيقته ويكتب نسخها بنفسه) */
@@ -14006,7 +13926,7 @@ function openTranscribeModal(initialTab = 'docs') {
         </div>
 
         <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">
-          أرشيف رقمي للنسخ: ارفع الوثيقة أو التسجيل ثم اكتب نسخها بنفسك في حقل التحرير، وتُحفظ نصاً قابلاً للبحث والنسخ.
+          أرشيف رقمي للنسخ: تُرفع صورة الوثيقة ويُكتب نسخها في حقل التحرير، فتُحفظ الصورة والنص معاً قابلَين للبحث. ملفات التسجيلات لا تُحفظ هنا، مكانها «القصص الصوتية».
         </p>
 
         <!-- Navigation Tabs -->
@@ -14026,14 +13946,17 @@ function openTranscribeModal(initialTab = 'docs') {
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:rgba(15,23,42,.7);padding:10px 14px;border-radius:8px;border:1px solid var(--line)">
           ${currentTab === 'search' ? `
             <input type="text" id="transcribe-search-inp" value="${esc(searchQuery)}" placeholder="ابحث باسم الوثيقة، اسم شخص، مكان، أو سنة (مثال: النماص، 1342، حوطة)..." class="fstats-btn" style="flex:1;background:#0f172a;color:var(--txt);border:1px solid var(--line);text-align:right;padding:8px 12px;font-size:.875rem">
-          ` : `
+          ` : !canEdit() ? `
+            <span style="font-size:.875rem;color:var(--mut)">إضافة الوثائق ونسخها للمالك والمحرر وأصحاب الصلاحية.</span>
+          ` : currentTab === 'docs' ? `
             <label class="ai-restore-btn" style="cursor:pointer;margin:0;background:var(--gold);color:#0f172a;font-weight:700">
-              ${currentTab === 'docs' ? '📄 رفع وثيقة جديدة لنسخها' : '🎙️ رفع تسجيل صوتي لتفريغه'}
-              <input type="file" id="transcribe-upload-input" accept="${currentTab === 'docs' ? 'image/*,.pdf' : 'audio/*,.mp3,.m4a,.wav'}" style="display:none">
+              📄 رفع صورة وثيقة لنسخها
+              <input type="file" id="transcribe-upload-input" accept="image/*" style="display:none">
             </label>
-            <span style="font-size:.875rem;color:var(--mut)">
-              ${currentTab === 'docs' ? 'ارفع الوثيقة ثم اكتب نسخها بنفسك في حقل التحرير واحفظها' : 'ارفع التسجيل ثم اكتب تفريغه بنفسك في حقل التحرير واحفظه'}
-            </span>
+            <span style="font-size:.875rem;color:var(--mut)">ارفع صورة الوثيقة ثم اكتب نسخها في حقل التحرير واحفظه</span>
+          ` : `
+            <button type="button" class="ai-restore-btn" id="btn-add-tr-audio" style="margin:0;background:var(--gold);color:#0f172a;font-weight:700">➕ تفريغ تسجيل جديد</button>
+            <span style="font-size:.875rem;color:var(--mut)">اكتب عنوان التسجيل ثم تفريغه. ملف الصوت نفسه لا يُحفظ هنا.</span>
           `}
         </div>
 
@@ -14076,19 +13999,20 @@ function openTranscribeModal(initialTab = 'docs') {
 
               ${activeItem.originalImg ? `
                 <div style="margin-bottom:10px;text-align:center">
-                  <img src="${esc(activeItem.originalImg)}" style="max-height:120px;border-radius:6px;border:1px solid var(--line)">
+                  <img src="${esc(activeItem.originalImg)}" id="tr-img" tabindex="0" role="button" alt="صورة الوثيقة — اضغط للتكبير" style="max-width:100%;max-height:120px;border-radius:6px;border:1px solid var(--line);cursor:zoom-in">
                 </div>
               ` : ''}
 
               <div style="font-size:.875rem;color:var(--gold);margin-bottom:4px;font-weight:700">
                 النص المفرغ القابل للتحرير والبحث:
               </div>
-              <textarea id="transcribe-edit-text" aria-label="النص المستخرج" class="transcribe-text-area" rows="7">${esc(drafts.get(activeItem.id) ?? activeItem.extractedText)}</textarea>
+              <textarea id="transcribe-edit-text" aria-label="النص المستخرج" class="transcribe-text-area" rows="7"${canEdit() ? '' : ' readonly'}>${esc(drafts.get(activeItem.id) ?? activeItem.extractedText)}</textarea>
 
               <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
-                <button type="button" class="fstats-btn" id="btn-save-edits" style="font-size:.875rem;padding:4px 10px">
+                ${canEdit() ? `<button type="button" class="fstats-btn" id="btn-save-edits" style="font-size:.875rem;padding:4px 10px">
                   💾 حفظ التعديلات على النص
-                </button>
+                </button>` : '<span></span>'}
+                ${isStaff() ? '<button type="button" class="x" id="btn-del-tr" style="font-size:.875rem;color:#fca5a5">🗑️ حذف السجل</button>' : ''}
                 <span id="transcribe-save-status" style="font-size:.875rem;color:#22c55e">${drafts.has(activeItem.id) ? '● تعديل لم يُحفظ بعد' : ''}</span>
               </div>
             ` : `
@@ -14185,29 +14109,40 @@ function openTranscribeModal(initialTab = 'docs') {
       };
     }
 
-    // Upload & AI transcribe simulation
-    const upInp = $('#transcribe-upload-input');
-    if (upInp) {
-      upInp.onchange = (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-        // لا نسخ آلي هنا — ينشئ مسودة فارغة يكتب المستخدم نسخها بنفسه في حقل التحرير
-        const isAudio = currentTab === 'audio';
-        const newDoc = {
-          id: 'tr_user_' + Date.now(),
-          type: isAudio ? 'audio' : 'doc',
-          title: file.name.replace(/\.[^/.]+$/, ""),
-          dateText: 'تاريخ الإدراج: ' + dayHj(new Date()),
-          category: isAudio ? 'تسجيلات صوتية' : 'وثائق ومخطوطات',
-          extractedText: '',
-          tags: ['وثيقة مضافة', isAudio ? 'صوت' : 'مخطوط']
-        };
-        if (!famDo(() => famAdd('almatarid_transcripts', newDoc, allTranscripts))) return;
-        activeItem = allTranscripts.find(x => x.id === newDoc.id);
-        toast('📄 أُضيفت الوثيقة — اكتب نسخها في حقل التحرير ثم احفظها');
-        renderModal();
-      };
+    const img = $('#tr-img');
+    if (img) {
+      const zoom = () => { const big = img.style.maxHeight !== 'none'; img.style.maxHeight = big ? 'none' : '120px'; img.style.cursor = big ? 'zoom-out' : 'zoom-in'; };
+      img.onclick = zoom; img.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zoom(); } };
     }
+    const delTr = $('#btn-del-tr');
+    if (delTr && activeItem) delTr.onclick = async () => {
+      const id = activeItem.id;
+      if (!await confirmDlg('حذف هذا السجل وصورته ونصه؟')) return;
+      if (!famDo(() => { famListSave('almatarid_transcripts', famList('almatarid_transcripts').filter(x => x.id !== id), allTranscripts); return true; })) return;
+      drafts.delete(id); activeItem = allTranscripts.find(t => t.type === (currentTab === 'audio' ? 'audio' : 'doc')); toast('🗑️ حُذف السجل'); renderModal();
+    };
+
+    /* fix85: السجل الجديد يُحفظ بصورته، ويُرفض قبل الحفظ إن امتلأ القسم */
+    const addRec = rec => {
+      const list = [rec, ...famList('almatarid_transcripts')];
+      if (new TextEncoder().encode(JSON.stringify(list)).length > 950000) { toast('⚠️ امتلأ قسم الوثائق — احذف سجلاً قديماً ثم أضف'); return false; }
+      if (!famDo(() => famAdd('almatarid_transcripts', rec, allTranscripts))) return false;
+      activeItem = allTranscripts.find(x => x.id === rec.id); return true;
+    };
+    const newRec = (type, title, extra) => ({ id: 'tr_user_' + Date.now(), type, title, dateText: 'تاريخ الإدراج: ' + dayHj(new Date()),
+      category: type === 'audio' ? 'تسجيلات صوتية' : 'وثائق ومخطوطات', extractedText: '', tags: ['وثيقة مضافة', type === 'audio' ? 'صوت' : 'مخطوط'], ...extra });
+    const upInp = $('#transcribe-upload-input');
+    if (upInp) upInp.onchange = async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      let photo;
+      try { photo = await compressDocPhoto(file); } catch (err) { console.warn('[almatarid]', err); return toast('⚠️ ' + err.message); }
+      if (addRec(newRec('doc', file.name.replace(/\.[^/.]+$/, ''), { originalImg: photo }))) { toast('📄 حُفظت صورة الوثيقة — اكتب نسخها ثم احفظه'); renderModal(); }
+    };
+    const addAudio = $('#btn-add-tr-audio');
+    if (addAudio) addAudio.onclick = () => openForm('➕ تفريغ تسجيل جديد', [{ k: 'title', label: 'عنوان التسجيل', req: true, val: '' }], async d => {
+      if (addRec(newRec('audio', d.title.trim()))) { toast('أُضيف السجل — اكتب تفريغه ثم احفظه'); renderModal(); }
+    });
   }
 
   renderModal();
@@ -15012,6 +14947,7 @@ function openFamilyNewsModal(filterCat = 'all') {
                   ${esc(post.categoryLabel)}
                 </span>
                 ${canEdit() ? `<button type="button" class="x" data-edit-post="${esc(post.id)}" style="font-size:.875rem;color:var(--gold);font-weight:700">✏️ تعديل</button>` : ''}
+                ${isStaff() ? `<button type="button" class="x" data-del-post="${esc(post.id)}" style="font-size:.875rem;color:#fca5a5">🗑️ حذف</button>` : ''}
               </div>
 
               <div>
@@ -15039,10 +14975,10 @@ function openFamilyNewsModal(filterCat = 'all') {
               <div style="background:rgba(0,0,0,.25);border-radius:8px;padding:8px 12px;margin-top:2px">
                 <div style="font-size:.875rem;color:var(--mut);margin-bottom:6px">${G.comments} (${postComments(post).length}):</div>
                 <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:6px">
-                  ${postComments(post).map(c => `
+                  ${postComments(post).map((c, i) => `
                     <div style="font-size:.875rem;line-height:1.4">
                       <b style="color:var(--gold)">${esc(c.name)}:</b>
-                      <span style="color:var(--txt)"> ${esc(c.text)}</span>
+                      <span style="color:var(--txt)"> ${esc(c.text)}</span>${isStaff() ? ` <button type="button" class="x" data-del-comm="${esc(post.id)}" data-ci="${i}" aria-label="حذف التعليق" style="color:#fca5a5">✕</button>` : ''}
                     </div>
                   `).join('')}
                 </div>
@@ -15077,8 +15013,12 @@ function openFamilyNewsModal(filterCat = 'all') {
     // Reaction bindings
     document.querySelectorAll('[data-react]').forEach(btn => {
       btn.onclick = () => {
-        const type = btn.dataset.react;
+        const type = btn.dataset.react, seenKey = btn.dataset.pid + ':' + type;
+        let mine = []; try { mine = JSON.parse(localStorage.getItem('almatarid_reacted') || '[]'); } catch (e) { console.warn('[almatarid]', e); }
+        if (!Array.isArray(mine)) mine = [];
+        if (mine.includes(seenKey)) return toast('سُجّل تفاعلك من قبل');
         if (!famDo(() => famEdit(POSTS, btn.dataset.pid, p => { p.reactions = { ...(p.reactions || {}), [type]: (Number((p.reactions || {})[type]) || 0) + 1 }; }, allPosts))) return;
+        try { localStorage.setItem('almatarid_reacted', JSON.stringify([...mine, seenKey].slice(-500))); } catch (e) { console.warn('[almatarid]', e); }
         toast(G.reacted);
         renderNewsModal();
       };
@@ -15091,7 +15031,9 @@ function openFamilyNewsModal(filterCat = 'all') {
         const inp = document.querySelector(`[data-comm-inp="${CSS.escape(pid)}"]`);
         if (!inp) return; if (!inp.value.trim()) { toast('اكتب التعليق أولاً'); inp.focus(); return; } /* fix26: كان الزر صامتاً */
         const text = inp.value.trim();
-        const name = await promptDlg(G.ask, S.role === 'visitor' ? 'ابن العم' : 'قريب من العائلة');
+        /* fix85: صاحب الحساب يُنشر باسمه، وغيره يُسأل (معبّأ بمن عرّف به نفسه على هذا الجهاز) */
+        let meName = ''; try { meName = S.byId.get(localStorage.getItem('almatarid_me_id'))?.full_name || ''; } catch (e) { console.warn('[almatarid]', e); }
+        const name = S.role === 'user' && S.user ? S.user.name : await promptDlg(G.ask, meName || 'قريب من العائلة');
         if (name === null) return; /* fix26: «إلغاء» يُلغي — كان ينشرها باسم افتراضي */
         if (!famDo(() => famEdit(POSTS, pid, p => { p.comments = [...postComments(p), { id: 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name.trim() || 'أحد أفراد العائلة', text }]; }, allPosts))) return;
         toast(G.sent);
@@ -15111,6 +15053,17 @@ function openFamilyNewsModal(filterCat = 'all') {
       };
     });
 
+    document.querySelectorAll('[data-del-post]').forEach(btn => btn.onclick = async () => {
+      if (!await confirmDlg('حذف هذا المنشور وتعليقاته؟')) return;
+      if (!famDo(() => { famListSave(POSTS, famList(POSTS).filter(x => x.id !== btn.dataset.delPost), allPosts); return true; })) return;
+      toast('🗑️ حُذف المنشور'); renderNewsModal();
+    });
+    document.querySelectorAll('[data-del-comm]').forEach(btn => btn.onclick = async () => {
+      const post = allPosts.find(x => x.id === btn.dataset.delComm), c = post && postComments(post)[+btn.dataset.ci];
+      if (!c || !await confirmDlg('حذف هذا التعليق؟')) return;
+      if (!famDo(() => famEdit(POSTS, post.id, x => { x.comments = postComments(x).filter(y => !(y.id === c.id && y.name === c.name && y.text === c.text)); }, allPosts))) return;
+      toast('🗑️ حُذف التعليق'); renderNewsModal();
+    });
     document.querySelectorAll('[data-edit-post]').forEach(btn => btn.onclick = () => {
       const post = allPosts.find(x => x.id === btn.dataset.editPost); if (!post) return;
       const seen = { ...post };
