@@ -146,6 +146,7 @@ function openAiKinAssistant() {
           const reply = `👨‍👩‍👧‍👦 <b>أبناء وذرية ${esc(m.full_name)} (${kids.length}):</b>`;
           return appendMsg(reply, false, kids.map(nameBtn).join(''));
         } else {
+          if (kidsAll(m.id).length) return appendMsg(`أبناء <b>${esc(m.full_name)}</b> في بطاقتها فقط، لا في الشجرة.`, false, nameBtn(m));
           return appendMsg(`لم يُسجل أبناء موثقون لـ <b>${esc(m.full_name)}</b> في الشجرة حالياً.`, false, nameBtn(m));
         }
       }
@@ -173,7 +174,7 @@ function openAiKinAssistant() {
       }
 
       const f = S.byId.get(m.father_id);
-      const kids = S.kids.get(m.id) || [];
+      const kids = kidsAll(m.id);
       const reply = `👤 <b>معلومات ${esc(m.full_name)}:</b><br>• <b>الجيل:</b> ${gen(m)}<br>• <b>الحالة:</b> ${m.is_alive !== false ? (isFemale(m) ? 'حية (حفظها الله)' : 'حي (حفظه الله)') : (isFemale(m) ? 'متوفاة (رحمها الله)' : 'متوفى (رحمه الله)')}<br>• <b>الأب:</b> ${f ? esc(f.full_name) : 'الجد الأكبر'}<br>${m.gender === 'male' ? `• <b>المدينة:</b> ${esc(m.city || 'غير محددة')}<br>` : ''}• <b>عدد الأبناء:</b> ${kids.length}`;
       return appendMsg(reply, false, nameBtn(m));
     }
@@ -1241,7 +1242,7 @@ function openLineageCard(targetId = null) {
   const founder = firstPart(chain[chain.length - 1]);
   const branchName = branchOf(target);
   const branchLine = branchName ? `${branchName}، ثم الجد المؤسس ${founder}` : `الجد المؤسس ${founder}`;
-  const kidsCount = (S.kids.get(target.id) || []).length;
+  const kidsCount = kidsAll(target.id).length;
   const gNum = gen(target);
   /* fix73: الحالة ودعاؤها من gender وis_alive كما سُجّلا — صيغة واحدة للبطاقة ولنص واتساب.
      من لم يُسجَّل جنسه فصيغة محايدة، ومن لا قيمة لحالته فلا يُذكر عنه حياة ولا وفاة */
@@ -2867,7 +2868,7 @@ function auditFamilyDataQuality() {
    يُتراجع عنه. إن لم تُفعَّل الدالة يبقى الدمج السابق: على الشاشة فقط وبتنبيهه */
 let mergeSrv = true;
 function openMergeDialog(iss, keepId, note) {
-  const kids = m => (S.kids.get(m.id) || []).length, wed = m => (S.wives || []).filter(w => w.husband_id === m.id).length, yes = m => S.photos.has(m.id) || !!m.photo_url;
+  const kids = m => kidsAll(m.id).length, wed = m => (S.wives || []).filter(w => w.husband_id === m.id).length, yes = m => S.photos.has(m.id) || !!m.photo_url;
   const filled = m => ['birth_year_text', 'birth_date', 'death_year_text', 'city', 'phone', 'nickname', 'achievement_badge', 'biography_story', 'audio_url'].filter(k => m[k]).length;
   const rank = m => kids(m) * 100 + wed(m) * 50 + yes(m) * 20 + filled(m), list = iss.members.filter(m => S.byId.has(m.id)).sort((a, b) => rank(b) - rank(a));
   if (list.length < 2) { openDataQualityDashboard(); return; }
@@ -2887,7 +2888,7 @@ function openMergeDialog(iss, keepId, note) {
       let done = 0, err = null;
       try {
         for (const d of drops) {
-          await op('secure_merge_members', { p_passcode: S.code, p_keep: keep, p_drop: d.id }, () => { S.members.forEach(x => { if (x.father_id === d.id) x.father_id = keep; }); S.wives.forEach(w => { if (w.husband_id === d.id) w.husband_id = keep; }); S.members = S.members.filter(x => x.id !== d.id); S._sig = ''; });
+          await op('secure_merge_members', { p_passcode: S.code, p_keep: keep, p_drop: d.id }, () => { allMembers().forEach(x => { if (x.father_id === d.id) x.father_id = keep; }); S.wives.forEach(w => { if (w.husband_id === d.id) w.husband_id = keep; }); dropMember(d.id); S._sig = ''; });
           done++;
         }
       } catch (e) { console.warn('[almatarid]', e); err = e; }
@@ -3164,7 +3165,7 @@ function openCsvImportModal() {
     }
 
     parsedCandidates = [];
-    const existingNames = new Set(S.members.map(m => m.full_name.trim().toLowerCase()));
+    const existingNames = new Set(allMembers().map(m => m.full_name.trim().toLowerCase()));
     const men = S.members.filter(m => !isFemale(m)).map(m => { const a = []; for (let p = m, i = 0; p && i < 60; p = S.byId.get(p.father_id), i++) a.push(shortName(p)); return { m, n: norm(m.full_name), c: norm(a.join(' بن ')) }; });
 
     for (let i = startIndex; i < rawRows.length; i++) {
@@ -3993,7 +3994,7 @@ function openNetworkGraph(focalId) {
 
 /* ---------- 68) عرض الأسلاف فقط أو النسل فقط لشخص معين ---------- */
 function setDescendantsFilter(id) {
-  const m = S.byId.get(id);
+  const m = treeSpot(S.byId.get(id));
   if (!m) return;
   const set = new Set([m.id]);
   const queue = [m.id];
@@ -4014,7 +4015,7 @@ function setDescendantsFilter(id) {
   toast(`🌿 تم تصفية الشجرة لعرض نسل «${m.full_name}» (${set.size} ${fardW(set.size)})`);
 }
 function setAncestorsFilter(id) {
-  const m = S.byId.get(id);
+  const m = treeSpot(S.byId.get(id));
   if (!m) return;
   const set = new Set();
   let cur = m;
@@ -4171,8 +4172,8 @@ function openSiblingReorderModal(selectedParentId) {
   }
 
   // Find eligible parents who have 2+ children
-  const eligibleParents = S.members.filter(m => {
-    const ks = S.kids.get(m.id) || [];
+  const eligibleParents = allMembers().filter(m => {
+    const ks = kidsAll(m.id);
     if (ks.length < 2) return false;
     if (S.role === 'branch') return inBranch(m);
     return true;
@@ -4187,7 +4188,7 @@ function openSiblingReorderModal(selectedParentId) {
     : eligibleParents[0].id;
 
   const parent = S.byId.get(parentId);
-  const siblings = [...(S.kids.get(parentId) || [])].sort((a, b) => (a.birth_order || 99) - (b.birth_order || 99));
+  const siblings = [...kidsAll(parentId)].sort((a, b) => (a.birth_order || 99) - (b.birth_order || 99));
 
   const html = `
     <div style="max-width:540px">
@@ -4201,7 +4202,7 @@ function openSiblingReorderModal(selectedParentId) {
         <select id="reorder-parent-sel" style="width:100%;padding:8px 12px;border-radius:8px;background:var(--bg);border:1.5px solid var(--line);color:var(--txt);font-size:.88rem">
           ${eligibleParents.map(p => `
             <option value="${esc(p.id)}" ${p.id === parentId ? 'selected' : ''}>
-              ${esc(p.full_name)} (${(S.kids.get(p.id) || []).length} أبناء)
+              ${esc(p.full_name)} (${kidsAll(p.id).length} أبناء)
             </option>
           `).join('')}
         </select>
@@ -7357,7 +7358,7 @@ function openLifeStoryModal(targetMemberId = null) {
     const father = m.father_id ? S.byId.get(m.father_id) : null;
     const mother = m.wife_mother_id ? (S.wives.find(w => w.id === m.wife_mother_id) || S.byId.get(m.wife_mother_id)) : null;
     const wives = (S.wives || []).filter(w => w.husband_id === m.id);
-    const kids = S.kids.get(m.id) || [];
+    const kids = kidsAll(m.id);
     const hub = (S.wives || []).find(w => w.member_id === m.id);
     const husband = hub ? S.byId.get(hub.husband_id) : null;
     const lh = livingHidden(m);

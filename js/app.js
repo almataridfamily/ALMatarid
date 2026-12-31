@@ -165,7 +165,7 @@ const ROLES = { visitor: 'زائر', family: 'فرد عائلة', reader: 'قا�
 const roleLabel = r => r === 'owner' ? T('roleOwner') : r === 'editor' ? T('roleEditor') : r === 'branch' ? T('roleBranch') : r === 'family' ? T('roleFamily') : r === 'reader' ? T('roleReader') : r === 'visitor' ? T('roleVisitor') : (ROLES[r] || r);
 const W = 170, H = 120, GX = 18, GY = 62;
 const COL = ['#f59e0b', '#38bdf8', '#34d399', '#c084fc', '#f472b6', '#fb923c'];
-const S = { members: [], wives: [], byId: new Map(), kids: new Map(), roots: [], open: new Set(), hit: null, saved: null, curId: null, order: [], code: '', onForm: null, branch: null, branches: [], role: 'visitor', view: 'graph' /* الافتراضي شجرة على كل الأجهزة بأمر المالك 18 ديسمبر 2026 */, photos: new Map(), womenVisible: false, accessStats: null, ann: [], tagCounts: null, tagEvents: null, _tagCountsP: null, visibleFeatures: ['living-privacy'], pinnedFeatures: [], caps: null /* fix80: قدرات الخادم المعلنة */ };
+const S = { members: [], outside: [], wives: [], byId: new Map(), kids: new Map(), momKids: new Map(), roots: [], open: new Set(), hit: null, saved: null, curId: null, order: [], code: '', onForm: null, branch: null, branches: [], role: 'visitor', view: 'graph' /* الافتراضي شجرة على كل الأجهزة بأمر المالك 18 ديسمبر 2026 */, photos: new Map(), womenVisible: false, accessStats: null, ann: [], tagCounts: null, tagEvents: null, _tagCountsP: null, visibleFeatures: ['living-privacy'], pinnedFeatures: [], caps: null /* fix80: قدرات الخادم المعلنة */ };
 /* قواميس الترجمة تُملأ في آخر الملف — تُصرَّح هنا مبكراً (null) حتى لا يرمي أي استدعاء أثناء التقييم TDZ. */
 let I18N = null, MENU_EN = null, FEATURES_EN = null, FEAT_CATS_EN = null, FEAT_EN = null, GENORD_EN = null, GENORD_AR = null;
 /* الجولة 10 — إصلاح حرج: T/isEn يُستدعيان أثناء تقييم السكربت (syncBbView وغيره) قبل وصول التقييم إلى قاموس I18N في آخر الملف؛ التعريف المبكر هنا يقرأ القاموس وقت الاستدعاء لا وقت التعريف، فيعمل قبل اكتمال التقييم وبعده. لا تُعاد كتابتهما أدناه. */
@@ -905,7 +905,7 @@ async function load(code) {
   S.locked = b.error === 'locked'; S.caps = S.caps || capsRead(); S.triesLeft = b.left;
   if (!b.ok) { queueMicrotask(() => { applyRole(); renderFeat(); }); return false; }
   S.offline = offline;
-  S.members = b.members; S.wives = b.wives; S.role = keepUser && b.role === 'family' ? 'user' : b.role; S.branch = b.branch || null; S.branches = b.branches || [];
+  S.members = b.members; S.outside = []; S.wives = b.wives; S.role = keepUser && b.role === 'family' ? 'user' : b.role; S.branch = b.branch || null; S.branches = b.branches || [];
   /* fix26: رمز أعاده الخادم «زائراً» (الرابط المفتوح) ليس رمزاً — كان يُعاد إرساله مع كل قسم وكل 90 ثانية فيقفل الجهاز بالمحاولات الخاطئة */
   S.code = !CFG.DEMO && b.role === 'visitor' ? '' : code || '';
   if (S.role !== 'user') { S.user = null; S.perms = []; S.fundCtl = null; }
@@ -1028,7 +1028,7 @@ const _lpKept = new WeakMap();
 function cityOf(m) { return m && m.gender === 'male' ? m.city || '' : ''; }
 function guardLiving() {
   let changed = false;
-  for (const m of S.members || []) {
+  for (const m of allMembers()) {
     const keys = livingHidden(m) ? ['city', 'nickname', 'biography_story', 'bio', 'audio_url'] : (m.gender !== 'male' && !canMember(m) ? ['city'] : []);
     const o = _lpKept.get(m) || {};
     for (const k of Object.keys(o)) if (!keys.includes(k)) { m[k] = o[k]; delete o[k]; changed = true; }
@@ -1077,16 +1077,36 @@ $('#btn-login').onclick = async () => {
 };
 
 /* ---------- الفهارس ---------- */
+/* قاعدة المالك 31 ديسمبر 2026 (fix96): أبناء البنات في الشجرة إن كان أبوهم من الأسرة (سجلهم تحت أبيهم)، ومن أبوه من خارجها
+   لا يظهر في الشجرة ولا قوائمها ولا أعدادها، ويبقى مع أمه في بطاقتها فقط — هو وذريته.
+   S.members = أهل الشجرة، وS.outside = من في بطاقات أمهاتهم، وS.byId يجمعهم (الملف والتعديل والصورة والحذف كما هي)، وS.momKids: الأم ← أبناؤها هؤلاء.
+   أبٌ من خارج الأسرة لا سجل له، فيُكتب الابن على أمه: father_id = الأم */
+const allMembers = () => S.outside.length ? [...S.members, ...S.outside] : S.members;
+const isOutside = m => !!m && S.outside.includes(m);
+const kidsAll = id => S.momKids.has(id) ? [...(S.kids.get(id) || []), ...S.momKids.get(id)] : S.kids.get(id) || [];
+/* موضعه في الشجرة: بطاقة أمه (أو أقرب من فوقه فيها) */
+const treeSpot = m => { for (let i = 0; m && isOutside(m) && i < 60; i++) m = S.byId.get(m.father_id); return m; };
+const dropMember = id => { S.members = S.members.filter(x => x.id !== id); S.outside = S.outside.filter(x => x.id !== id); };
+function splitOutside() {
+  const all = allMembers(), out = new Set();
+  const byMom = m => { const p = S.byId.get(m.father_id); return !!p && isFemale(p) && !S.wives.some(w => w.member_id === p.id && (w.id === m.wife_mother_id || !outHusband(p))); };
+  for (const m of all) if (byMom(m)) out.add(m.id);
+  if (out.size) for (const m of all) { const up = []; for (let p = m; p && !out.has(p.id) && up.length < 60; p = S.byId.get(p.father_id)) up.push(p.id); const top = up.length && S.byId.get(up[up.length - 1]); if (top && out.has(top.father_id)) up.forEach(id => out.add(id)); }
+  S.momKids = new Map();
+  if (!out.size) { if (S.outside.length) { S.members = all; S.outside = []; } return; }
+  S.members = all.filter(m => !out.has(m.id)); S.outside = all.filter(m => out.has(m.id));
+}
 function index() {
   /* الجولة 13 (هـ): إبطال الجيل المحسوب المخزّن m._g عند إعادة الفهرسة — كان قد يبقى قديماً بعد تغيّر الأب */
-  for (const m of S.members) delete m._g;
-  S.byId = new Map(S.members.map(m => [m.id, m])); S.kids = new Map();
+  for (const m of allMembers()) delete m._g;
+  S.byId = new Map(allMembers().map(m => [m.id, m])); S.kids = new Map(); splitOutside();
   guardLiving(); /* fix74: بعد S.byId لأن صلاحية مسؤول الفرع تُحسب من سلسلة الآباء */
-  for (const m of S.members) if (m.father_id && S.byId.has(m.father_id)) {
-    if (!S.kids.has(m.father_id)) S.kids.set(m.father_id, []);
-    S.kids.get(m.father_id).push(m);
+  for (const m of allMembers()) if (m.father_id && S.byId.has(m.father_id)) {
+    const at = isOutside(m) && !isOutside(S.byId.get(m.father_id)) ? S.momKids : S.kids;
+    if (!at.has(m.father_id)) at.set(m.father_id, []);
+    at.get(m.father_id).push(m);
   }
-  for (const a of S.kids.values()) a.sort((x, y) => (x.birth_order || 99) - (y.birth_order || 99));
+  for (const a of [...S.kids.values(), ...S.momKids.values()]) a.sort((x, y) => (x.birth_order || 99) - (y.birth_order || 99));
   S.roots = S.members.filter(m => !m.father_id || !S.byId.has(m.father_id));
 }
 const gen = m => { if (m._g) return m._g; let n = 1, p = S.byId.get(m.father_id); while (p && n < 30) { n++; p = S.byId.get(p.father_id); } return m._g = n; };
@@ -1486,7 +1506,7 @@ function collapseInitial() { if (window.matchMedia('(max-width: 640px)').matches
 const dispKids = m => { const out = []; for (const c of (S.kids.get(m.id) || [])) { if (S.filterMemberIds && !S.filterMemberIds.has(c.id)) continue; if (S.hiddenBranches && S.hiddenBranches.has(c.id)) continue; if (c.name_masked) out.push(...dispKids(c)); else out.push(c); } return out; };
 const dispRoots = () => { if (S.filterMode === 'descendants' && S.filterFocalId) { const focal = S.byId.get(S.filterFocalId); return focal ? [focal] : []; } if (S.filterMode === 'ancestors' && S.filterMemberIds) { const top = S.roots.find(r => S.filterMemberIds.has(r.id)); if (top) return [top]; } const out = []; const push = m => { if (S.hiddenBranches && S.hiddenBranches.has(m.id)) return; if (m.name_masked) (S.kids.get(m.id) || []).forEach(push); else out.push(m); }; S.roots.forEach(push); return out; };
 /* نص عدد الأبناء والبنات محسوبًا من كامل الأبناء (يشمل المخفيات) ليظهر في بطاقة الأب */
-const kidsTxt = m => { const ks = S.kids.get(m.id) || []; if (!ks.length) return ''; const s = ks.filter(c => c.gender === 'male').length, d = ks.length - s; return [s ? `👦 ${s}` : '', d ? `👧 ${d}` : ''].filter(Boolean).join(' · '); };
+const kidsTxt = m => { const ks = kidsAll(m.id); if (!ks.length) return ''; const s = ks.filter(c => c.gender === 'male').length, d = ks.length - s; return [s ? `👦 ${s}` : '', d ? `👧 ${d}` : ''].filter(Boolean).join(' · '); };
 const kidsOf = m => S.open.has(m.id) ? dispKids(m) : [];
 
 /* ---------- المخطط ---------- */
@@ -1543,7 +1563,7 @@ function fitNow(e) {
     if (sw <= w) V.x = Math.min(w - sw, Math.max(0, V.x)); /* الشجرة كلها تتسع: أقرب ما يكون للتوسيط دون قص */
   }
   V.y = Math.max(12 + 40 * V.k, (h - st.offsetHeight * V.k) / 2); setT(); /* 40 = بروز بطاقة المؤسس (هامش ‎-28.5px) وشارة الجيل (‎-11px) فوق نقطة التخطيط — كانت تُقص من الأعلى */
-  const me = e?.type !== 'click' && touch && (sw > w || st.offsetHeight * V.k > h) && S._pos?.get(localStorage.getItem('almatarid_me_id')); /* «هذا أنا»: نبدأ من بطاقتك */
+  const me = e?.type !== 'click' && touch && (sw > w || st.offsetHeight * V.k > h) && S._pos?.get(treeSpot(S.byId.get(localStorage.getItem('almatarid_me_id')))?.id); /* «هذا أنا»: نبدأ من بطاقتك */
   if (me) { V.x = w / 2 - (S._X(me.x) + W / 2) * V.k; V.y = h / 2 - (me.y + H / 2) * V.k; setT(); return; }
   if (CFG.DEMO && ax != null && sw > w && Math.abs(ax * V.k + V.x - w / 2) > 2) console.warn('[almatarid] fit: المؤسس خارج المنتصف'); /* حارس انحدار في التجربة */ // ann23: توسيط عمودي أيضًا (طلب المالك: الفتح والملاءمة بالتوسيط)
 }
@@ -1979,7 +1999,7 @@ function profile(id) {
   const father = S.byId.get(m.father_id), wives = S.wives.filter(w => w.husband_id === m.id), mother = S.wives.find(w => w.id === m.wife_mother_id);
   const hubs = S.wives.filter(w => w.member_id === m.id), hub = hubs.find(w => w.marriage_status !== 'divorced') || hubs[0], husband = hub ? S.byId.get(hub.husband_id) : null;
   /* fix71: الأزرار حسب الجنس — أبناء ابنة الأسرة يُسجَّلون على زوجها إن كان منها، ويبقى «➕ ابن» لمن لها أبناء مسجلون باسمها أو زوجها من خارجها */
-  const fem = isFemale(m), ownKids = (S.kids.get(m.id) || []).length, outH = fem ? outHusband(m) : '', story = storyText(m);
+  const fem = isFemale(m), kids = kidsAll(m.id), ownKids = kids.length, outside = isOutside(m), outH = fem ? outHusband(m) : '', story = storyText(m);
   const canChild = !fem || ownKids > 0 || !!outH;
   /* ann82: التاريخ الكامل هجري + ميلادي إن وُجد، وإلا سنة الميلاد النصية (datePair عامة — الجولة 14) */
   const isVisitor = S.role === 'visitor' || !S.role;
@@ -1990,27 +2010,31 @@ function profile(id) {
   $('#profile-body').dataset.id = id;
   /* الجولة السادسة: أبناء بلا رابط أم (wife_mother_id فارغ) يُحسبون في «الأبناء» ولا يظهرون تحت أي زوجة —
      تُعرض أسماؤهم في صف الزوجات حتى تتطابق الأعداد، وربطهم بأمهم يكون من نموذج تعديل العضو. */
-  const linkedKidIds = new Set(); wives.forEach(w => S.members.filter(x => x.wife_mother_id === w.id).forEach(k => linkedKidIds.add(k.id)));
-  const noMotherKids = (S.kids.get(m.id) || []).filter(k => !linkedKidIds.has(k.id));
+  const linkedKidIds = new Set(); wives.forEach(w => allMembers().filter(x => x.wife_mother_id === w.id).forEach(k => linkedKidIds.add(k.id)));
+  /* fix96: بطاقة الأم — أبناؤها من زوجها في الأسرة (وهم في الشجرة تحت أبيهم)، ثم أبناؤها ممن هو خارجها */
+  const momOut = S.momKids.get(m.id) || [], hubIds = new Set(hubs.map(w => w.id)), inKids = [...(S.kids.get(m.id) || []), ...(hubIds.size ? allMembers().filter(x => hubIds.has(x.wife_mother_id) && x.father_id !== m.id) : [])];
+  const kidBtn = k => k.name_masked ? esc(k.full_name) : '<button class="x" data-so="' + esc(k.id) + '">' + esc(k.full_name) + '</button>';
+  const kidsRow = inKids.length + momOut.length ? inKids.length + momOut.length + ': ' + [...inKids.map(kidBtn), ...momOut.map(k => kidBtn(k) + ' <small>' + (isFemale(k) ? 'بنت' : 'ابن') + '</small>')].join('، ') + (momOut.length ? '<br><small class="sub">' + (outH ? 'من أب خارج الأسرة' : 'لا أب لهم مسجلاً من الأسرة') + (inKids.length ? ' (' + momOut.length + ')' : '') + ': في هذه البطاقة فقط، لا في الشجرة</small>' : '') : '';
+  const noMotherKids = kids.filter(k => !linkedKidIds.has(k.id));
   const row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '', digits = waNum(m.phone);
   const phoneText = isVisitor && isLiving && digits ? '<span style="color:var(--mut)">محمي — للأقارب المسجلين فقط 🔒</span>' : (digits ? `<a href="tel:+${digits}" dir="ltr">${esc(m.phone)}</a> · <a href="https://wa.me/${digits}" target="_blank" rel="noopener">واتساب</a>` : '');
   const livingNotice = isVisitor && isLiving ? `<div style="background:rgba(245,158,11,.1);border:1px solid var(--gold);border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:.875rem;color:var(--gold);display:flex;justify-content:space-between;align-items:center"><span>🔒 بيانات الأحياء الشخصية محمية وتظهر للأقارب المسجلين فقط.</span><button type="button" class="x" data-m04="close-profile-login" style="color:var(--gold);font-weight:700">دخول الأقارب ←</button></div>` : '';
   const isMe = localStorage.getItem('almatarid_me_id') === id;
   const meBtn = isMe ? '<button type="button" class="ghost" data-act="unset-me" style="color:#10b981;font-weight:700">⭐ مسجل كـ «أنا» (إلغاء)</button>' : isLiving ? '<button type="button" class="ghost" data-act="set-me">👤 هذا أنا</button>' : '';
   const womenBtn = fem && isLiving ? '<button type="button" class="ghost" data-act="women-code">🔑 كود بوابة النساء</button>' : '';
-  const lineBtns = secOk('anc-desc-filter') ? (!fem || ownKids ? '<button type="button" class="ghost" data-act="descendants" title="عرض هذا الشخص وذريته فقط على الشجرة">🌿 النسل فقط</button>' : '') + '<button type="button" class="ghost" data-act="ancestors" title="عرض خط آباء وأجداد هذا الشخص">📜 الأسلاف فقط</button>' : '';
-  const reorderBtn = canMember(m) && (S.kids.get(m.id) || []).length > 1 ? '<button type="button" class="ghost" data-act="reorder" title="ترتيب أبناء هذا الفرد">↕️ ترتيب الأبناء</button>' : '';
+  const lineBtns = secOk('anc-desc-filter') && !outside ? (!fem || S.kids.has(m.id) ? '<button type="button" class="ghost" data-act="descendants" title="عرض هذا الشخص وذريته فقط على الشجرة">🌿 النسل فقط</button>' : '') + '<button type="button" class="ghost" data-act="ancestors" title="عرض خط آباء وأجداد هذا الشخص">📜 الأسلاف فقط</button>' : '';
+  const reorderBtn = canMember(m) && ownKids > 1 ? '<button type="button" class="ghost" data-act="reorder" title="ترتيب أبناء هذا الفرد">↕️ ترتيب الأبناء</button>' : '';
   $('#profile-body').innerHTML = `${livingNotice}${!lh && S.photos.get(m.id) ? `<img class="pimg" src="${esc(S.photos.get(m.id))}" alt="">` : ''}<h2>${esc(m.full_name)}</h2>
     <p class="sub">${!lh && m.nickname ? esc(m.nickname) + ' · ' : ''}${T('genWord')} ${gen(m)}${m.is_alive === false ? ' · ' + ripText(m) : ''}</p>
     ${m.achievement_badge ? (m.badge_is_job ? `<p class="sub">الوظيفة: ${esc(m.achievement_badge)}</p>` : `<p><span class="bd">${esc(m.achievement_badge)}</span></p>`) : ''}${officeBadgeHtml(m) ? `<p>${officeBadgeHtml(m)}</p>` : ''}
-    <dl>${row(father && isFemale(father) ? 'الأم' : 'الأب', father ? esc(father.full_name) : '')}${row('الأم', mother ? (isVisitor ? 'محمية 🔒' : esc(mother.full_name)) : '')}
+    <dl>${row(father && isFemale(father) ? 'الأم' : 'الأب', father ? (outside && isFemale(father) ? kidBtn(father) + (outHusband(father) ? ' <small class="sub">الأب من خارج الأسرة</small>' : '') : esc(father.full_name)) : '')}${row('الأم', mother ? (isVisitor ? 'محمية 🔒' : esc(mother.full_name)) : '')}
       ${row(hub && hub.marriage_status === 'divorced' ? 'زوج سابق' : 'الزوج', husband ? esc(husband.full_name) + (canMember(husband) ? ` <button class="x" data-we="${esc(hub.id)}" aria-label="تعديل بيانات الزواج">✏️</button>` : '') : '')}${lh ? '' : row('الزوج', outH ? esc(outH) + ' · من خارج الأسرة' + (canMember(m) ? ' <button class="x" data-act="edit" aria-label="تعديل الزوج في النبذة">✏️</button>' : '') : '')}
-      ${row('الزوجات', wives.map(w => { const wkids = S.members.filter(x => x.wife_mother_id === w.id); const div = w.marriage_status === 'divorced'; return esc(w.full_name) + (w.family_name ? ' (' + esc(w.family_name) + ')' : '') + (div ? ' · <b>زوجة سابقة</b>' : '') + (wkids.length ? ' · أبناؤها: ' + wkids.map(k => esc(k.full_name)).join('، ') : '') + (w.member_id ? ' · من الأسرة' + (S.byId.get(w.member_id)?.name_masked ? '' : ' <button class="x" data-so="' + esc(w.member_id) + '">ملفها</button>') : '') + (canMember(m) ? `<button class="x" data-we="${esc(w.id)}" aria-label="تعديل بيانات الزوجة">✏️</button><button class="x" data-ws="${esc(w.id)}" data-wst="${div ? 'current' : 'divorced'}">${div ? '↩ إعادة كزوجة حالية' : '💔 إنهاء الزواج (طلاق)'}</button>${isStaff() || S.role === 'branch' ? `<button class="x" data-wd="${esc(w.id)}" aria-label="حذف زوجة">✕</button>` : ''}` : ''); }).join('، ') + (noMotherKids.length && wives.length ? ' · أبناء بلا أم مسجلة: ' + noMotherKids.map(k => esc(k.full_name)).join('، ') : ''))}
-      ${row('مسؤول الفرع', esc(delegateName(S.branches.find(x => x.root_id === m.id))))}${row('الأبناء', (S.kids.get(m.id) || []).length ? (S.kids.get(m.id).length + ': ' + S.kids.get(m.id).map(k => k.name_masked ? esc(k.full_name) : '<button class="x" data-so="' + esc(k.id) + '">' + esc(k.full_name) + '</button>').join('، ')) : '')}${row('الميلاد', esc(born))}${row('الوفاة', esc(died))}${lh ? '' : row('المدينة', esc(cityOf(m)))}${featOn('photo-album') ? row('ألبوم الصور', `<span style="display:inline-flex;align-items:center;gap:6px"><span>${tagCountText(id) || 'صور ومناسبات'}</span><button type="button" class="x" data-act="open-album" style="color:var(--gold);font-weight:700">🖼️ فتح الألبوم ←</button></span>`) : ''}${row('المشاركات', partText(id))}
+      ${row('الزوجات', wives.map(w => { const wkids = allMembers().filter(x => x.wife_mother_id === w.id); const div = w.marriage_status === 'divorced'; return esc(w.full_name) + (w.family_name ? ' (' + esc(w.family_name) + ')' : '') + (div ? ' · <b>زوجة سابقة</b>' : '') + (wkids.length ? ' · أبناؤها: ' + wkids.map(k => esc(k.full_name)).join('، ') : '') + (w.member_id ? ' · من الأسرة' + (S.byId.get(w.member_id)?.name_masked ? '' : ' <button class="x" data-so="' + esc(w.member_id) + '">ملفها</button>') : '') + (canMember(m) ? `<button class="x" data-we="${esc(w.id)}" aria-label="تعديل بيانات الزوجة">✏️</button><button class="x" data-ws="${esc(w.id)}" data-wst="${div ? 'current' : 'divorced'}">${div ? '↩ إعادة كزوجة حالية' : '💔 إنهاء الزواج (طلاق)'}</button>${isStaff() || S.role === 'branch' ? `<button class="x" data-wd="${esc(w.id)}" aria-label="حذف زوجة">✕</button>` : ''}` : ''); }).join('، ') + (noMotherKids.length && wives.length ? ' · أبناء بلا أم مسجلة: ' + noMotherKids.map(k => esc(k.full_name)).join('، ') : ''))}
+      ${row('مسؤول الفرع', esc(delegateName(S.branches.find(x => x.root_id === m.id))))}${row('الأبناء', kidsRow)}${row('الميلاد', esc(born))}${row('الوفاة', esc(died))}${lh ? '' : row('المدينة', esc(cityOf(m)))}${featOn('photo-album') ? row('ألبوم الصور', `<span style="display:inline-flex;align-items:center;gap:6px"><span>${tagCountText(id) || 'صور ومناسبات'}</span><button type="button" class="x" data-act="open-album" style="color:var(--gold);font-weight:700">🖼️ فتح الألبوم ←</button></span>`) : ''}${row('المشاركات', partText(id))}
       ${row('الهاتف', phoneText)}</dl>
     ${!lh && m.audio_url ? `<audio controls preload="none" src="${esc(m.audio_url)}" style="width:100%"></audio>` : ''}
     ${story && !lh ? `<div class="story">${esc(story)}</div>` : ''}
-    ${canMember(m) ? `<div class="row adm"><button data-act="edit">✏️ تعديل</button>${canChild ? '<button data-act="child">➕ ابن</button>' : ''}${!fem ? '<button data-act="wife">➕ زوجة</button>' : !hasHusband(m) ? '<button data-act="husband">➕ زوج</button>' : ''}<button data-act="photo">📷 صورة</button>${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}${secOk('life-story') ? '<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button>' : ''}${secOk('digital-card') ? '<button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button>' : ''}${secOk('qr-share') ? '<button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button>' : ''}${womenBtn}${lineBtns}${reorderBtn}${meBtn}${S.role === 'owner' && (!fem || S.branches.some(x => x.root_id === m.id)) ? '<button data-act=\"branch\">👤 مسؤول الفرع</button>' : ''}${(S.role === 'owner' || hasPerm('members.delete')) ? '<button class="danger" data-act="del">🗑 حذف</button>' : ''}</div>` : `<div class="row adm">${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}${secOk('life-story') ? '<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button>' : ''}${secOk('digital-card') ? '<button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button>' : ''}${secOk('qr-share') ? '<button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button>' : ''}${lineBtns}${hasPerm('women.issue') ? womenBtn : ''}${hasPerm('members.delete') ? '<button class="danger" data-act="del">🗑 حذف</button>' : ''}${meBtn}<button class="ghost" data-sg="1">📝 اقتراح تصحيح</button></div>`}`;
+    ${canMember(m) ? `<div class="row adm"><button data-act="edit">✏️ تعديل</button>${canChild ? '<button data-act="child">➕ ابن</button>' : ''}${!fem ? '<button data-act="wife">➕ زوجة</button>' : !hasHusband(m) ? '<button data-act="husband">➕ زوج</button>' : ''}<button data-act="photo">📷 صورة</button>${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}${secOk('life-story') ? '<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button>' : ''}${secOk('digital-card') ? '<button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button>' : ''}${secOk('qr-share') ? '<button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button>' : ''}${womenBtn}${lineBtns}${reorderBtn}${meBtn}${S.role === 'owner' && !outside && (!fem || S.branches.some(x => x.root_id === m.id)) ? '<button data-act=\"branch\">👤 مسؤول الفرع</button>' : ''}${(S.role === 'owner' || hasPerm('members.delete')) ? '<button class="danger" data-act="del">🗑 حذف</button>' : ''}</div>` : `<div class="row adm">${featOn('photo-album') ? '<button type="button" class="ghost" data-act="open-album">🖼️ ألبوم الصور</button>' : ''}${secOk('life-story') ? '<button type="button" class="ghost" data-act="life-story">📖 قصة الحياة</button>' : ''}${secOk('digital-card') ? '<button type="button" class="ghost" data-act="lcard">📇 بطاقة النسب</button>' : ''}${secOk('qr-share') ? '<button type="button" class="ghost" data-act="qr-card">📱 رمز QR</button>' : ''}${lineBtns}${hasPerm('women.issue') ? womenBtn : ''}${hasPerm('members.delete') ? '<button class="danger" data-act="del">🗑 حذف</button>' : ''}${meBtn}<button class="ghost" data-sg="1">📝 اقتراح تصحيح</button></div>`}`;
   /* ann76: إن لم تكن العدّادات محمّلة بعد، حمّلها وأعد رسم الملف إن بقي مفتوحًا */
   if (!S.tagCounts) ensureTagCounts().then(() => { if ($('#profile').open && $('#profile-body').dataset.id === id) profile(id); });
   /* ann85: تسمية زر الإغلاق حسب السياق — رجوع للصورة إن فُتح الملف من وسم */
@@ -2107,7 +2131,7 @@ async function refresh() {
   /* fix26: كالتحديث الصامت — رمز لم يعد صالحاً كان يُقبل كزائر بعد الحفظ ويبقى الدور القديم بأزراره */
   if (S.code && S.role !== 'visitor' && (b.ok ? b.role === 'visitor' : b.error && b.error !== 'locked')) endSession(endReason());
   if (!b.ok || S._ending) throw new Error('انتهت الجلسة، سجّل الدخول من جديد');
-  S.members = b.members; S.wives = b.wives; S.events = b.events || []; S.branch = b.branch || null; S.branches = b.branches || []; index(); render(); showEvent();
+  S.members = b.members; S.outside = []; S.wives = b.wives; S.events = b.events || []; S.branch = b.branch || null; S.branches = b.branches || []; index(); render(); showEvent();
 }
 /* بحث داخل قوائم الأسماء (ann97): تطبيع عربي (أ/إ/آ، ة/ه، ى/ي، التشكيل) + عدم فقدان الاختيار الحالي عند التصفية + منع إرسال النموذج بالإنتر */
 const normAr = s => String(s ?? '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652\u0670ـ]/g, '');
@@ -2343,6 +2367,7 @@ async function saveMember(m, fid, d, st = {}) {
   }
   if (fid) S.open.add(fid);
   if (!CFG.DEMO) await refresh(); else render();
+  if (!m && isOutside(S.byId.get(id))) { profile(fid); toast('✅ أُضيف إلى بطاقة أمه فقط — الشجرة لمن أبوه من الأسرة'); } /* fix96 */
   // بطاقات تلقائية: إضافة مولود ← تهنئة فقط إذا كانت سنة الميلاد المذكورة هي السنة الحالية (هجري/ميلادي، بأرقام عربية أو إنجليزية) — بدون سنة أو بسنة قديمة لا تهنئة (طلب المالك 2026-10-26)؛ وتحويل حي إلى متوفى ← تعزية
   const ym = (String(v.birth_year_text || '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).match(/\d{4}/) || [''])[0];
   const yr = new Date().getFullYear(), hj = +new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { year: 'numeric' }).format(new Date()).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, '');
@@ -2381,7 +2406,7 @@ function memberForm(m, parentId) {
     ...(CFG.DEMO || S.caps?.name_en ? [f('name_en', 'الاسم بالإنجليزية (اختياري)', m?.name_en || '')] : []),
     { type: 'raw', html: '<div id="mf-member">' },
     ...(rel ? [f('alive', 'الحالة', '1', 'select', { opts: [['1', 'على قيد الحياة'], ['0', 'في ذمة الله']] }), ...momF, { type: 'raw', html: '<details id="mf-more" class="mf-more"><summary>تفاصيل أكثر: الكنية، الميلاد، المدينة، الهاتف، النبذة</summary>' }] : []),
-    { type: 'raw', html: `<div class="pairrow w21"><label class="fl">الكنية<input name="nickname" type="text" value="${esc(m?.nickname ?? '')}" autocomplete="off"></label><label class="fl">الترتيب<input name="order" type="number" value="${m?.birth_order ?? (S.kids.get(fid)?.length || 0) + 1}" autocomplete="off"></label></div>` },
+    { type: 'raw', html: `<div class="pairrow w21"><label class="fl">الكنية<input name="nickname" type="text" value="${esc(m?.nickname ?? '')}" autocomplete="off"></label><label class="fl">الترتيب<input name="order" type="number" value="${m?.birth_order ?? kidsAll(fid).length + 1}" autocomplete="off"></label></div>` },
     ...(rel ? [] : [{ type: 'raw', html: `<div class="pairrow"><label class="fl">الجنس<select name="gender"><option value="male"${(m?.gender || 'male') === 'male' ? ' selected' : ''}>ذكر</option><option value="female"${m?.gender === 'female' ? ' selected' : ''}>أنثى</option></select></label><label class="fl">الحالة<select name="alive"><option value="1"${m?.is_alive === false ? '' : ' selected'}>حي</option><option value="0"${m?.is_alive === false ? ' selected' : ''}>متوفى</option></select></label></div>` }]),
     { type: 'raw', html: hdateRow('bd', 'تاريخ الميلاد', m?.birth_date) },
     { type: 'raw', html: hdateRow('dd', 'تاريخ الوفاة', m?.death_date) },
@@ -2592,7 +2617,7 @@ function openWifeLinkPanel() {
   const linked = S.wives.filter(w => w.member_id);
   const cand = new Map(unlinked.map(w => [w.id, _wlinkCandidates(w)]));
   const strong = unlinked.filter(w => cand.get(w.id).some(c => c.level === 'قوية')).length;
-  const kidsOf = w => S.members.filter(x => x.wife_mother_id === w.id).map(k => esc(k.full_name)).join('، ');
+  const kidsOf = w => allMembers().filter(x => x.wife_mother_id === w.id).map(k => esc(k.full_name)).join('، ');
   const candHtml = w => cand.get(w.id).map(c => `<div class="row" style="align-items:center;gap:6px;flex-wrap:wrap">
       <span>🔗 <b>${esc(cardLongName(c.m))}</b> — مطابقة ${c.level} (${esc(c.why)})${c.other ? ' · ⚠️ مرتبطة أصلاً بزوج آخر: ' + esc(S.byId.get(c.other.husband_id)?.full_name || '') : ''}</span>
       ${c.other ? '' : `<button type="button" class="x" data-wlink="${esc(w.id)}|${esc(c.m.id)}">اربط</button>`}
@@ -2644,20 +2669,20 @@ async function setWifeStatus(id, status) {
 }
 async function delWife(id) {
   const w = S.wives.find(x => x.id === id); if (!w) return;
-  if (S.members.some(m => m.wife_mother_id === id)) return toast('لا يمكن حذفها: لها أبناء مسجلون.');
+  if (allMembers().some(m => m.wife_mother_id === id)) return toast('لا يمكن حذفها: لها أبناء مسجلون.');
   if (!await confirmDlg(`حذف الزوجة «${w.full_name}»؟`)) return;
   try { await op('secure_delete_wife', { wife_id: id, passcode: S.code }, () => { S.wives = S.wives.filter(x => x.id !== id); }); if (!CFG.DEMO) await refresh(); profile(w.husband_id); }
   catch (err) { toast(err.message); }
 }
 async function delMember(m) {
-  if ((S.kids.get(m.id) || []).length) return toast('لا يمكن حذف فرد له أبناء. احذف الأبناء أولاً.');
+  if (kidsAll(m.id).length) return toast('لا يمكن حذف فرد له أبناء. احذف الأبناء أولاً.');
   if (!await confirmDlg(`حذف «${m.full_name}» نهائياً؟ لا يمكن التراجع، وخذ نسخة احتياطية قبل ذلك.`)) return;
   if (S.role !== 'owner') { /* fix25: طلب العضو وحده أولاً — لا تُحذف زوجاته ثم يرفض الخادم حذفه؛ ويعمل تلقائياً إن سمح به الخادم لاحقاً */
-    try { await op('secure_delete_member', { member_id: m.id, passcode: S.code }, () => { S.members = S.members.filter(x => x.id !== m.id); }); $('#profile').close(); if (!CFG.DEMO) await refresh(); toast('🗑 حُذف'); }
+    try { await op('secure_delete_member', { member_id: m.id, passcode: S.code }, () => dropMember(m.id)); $('#profile').close(); if (!CFG.DEMO) await refresh(); toast('🗑 حُذف'); }
     catch (err) { toast(replyIs(err, 'forbidden', /صلاحية/) ? '🔒 لم يُحذف: الخادم يقبل حذف الأعضاء من المالك وحده — اطلبه من المالك' : err.message); }
     return;
   }
-  const del = () => op('secure_delete_member', { member_id: m.id, passcode: S.code }, () => { S.members = S.members.filter(x => x.id !== m.id); S.wives = S.wives.filter(w => w.husband_id !== m.id); });
+  const del = () => op('secure_delete_member', { member_id: m.id, passcode: S.code }, () => { dropMember(m.id); S.wives = S.wives.filter(w => w.husband_id !== m.id); });
   let gone = 0;
   try {
     /* fix26: يُطلب حذف الفرد أولاً، ولا تُحذف زوجاته إلا إن كان ارتباطهن هو المانع — كان انقطاعٌ أو رمز منتهٍ يحذف زوجاته ويبقيه */
@@ -2705,13 +2730,13 @@ function exportNudge() {
 const saveBlob = (blob, name) => { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); };
 /* fix44/fix69: المجلس وردود الحضور والأقسام والصور. fix83: والاقتراحات والمستخدمون والإعلانات والإعدادات والقصص الصوتية (لا تشملها لقطات القاعدة). الصندوق موقوف فلا يدخله */
 async function collectBackup(say) {
-  const out = { exported_at: new Date().toISOString(), members: S.members.map(m => ({ ...m, ..._lpKept.get(m) })), wives: S.wives, events: S.events, branches: S.branches || [] }, missing = [];
+  const out = { exported_at: new Date().toISOString(), members: allMembers().map(m => ({ ...m, ..._lpKept.get(m) })), wives: S.wives, events: S.events, branches: S.branches || [] }, missing = [];
   if (CFG.DEMO) return { out, missing };
   const get = async (name, key, fn) => { say(name); try { const v = await fn(); if (v == null) throw new Error('empty'); out[key] = v; } catch (e) { console.warn('[almatarid]', key, e); missing.push(name); } };
   const okItems = (r, k = 'items') => (r && r.success !== false && r.ok !== false ? r[k] ?? null : null);
   await get('المجلس', 'council', async () => okItems(await rpc('get_council_state', { p_passcode: S.code }), 'state'));
   await get('ردود الحضور والأقسام', 'sections', async () => { const r = await familyFetch(null), s = okItems(r, 'state'); return s && Object.fromEntries(Object.entries(s).filter(([k]) => !k.startsWith('fund'))); });
-  await get('صور الأفراد', 'member_photos', async () => okItems(await rpc('get_photos', { p_code: S.code, p_ids: S.members.map(m => m.id) }, 60000)));
+  await get('صور الأفراد', 'member_photos', async () => okItems(await rpc('get_photos', { p_code: S.code, p_ids: allMembers().map(m => m.id) }, 60000)));
   await get('صور المناسبات', 'event_media', async () => {
     const all = [];
     for (const ev of S.events) { const r = await rpc('get_event_media', { p_code: S.code, p_event_id: ev.id }, 60000); if (!r || !r.ok) throw new Error('event media refused'); /* أول رفض يوقف الحلقة */ all.push(...(r.items || []).map(x => ({ event_id: ev.id, ...x }))); }
@@ -3292,7 +3317,7 @@ async function openUsersPanel() {
     if (_sql09Missing(e)) { showInfo('<h2>👤 المستخدمون والصلاحيات</h2><p class="sub">هذه الميزة تحتاج تشغيل ملف <b>09_users_permissions.sql</b> في محرر SQL بسوبابيس أولاً — قبله لا يُحفظ أي مستخدم ولا كود، ولا حماية خادمية مدّعاة.</p>'); return; }
     toast(e.message || 'تعذر جلب المستخدمين'); return;
   }
-  const memberOpts = S.members.filter(m => !m.name_masked).map(m => [m.id, cardLongName(m)]).sort((a, b) => a[1].localeCompare(b[1], 'ar'));
+  const memberOpts = allMembers().filter(m => !m.name_masked).map(m => [m.id, cardLongName(m)]).sort((a, b) => a[1].localeCompare(b[1], 'ar'));
   const later = u => (u.perms || []).filter(k => !permLive(k)); /* fix80 */
   const groupHtml = PERM_GROUPS.map(g => ({ ...g, perms: g.perms.filter(p => permLive(p[0])) })).filter(g => g.perms.length).map(g => `
     <fieldset class="perm-group" data-group="${esc(g.key)}" style="border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:8px 0">
@@ -4425,7 +4450,7 @@ $('#m-csv').onclick = menuClose(() => {
   const cell = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
   const en = isEn(), w = (ar, x) => (en ? x : ar); /* العناوين والكلمات الثابتة بلغة الواجهة، والأسماء والمدن كما هي */
   const head = [...(en ? ['Name', 'Nickname', 'Father', 'Generation', 'Gender', 'Status', 'Born', 'Died', 'City', 'Badge', 'Badge type'] : ['الاسم', 'الكنية', 'الأب', 'الجيل', 'الجنس', 'الحالة', 'الميلاد', 'الوفاة', 'المدينة', 'الشارة', 'نوع الشارة']), ...(canEdit() ? [w('الهاتف', 'Phone')] : [])];
-  const rows = S.members.slice().sort(byName).map(m => [m.full_name, m.nickname, enT(parentCell(S.byId.get(m.father_id))), gen(m), isFemale(m) ? w('أنثى', 'Female') : w('ذكر', 'Male'),
+  const rows = allMembers().slice().sort(byName).map(m => [m.full_name, m.nickname, enT(parentCell(S.byId.get(m.father_id))), gen(m), isFemale(m) ? w('أنثى', 'Female') : w('ذكر', 'Male'),
     m.is_alive === false ? w(isFemale(m) ? 'متوفاة' : 'متوفى', 'Deceased') : w(isFemale(m) ? 'حية' : 'حي', 'Alive'), m.birth_year_text || (m.birth_date || '').slice(0, 4), m.death_year_text || (m.death_date || '').slice(0, 4), cityOf(m), m.achievement_badge, m.achievement_badge ? (m.badge_is_job ? w('وظيفة', 'Job') : w('شارة', 'Badge')) : '', ...(canEdit() ? [m.phone] : [])]);
   const blob = new Blob(['\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `al-matarid-names-${new Date().toISOString().slice(0, 10)}.csv` });
@@ -4823,7 +4848,7 @@ async function renderNewsbar() {
 async function fetchPhotos() {
   if (CFG.DEMO || !S.code || !S.members.length) return;
   try {
-    const code = S.code, ids = S.members.map(m => m.id);
+    const code = S.code, ids = allMembers().map(m => m.id);
     const r = await storagePhotos({ code, ids }, 'get_photos', { p_code: code, p_ids: ids }, { fallback: !S.photosOk }); /* fix76: من الحاوية الخاصة */
     if (!r.ok || S.code !== code || S._ending) return; /* خرج أو بدّل الرمز أثناء الجلب: لا تعود صوره */
     const sig = () => [...S.photos].map(([k, v]) => k + String(v || '').length + String(v || '').slice(-32)).join(), before = sig(); /* fix26: صورة استُبدلت (العدد نفسه) كانت لا تظهر */
@@ -4923,7 +4948,7 @@ async function silentRefresh() {
     /* fix06: الكود الفردي يعود من الخادم بدور «family» — لا يُسقط هوية المستخدم وصلاحياته كما يفعل إقلاع الصفحة (applyUserSession)؛
        وإن لم يعد دوره «family» (عُطّل أو تغيّر الرمز) تسقط هويته وصلاحياته معه */
     if (S.role === 'user' && b.role !== 'family') { S.user = null; S.perms = []; sessionStorage.removeItem('almatarid_user_token'); }
-    S.members = b.members; S.wives = b.wives; S.events = b.events || []; S.role = S.role === 'user' && b.role === 'family' ? 'user' : b.role; S.branches = b.branches || []; S.branch = b.branch || null;
+    S.members = b.members; S.outside = []; S.wives = b.wives; S.events = b.events || []; S.role = S.role === 'user' && b.role === 'family' ? 'user' : b.role; S.branches = b.branches || []; S.branch = b.branch || null;
     index(); /* fix26: كانت S.byId تبقى على نسخ قديمة فيُحفظ العضو بها — ويشمل guardLiving */
     S.womenPublic = b.women_names_visible === true; S.womenVisible = S.womenPublic || !!b.women_unlocked; S.accessStats = b.access_stats || null;
     if (Array.isArray(b.featured_sections)) S.featured = b.featured_sections;
@@ -4990,7 +5015,7 @@ function familyEditor(fid) {
     return openForm('محرر العائلة: اختر الأب', [{ k: 'f', label: 'الأب', type: 'select', opts }], d => { if (!d.f) throw new Error('اختر الأب'); setTimeout(() => familyEditor(d.f), 0); });
   }
   const f = S.byId.get(fid); if (!f) return;
-  const wives = S.wives.filter(w => w.husband_id === fid), kids = (S.kids.get(fid) || []);
+  const wives = S.wives.filter(w => w.husband_id === fid), kids = kidsAll(fid);
   showInfo(`<h2>👨‍👩‍👧 عائلة ${esc(f.full_name)}</h2>
    <h3>الزوجات</h3>
    ${wives.map(w => `<div class="evrow"><div><b>${esc(w.full_name)}</b>${w.member_id ? '<small>مرتبطة بسجلها في الشجرة</small>' : ''}</div></div>`).join('') || '<p class="sub">لا زوجات مسجلات — أضف من ملف الأب.</p>'}
@@ -6316,7 +6341,7 @@ $('#m-anc-desc').onclick = menuClose(() => openAncestorsDescendantsModal());
    ============================================================ */
 /* fix27: ما يخفي البطاقة يُكشف قبل التوسيط — بحث أو تصفية لا تشملها، وفرع مخفي، ومجموعة مطوية في القائمة؛ وما عداه يبقى كما ضبطه صاحبه */
 function revealMember(id) {
-  const m = S.byId.get(id); if (!m) return;
+  const m = treeSpot(S.byId.get(id)); if (!m) return; id = m.id;
   if (S.hit && !S.hit.has(id)) { $('#q').value = ''; S.advFilter = { branchId: '', city: '', gen: '', aliveStatus: 'all', gender: 'all' }; executeSearchAndFilter(); }
   if (S.filterMemberIds && !S.filterMemberIds.has(id)) clearTreeFilter();
   let shown = false; for (let c = m, i = 0; c && i < 60; c = S.byId.get(c.father_id), i++) if (S.hiddenBranches.delete(c.id)) shown = true;
@@ -6330,7 +6355,7 @@ function gotoMember(id) {
   profile(id); $('#profile-body').scrollTop = 0;
 }
 function centerOnMember(memberId) {
-  const m = S.byId.get(memberId);
+  const m = treeSpot(S.byId.get(memberId)); /* fix96: من هو خارج الشجرة يُفتح موضع أمه */
   if (!m) return false;
 
   // Open all ancestral nodes so this member is visible in the hierarchy
