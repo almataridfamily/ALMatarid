@@ -1101,7 +1101,9 @@ const shortName = m => {
   }
   return m.full_name;
 };
-const cardName = m => gen(m) <= 2 ? m.full_name : shortName(m);
+/* fix88: في الإنجليزية الاسم المسجل بالحروف اللاتينية إن وُجد */
+const enShort = m => String(m.name_en).split(/ (?:bin|bint|ibn) /i)[0].trim();
+const cardName = m => m.name_en && !m.name_masked && isEn() ? (gen(m) <= 2 ? m.name_en : enShort(m)) : gen(m) <= 2 ? m.full_name : shortName(m);
 /* fix46: خانة «الأب» في التصدير والتقارير — إن كان المسجّل أماً من بنات الأسرة يُصرَّح بذلك */
 const parentCell = f => !f ? '' : (isFemale(f) ? 'الأم: ' : '') + f.full_name;
 /* الجولة 15: فحص الجنس الموحد — كل فحوص gender === 'female' على كائن عضو تمر من هنا، والسلوك مطابق حرفياً */
@@ -2233,7 +2235,7 @@ $('#form-x').onclick = formLeave;
 $('#pick-x').onclick = () => $('#pick').close();
 
 /* fix26: مصدر واحد لحقول العضو. الحفظ يجلب أحدث نسخة أولاً ويرسل ما غيّره النموذج فوقها — كان يعيد كتابة السجل كله بنسخة وقت الفتح فيمحو تعديل جهاز آخر (المدينة، التسجيل الصوتي…) */
-const memberFields = x => ({ full_name: x.full_name, nickname: x.nickname || null, gender: x.gender, is_alive: x.is_alive !== false, birth_year_text: x.birth_year_text || null, death_year_text: x.death_year_text || null,
+const memberFields = x => ({ name_en: x.name_en || null, full_name: x.full_name, nickname: x.nickname || null, gender: x.gender, is_alive: x.is_alive !== false, birth_year_text: x.birth_year_text || null, death_year_text: x.death_year_text || null,
   city: x.city || null, achievement_badge: x.achievement_badge || null, badge_is_job: !!x.badge_is_job, phone: x.phone || null, birth_order: x.birth_order ?? 1, wife_mother_id: x.wife_mother_id || null,
   biography_story: x.biography_story || x.bio || null, name_public: !!x.name_public, name_hidden: !!x.name_hidden, audio_url: x.audio_url || null, birth_date: x.birth_date || null, death_date: x.death_date || null });
 const MEMBER_BASE = ['full_name', 'nickname', 'gender', 'is_alive', 'birth_year_text', 'death_year_text', 'phone', 'birth_order', 'wife_mother_id', 'biography_story'], MEMBER_EXTRA = ['city', 'achievement_badge', 'badge_is_job', 'audio_url', 'name_public', 'name_hidden'];
@@ -2259,12 +2261,12 @@ async function saveMemberData(m, over, fresh) {
   const base = has(MEMBER_BASE) ? { full_name: v.full_name, nickname: v.nickname, gender: v.gender, father_id: cur.father_id, wife_mother_id: v.wife_mother_id, birth_order: v.birth_order, phone: v.phone, is_alive: v.is_alive, birth_year_text: v.birth_year_text, death_year_text: v.death_year_text, biography_story: v.biography_story } : null;
   const extras = has(MEMBER_EXTRA) ? { city: v.city, achievement_badge: v.achievement_badge, badge_is_job: v.badge_is_job, audio_url: v.audio_url, name_public: v.name_public, name_hidden: v.name_hidden } : null;
   const dates = has(['birth_date', 'death_date']) ? { birth_date: v.birth_date, death_date: v.death_date } : null;
-  await writeMember(m.id, base, extras, dates, demo, demo);
+  await writeMember(m.id, base, extras, dates, demo, demo, undefined, has(['name_en']) ? v.name_en || '' : undefined);
 }
 /* fix84: الحقول كلها في نداء واحد ومعاملة واحدة حين يعلنه الخادم: كانت ثلاثة نداءات ينجح بعضها ويفشل بعضها */
-async function writeMember(id, base, extras, dates, demoBase, demoRest, st) {
+async function writeMember(id, base, extras, dates, demoBase, demoRest, st, nameEn) {
   if (!CFG.DEMO && S.caps && S.caps.save_all) {
-    try { const r = await op('secure_save_member_all', { p_passcode: S.code, p_id: id, p_base: base, p_extras: extras, p_dates: dates }, demoBase); if (st) st.id = r.id ?? id; return r.id ?? id; }
+    try { const r = await op('secure_save_member_all', { p_passcode: S.code, p_id: id, p_base: base, p_extras: extras, p_dates: dates, ...(nameEn === undefined ? {} : { p_name_en: nameEn }) }, demoBase); if (st) st.id = r.id ?? id; return r.id ?? id; }
     catch (e) { if (!_fnMissing(e)) throw e; capsDrop(); }
   }
   if (base) {
@@ -2284,7 +2286,7 @@ function yearText(approx, y, oldTxt, oldIso) {
 }
 async function saveMember(m, fid, d, st = {}) {
   const was = m ? memberFields(m) : {};
-  const v = { full_name: d.full_name.trim(), nickname: d.nickname.trim() || null, gender: d.gender, is_alive: d.alive === '1',
+  const v = { name_en: 'name_en' in d ? d.name_en.trim().slice(0, 120) || null : was.name_en || null, full_name: d.full_name.trim(), nickname: d.nickname.trim() || null, gender: d.gender, is_alive: d.alive === '1',
     /* ann91: السنة النصية تُشتق من منتقي التاريخ الهجري أو الصيغة التقريبية (نحو، قبل، بين عامين) */
     birth_year_text: yearText(d.approx_text, d.bd_y, was.birth_year_text, was.birth_date),
     death_year_text: d.alive === '1' ? null : yearText(d.approx_death, d.dd_y, was.death_year_text, was.death_date), city: (d.city === '__other' ? (d.city2 || '') : d.city).trim() || null, achievement_badge: d.badge.trim() || null, badge_is_job: d.badge.trim() ? d.bkind === 'job' : false, phone: d.phone.trim() || null,
@@ -2319,7 +2321,7 @@ async function saveMember(m, fid, d, st = {}) {
       birth_year_text: v.birth_year_text, death_year_text: v.death_year_text, biography_story: v.biography_story };
     const extras = MEMBER_EXTRA.some(k => v[k]) ? { city: v.city, achievement_badge: v.achievement_badge, badge_is_job: v.badge_is_job, audio_url: null, name_public: v.name_public, name_hidden: v.name_hidden } : null;
     id = await writeMember(st.id ?? null, base, extras, birthD || deathD ? { birth_date: birthD, death_date: deathD } : null,
-      () => S.members.push({ id: st.id = 'n' + Date.now(), father_id: fid, audio_url: null, created_at: Date.now(), ...v }), () => {}, st);
+      () => S.members.push({ id: st.id = 'n' + Date.now(), father_id: fid, audio_url: null, created_at: Date.now(), ...v }), () => {}, st, v.name_en || undefined);
   }
   if (fid) S.open.add(fid);
   if (!CFG.DEMO) await refresh(); else render();
@@ -2358,6 +2360,7 @@ function memberForm(m, parentId) {
       f('wif', 'زوج من؟', '', 'select', { opts: wifeOpts() }),
       f('mstatus', 'حالة الزواج', 'current', 'select', { opts: MSTATUS_OPTS })] : []),
     f('full_name', 'الاسم الكامل', m?.full_name, 'text', { req: true }),
+    ...(CFG.DEMO || S.caps?.name_en ? [f('name_en', 'الاسم بالإنجليزية (اختياري)', m?.name_en || '')] : []),
     { type: 'raw', html: '<div id="mf-member">' },
     ...(rel ? [f('alive', 'الحالة', '1', 'select', { opts: [['1', 'على قيد الحياة'], ['0', 'في ذمة الله']] }), ...momF, { type: 'raw', html: '<details id="mf-more" class="mf-more"><summary>تفاصيل أكثر: الكنية، الميلاد، المدينة، الهاتف، النبذة</summary>' }] : []),
     { type: 'raw', html: `<div class="pairrow w21"><label class="fl">الكنية<input name="nickname" type="text" value="${esc(m?.nickname ?? '')}" autocomplete="off"></label><label class="fl">الترتيب<input name="order" type="number" value="${m?.birth_order ?? (S.kids.get(fid)?.length || 0) + 1}" autocomplete="off"></label></div>` },
@@ -2383,6 +2386,7 @@ function memberForm(m, parentId) {
     f('namepub', 'إظهار الاسم رغم إخفاء أسماء النساء (للإناث)', m?.name_public ? '1' : '0', 'select', { opts: [['0', 'لا'], ['1', 'نعم']] }),
     f('namehid', 'إخفاء الاسم برغبة صاحبة الاسم (للإناث)', m?.name_hidden ? '1' : '0', 'select', { opts: [['0', 'لا'], ['1', 'نعم']] }),
     ...(rel ? [] : storyF)], d => rel ? addToFamily(fid, d, st) : saveMember(m, fid, d, st));
+  { const i = $('#form-fields [name=name_en]'); if (i) i.dir = 'ltr'; } /* fix88 */
   /* ann82: تحديث المقابل الميلادي لحظيًا لمنتقيي التاريخ */
   const wireHDate = p => {
     const wrap = document.querySelector('#' + p + '-wrap'); if (!wrap) return;
@@ -4303,17 +4307,66 @@ function relation(a, b) {  // «a هو ___ لـ b»
   const L = ca[da], db = cb.findIndex(x => x.id === L.id);
   return { L, da, db, term: kinTerm(ca, da, cb, db), en: kinTermEn(ca, da, cb, db) };
 }
+/* fix88: الخؤولة والمصاهرة — تُحسب حيث الأم أو الزوجة من بنات الأسرة ومربوطة بسجلها في الشجرة. لا تظهر للزائر لأن الأم محمية عنه */
+const motherRec = m => m.wife_mother_id ? S.wives.find(w => w.id === m.wife_mother_id) : null;
+const motherIn = m => { const w = motherRec(m); return (w && w.member_id && S.byId.get(w.member_id)) || null; };
+const spousesIn = m => S.wives.filter(w => w.marriage_status !== 'divorced').map(w => w.husband_id === m.id ? S.byId.get(w.member_id) : w.member_id === m.id ? S.byId.get(w.husband_id) : null).filter(Boolean);
+const kinSeesMothers = () => !!S.role && S.role !== 'visitor';
+function motherKin(a, b) {  // ما يكونه a لـ b من جهة أم b
+  const mb = motherIn(b); if (!mb) return null;
+  const A = `<b>${esc(kinLabel(a))}</b>`, B = `<b>${esc(kinLabel(b))}</b>`, M = `<b>${esc(kinLabel(mb))}</b>`, f = isFemale(a), L = (ar, english) => isEn() ? english : ar;
+  if (a.id === mb.id) return L(`${A} أم ${B}`, `${A} is the mother of ${B}`);
+  const r = relation(a, mb); if (!r) return null;
+  if (r.da === 1 && r.db === 1) return L(`${A} ${f ? 'خالة' : 'خال'} ${B} (${f ? 'أخت' : 'أخو'} أمه ${M})`, `${A} is the maternal ${f ? 'aunt' : 'uncle'} of ${B} (${f ? 'sister' : 'brother'} of the mother, ${M})`);
+  if (r.da === 0 && r.db === 1) return L(`${A} ${f ? 'جدة' : 'جد'} ${B} لأمه`, `${A} is the maternal grand${f ? 'mother' : 'father'} of ${B}`);
+  if (r.da === 1 && r.db === 0) return a.father_id === b.father_id ? null : L(`${A} ${f ? 'أخت' : 'أخو'} ${B} لأمه`, `${A} is the maternal half-${f ? 'sister' : 'brother'} of ${B}`);
+  if (r.da === 2 && r.db === 1) return L(`${A} ${f ? 'بنت' : 'ابن'} خال ${B}`, `${A} is a maternal cousin (child of an uncle) of ${B}`);
+  return L(`${A} ${esc(r.term)} لـ ${M}، أم ${B}`, `${A} is ${esc(r.en.s.replace('%', ''))} ${M}, the mother of ${B}`);
+}
+function inLawKin(a, b) {
+  const A = `<b>${esc(kinLabel(a))}</b>`, B = `<b>${esc(kinLabel(b))}</b>`, N = x => `<b>${esc(kinLabel(x))}</b>`, out = [], L = (ar, english) => isEn() ? english : ar;
+  const sa = spousesIn(a), sb = spousesIn(b);
+  if (sa.some(x => x.id === b.id)) return [L(`${A} ${isFemale(a) ? 'زوجة' : 'زوج'} ${B}`, `${A} is the ${isFemale(a) ? 'wife' : 'husband'} of ${B}`)];
+  sa.forEach(s => { const r = relation(s, b); if (r && s.id !== b.id) out.push(L(`${A} ${isFemale(a) ? 'زوجة' : 'زوج'} ${N(s)}، و${N(s)} ${esc(r.term)} لـ ${B}`, `${A} is married to ${N(s)}, who is ${esc(r.en.s.replace('%', ''))} ${B}`)); });
+  sb.forEach(t => { const r = relation(a, t); if (r && t.id !== a.id) out.push(L(`${A} ${esc(r.term)} لـ ${N(t)}، ${isFemale(t) ? 'زوجة' : 'زوج'} ${B}`, `${A} is ${esc(r.en.s.replace('%', ''))} ${N(t)}, the ${isFemale(t) ? 'wife' : 'husband'} of ${B}`)); });
+  return out.slice(0, 3);
+}
+const extraKin = (a, b) => !kinSeesMothers() || a.id === b.id ? [] : [motherKin(a, b), motherKin(b, a), ...inLawKin(a, b)].filter(Boolean);
+function kinMatAnswer(list, has) {
+  if (!kinSeesMothers()) return 'الأمهات والخؤولة والمصاهرة تظهر لأفراد العائلة برمز الدخول.';
+  const [a, b] = list, N = x => esc(kinLabel(x));
+  if (a && b) {
+    const r = relation(a, b), lines = [...(r ? [kinLine(N(a), N(b), r)] : []), ...extraKin(a, b)];
+    return lines.length ? lines.map(x => '• ' + x).join('<br>') : 'لم أجد صلة مسجلة بينهما من جهة الآباء أو الأمهات أو المصاهرة.';
+  }
+  if (!a) return 'اكتب اسم الشخص مع اسم أبيه لأجيب.';
+  if (has('خال', 'خاله', 'خالته', 'خاله؟', 'اخوال', 'خوال')) {
+    const mm = motherIn(a);
+    if (!mm) return `أم <b>${N(a)}</b> ${motherRec(a) ? 'من خارج الشجرة المربوطة، فلا يُعرف أخوالها منها' : 'غير مسجلة'}.`;
+    const sib = (S.kids.get(mm.father_id) || []).filter(x => x.id !== mm.id), names = l => l.map(N).join('، ') || 'لا أحد مسجل';
+    return `أخوال <b>${N(a)}</b>: ${names(sib.filter(x => !isFemale(x)))}<br>خالاته: ${names(sib.filter(isFemale))}`;
+  }
+  if (has('زوج', 'زوجه', 'زوجته', 'زوجها', 'نسيب', 'صهر', 'رحيم')) {
+    const sp = isFemale(a) ? spousesIn(a).map(N) : S.wives.filter(w => w.husband_id === a.id && w.marriage_status !== 'divorced').map(w => w.member_id && S.byId.get(w.member_id) ? N(S.byId.get(w.member_id)) : esc(w.full_name));
+    if (isFemale(a) && !sp.length && outHusband(a)) sp.push(esc(outHusband(a)));
+    return `${isFemale(a) ? 'زوج' : 'زوجات'} <b>${N(a)}</b>: ${sp.join('، ') || 'غير مسجل'}`;
+  }
+  const mr = motherRec(a);
+  return `أم <b>${N(a)}</b>: ${mr ? esc(mr.full_name) : 'غير مسجلة'}.`;
+}
 function kinView() {
   const A = $('#kin-a')?.value, B = $('#kin-b')?.value, a = S.byId.get(A), b = S.byId.get(B), out = $('#kin-out'); if (!out) return;
   if (!a || !b) return out.innerHTML = '<p class="sub">اختر شخصين لمعرفة صلة القرابة بينهما.</p>';
   const r1 = relation(a, b), r2 = relation(b, a);
+  const more = extraKin(a, b), missing = kinSeesMothers() && a.id !== b.id ? [a, b].filter(x => !motherRec(x) && x.father_id) : [];
+  const moreHtml = more.map(x => `<div>${x}</div>`).join('') + (missing.length ? `<small class="sub">أم ${missing.map(x => esc(kinLabel(x))).join(' و')} غير مسجلة، فلا تُحسب القرابة من جهتها.</small>` : '');
   out.innerHTML = r1 ? `<div class="kin"><div>${kinLine(esc(kinLabel(a)), esc(kinLabel(b)), r1)}</div>
-    <div>${kinLine(esc(kinLabel(b)), esc(kinLabel(a)), r2)}</div>${r1.L ? `<small>الجد المشترك: ${esc(r1.L.full_name)}</small>` : ''}</div>` : '<p class="sub">لا يوجد جد مشترك في الشجرة.</p>';
+    <div>${kinLine(esc(kinLabel(b)), esc(kinLabel(a)), r2)}</div>${r1.L ? `<small>الجد المشترك: ${esc(r1.L.full_name)}</small>` : ''}${moreHtml}</div>` : `<div class="kin"><p class="sub">لا يوجد جد مشترك من جهة الآباء.</p>${moreHtml}</div>`;
 }
 const kinLabel = m => m.name_masked ? 'ابنة الأسرة' + (S.byId.get(m.father_id) ? ' — بنت ' + cardName(S.byId.get(m.father_id)) : '') : m.full_name; /* تقرير 18 ديسمبر — البند 14: تمييز المقنّعات باسم الأب دون كشف الاسم */
 $('#m-kin').onclick = menuClose(() => {
   const opt = S.members.slice().sort(byName).map(m => `<option value="${esc(m.id)}">${esc(kinLabel(m))} (${T('genWord')} ${gen(m)}${S.byId.get(S.byId.get(m.father_id)?.father_id) ? ' · ' + esc(S.byId.get(S.byId.get(m.father_id).father_id).full_name) : ''})</option>`).join('');
-  showInfo(`<h2>🧭 مستكشف القرابة</h2><p class="sub">تُحسب من النسب المسجل في الشجرة، وهي تقريبية.</p>
+  showInfo(`<h2>🧭 مستكشف القرابة</h2><p class="sub">تُحسب من النسب المسجل في الشجرة، وهي تقريبية. تشمل الخؤولة والمصاهرة حيث سُجّلت الأم أو الزوجة من بنات الأسرة.</p>
     <label>الشخص الأول<div class="selrow"><input class="selfilter" type="search" placeholder="🔍 ابحث بالاسم…" data-tg="kin-a"><select id="kin-a"><option value="">اختر…</option>${opt}</select></div></label>
     <label>الشخص الثاني<div class="selrow"><input class="selfilter" type="search" placeholder="🔍 ابحث بالاسم…" data-tg="kin-b"><select id="kin-b"><option value="">اختر…</option>${opt}</select></div></label><div id="kin-out"></div>`); kinView();
   bindSelectSearch($('#kin-a'), document.querySelector('[data-tg="kin-a"]')); bindSelectSearch($('#kin-b'), document.querySelector('[data-tg="kin-b"]'));
@@ -4404,10 +4457,11 @@ function openAiKinAssistant() {
     const qNorm = stripKin(norm(qRaw.replace(/[؟?!.,،؛:«»"()]/g, ' ')));
     const words = qNorm.split(' '), has = (...w) => w.some(x => words.includes(x));
     const mentions = kinMentions(words);
-    if (has('خال', 'خاله', 'خالته', 'خاله؟', 'اخوال', 'خوال', 'زوج', 'زوجه', 'زوجته', 'زوجها', 'ام', 'امه', 'والدته', 'نسيب', 'صهر', 'رحيم')) return appendMsg('هذا النوع من الأسئلة (الخؤولة والأمهات والمصاهرة) لا يدعمه البحث بعد. يجيب عن: القرابة من جهة الأب، والأبناء، والإخوة، وسلسلة النسب.');
+    const wantsMat = has('خال', 'خاله', 'خالته', 'خاله؟', 'اخوال', 'خوال', 'زوج', 'زوجه', 'زوجته', 'زوجها', 'ام', 'امه', 'والدته', 'نسيب', 'صهر', 'رحيم');
     const twice = mentions.find(x => x.list.length > 1);
     if (twice) return appendMsg(`أيّهم تقصد بـ«${esc(twice.text)}»؟ (${twice.list.length} أشخاص) — أعد السؤال بالاسم مع اسم الأب والجد.`, false, twice.list.slice(0, 20).map(m => `<button class="nl" data-so="${esc(m.id)}">${esc(cardLongName(m))} <small>${T('genWord')} ${gen(m)}</small></button>`).join(''));
     const uniqueMatched = [...new Map(mentions.map(x => [x.list[0].id, x.list[0]])).values()];
+    if (wantsMat) return appendMsg(kinMatAnswer(uniqueMatched, has), false, uniqueMatched.slice(0, 2).map(nameBtn).join(''));
 
     // 1. السؤال عن صلة القرابة بين شخصين
     if (uniqueMatched.length >= 2 || (qNorm.includes('قراب') || qNorm.includes('يقرب') || qNorm.includes('صله') || qNorm.includes('بين'))) {
@@ -4482,7 +4536,7 @@ function openAiKinAssistant() {
       if (has('نسب', 'سلسله', 'والد', 'والده', 'اب', 'ابو', 'ابوه', 'جد', 'جده', 'اجداد', 'اجداده')) {
         const chain = [m];
         let p = S.byId.get(m.father_id);
-        while (p) {
+        while (p && !chain.includes(p)) { /* fix88: دائرة في النسب لا تُعلّق الصفحة */
           chain.push(p);
           p = S.byId.get(p.father_id);
         }
@@ -10237,7 +10291,7 @@ function setAncestorsFilter(id) {
   if (!m) return;
   const set = new Set();
   let cur = m;
-  while (cur) {
+  while (cur && !set.has(cur.id)) {
     set.add(cur.id);
     cur = S.byId.get(cur.father_id);
   }
@@ -10305,7 +10359,7 @@ function openAncestorsDescendantsModal(selectedId) {
 
   const ancCount = (() => {
     let cnt = 0, p = current;
-    while (p) { cnt++; p = S.byId.get(p.father_id); }
+    while (p && cnt < 60) { cnt++; p = S.byId.get(p.father_id); }
     return cnt;
   })();
 
@@ -10412,7 +10466,7 @@ function centerOnMember(memberId) {
 
   // Open all ancestral nodes so this member is visible in the hierarchy
   let cur = m;
-  while (cur) {
+  for (let i = 0; cur && i < 60; i++) {
     if (cur.father_id) S.open.add(cur.father_id);
     cur = S.byId.get(cur.father_id);
   }
@@ -13690,7 +13744,7 @@ function openPhotoExifMapModal() {
 
   function renderMapModal() {
     const html = `
-      <div class="exif-map-wrap" style="max-width:800px;text-align:right">
+      <div class="exif-map-wrap" style="max-width:800px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>📍</span> قراءة بيانات الصور وعرض مكانها على الخريطة (GPS & EXIF)
@@ -13901,7 +13955,7 @@ function openTranscribeModal(initialTab = 'docs') {
     });
 
     const html = `
-      <div class="transcribe-wrap" style="max-width:820px;text-align:right">
+      <div class="transcribe-wrap" style="max-width:820px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>📜</span> نسخ الوثائق الخطية والتسجيلات إلى نص قابل للبحث
@@ -13928,7 +13982,7 @@ function openTranscribeModal(initialTab = 'docs') {
         <!-- Toolbar for active tab -->
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:rgba(15,23,42,.7);padding:10px 14px;border-radius:8px;border:1px solid var(--line)">
           ${currentTab === 'search' ? `
-            <input type="text" id="transcribe-search-inp" value="${esc(searchQuery)}" placeholder="ابحث باسم الوثيقة، اسم شخص، مكان، أو سنة (مثال: النماص، 1342، حوطة)..." class="fstats-btn" style="flex:1;background:#0f172a;color:var(--txt);border:1px solid var(--line);text-align:right;padding:8px 12px;font-size:.875rem">
+            <input type="text" id="transcribe-search-inp" value="${esc(searchQuery)}" placeholder="ابحث باسم الوثيقة، اسم شخص، مكان، أو سنة (مثال: النماص، 1342، حوطة)..." class="fstats-btn" style="flex:1;background:#0f172a;color:var(--txt);border:1px solid var(--line);text-align:start;padding:8px 12px;font-size:.875rem">
           ` : !canEdit() ? `
             <span style="font-size:.875rem;color:var(--mut)">إضافة الوثائق ونسخها للمالك والمحرر وأصحاب الصلاحية.</span>
           ` : currentTab === 'docs' ? `
@@ -14168,7 +14222,7 @@ function openCemeteriesModal() {
     });
 
     const html = `
-      <div class="cemetery-wrap" style="max-width:780px;text-align:right">
+      <div class="cemetery-wrap" style="max-width:780px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>🌿</span> قبور ومدافن العائلة (المواقع فقط)
@@ -14451,7 +14505,7 @@ function openQrShareModal(targetMemberId = null) {
     const colors = getThemeColors();
 
     const html = `
-      <div class="qr-share-wrap" style="max-width:720px;text-align:right">
+      <div class="qr-share-wrap" style="max-width:720px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>📱</span> مشاركة الشجرة أو بطاقة العضو برمز QR
@@ -14697,7 +14751,7 @@ function openPersonalInvitesModal() {
     const savedInvites = famList('almatarid_personal_invites');
 
     const html = `
-      <div class="pinv-wrap" style="max-width:760px;text-align:right">
+      <div class="pinv-wrap" style="max-width:760px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>💌</span> روابط دعوة شخصية تحمل اسم المدعو
@@ -14888,7 +14942,7 @@ function openFamilyNewsModal(filterCat = 'all') {
     const G = SECS[sec], mine = allPosts.filter(p => secOf(p) === G), filtered = mine.filter(p => sec === 'cond' || activeCat === 'all' || p.category === activeCat);
 
     const html = `
-      <div class="fnews-wrap" style="max-width:760px;text-align:right">
+      <div class="fnews-wrap" style="max-width:760px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>📰</span> لوحة أخبار العائلة ومنشورات الأقارب
@@ -15148,7 +15202,7 @@ function openFamilyVoteModal() {
 
   function renderVoteModal() {
     const html = `
-      <div class="fvote-wrap" style="max-width:760px;text-align:right">
+      <div class="fvote-wrap" style="max-width:760px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>🗳️</span> تصويت واستطلاعات قرارات العائلة
@@ -15480,7 +15534,7 @@ function openCareersDirectoryModal() {
     });
 
     const html = `
-      <div class="career-wrap" style="max-width:800px;text-align:right">
+      <div class="career-wrap" style="max-width:800px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>💼</span> دليل مهن وأعمال أفراد العائلة
@@ -15644,7 +15698,7 @@ function openTimeCapsuleModal(activeFilter = 'all') {
     });
 
     const html = `
-      <div class="capsule-wrap" style="max-width:760px;text-align:right">
+      <div class="capsule-wrap" style="max-width:760px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>⏳</span> رسائل موقوتة من كبار العائلة (كبسولة الزمن)
@@ -15902,7 +15956,7 @@ function openLifeStoryModal(targetMemberId = null) {
     const allMilestones = [...defaultMilestones, ...userMilestones];
 
     const html = `
-      <div class="lstory-wrap" style="max-width:780px;text-align:right">
+      <div class="lstory-wrap" style="max-width:780px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>📖</span> صفحة «قصة حياة» ومحطات العمر لكل فرد
@@ -16091,7 +16145,7 @@ function openMemberStoriesModal(filterMemberId = null) {
     });
 
     const html = `
-      <div class="mstory-wrap" style="max-width:800px;text-align:right">
+      <div class="mstory-wrap" style="max-width:800px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>📜</span> قصص ومأثورات أفراد العائلة المكتوبة
@@ -16321,7 +16375,7 @@ const BIOS = 'almatarid_luminary_bios';
 
 function openFamilyRules() {
   const html = `
-      <div class="frules-wrap" style="max-width:800px;text-align:right">
+      <div class="frules-wrap" style="max-width:800px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             ${T('rulesTitle')}
@@ -16396,7 +16450,7 @@ function openNotablesBiographies() {
 
   function renderBios() {
     const html = `
-      <div class="frules-wrap" style="max-width:800px;text-align:right">
+      <div class="frules-wrap" style="max-width:800px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             ${T('biosTitle')}
@@ -16765,7 +16819,7 @@ function openCouncilDecreesModal(initialTab = 'decrees') {
     const shownMembers = memberSubTab === 'former' ? formerMembers() : curMembers();
 
     const html = `
-      <div class="council-wrap" style="max-width:820px;text-align:right">
+      <div class="council-wrap" style="max-width:820px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>🏛️</span> مجلس عائلة آل مطارد (الأعضاء والأمناء والقرارات)
@@ -17307,7 +17361,7 @@ function openFamilyFundModal() {
     const overallPct = totalTarget > 0 ? Math.min(100, Math.round((totalRaised / totalTarget) * 100)) : (allCampaigns.length ? Math.round(allCampaigns.reduce((s, c) => s + campPct(c), 0) / allCampaigns.length) : 0);
     const ctl = S.fundCtl, qView = familyPrivateOk();
     const html = `
-      <div class="fund-wrap" style="max-width:800px;text-align:right">
+      <div class="fund-wrap" style="max-width:800px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>🤝</span> صندوق عائلة آل مطارد التكافلي والخيري
@@ -17668,7 +17722,7 @@ function openQatiyaModal(filter = 'all') {
   const n = x => Number(x || 0).toLocaleString(dloc('ar-SA'));
   const b = (attr, label, extra = '') => `<button type="button" class="fstats-btn" ${attr} style="padding:4px 9px;font-size:.875rem;${extra}">${label}</button>`;
   const html = `
-    <div class="fund-wrap qatiya-wrap" style="max-width:800px;text-align:right;display:flex;flex-direction:column;gap:10px">
+    <div class="fund-wrap qatiya-wrap" style="max-width:800px;text-align:start;display:flex;flex-direction:column;gap:10px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1.5px solid var(--gold);padding-bottom:8px">
         <h2 style="margin:0;font-size:1.1rem;color:var(--gold)">📅 القطّية السنوية${q.year ? ' — ' + esc(q.year) : ''}</h2>
         ${b('id="q-back"', '↩ الصندوق')}
@@ -17793,7 +17847,7 @@ function openQatiyaBulk() {
   const withPhone = late.filter(r => saPhone(r.p.phone)), noPhone = late.filter(r => !saPhone(r.p.phone));
   let k = withPhone.findIndex(r => !r.p.remindedAt || Date.now() - r.p.remindedAt > 864e5); if (k < 0) k = 0;
   const html = `
-    <div class="fund-wrap qatiya-wrap" style="max-width:640px;text-align:right;display:flex;flex-direction:column;gap:10px">
+    <div class="fund-wrap qatiya-wrap" style="max-width:640px;text-align:start;display:flex;flex-direction:column;gap:10px">
       <h2 style="margin:0;font-size:1.05rem;color:var(--gold)">📲 تذكير المتأخرين بالقطّية (${late.length})</h2>
       <p style="margin:0;font-size:.875rem;color:var(--mut);line-height:1.6">واتساب لا يسمح بإرسال جماعي من الموقع؛ اضغط «التالي» ليفتح محادثة كل متأخر برسالته الجاهزة، ثم اضغط إرسال في واتساب. المسدِّدون والمعفون ومن لم يحن موعده لا يظهرون هنا.</p>
       ${withPhone.length ? `<button type="button" class="fstats-btn" id="qb-next" style="background:#25d366;color:#0f172a;font-weight:700;padding:10px;font-size:.9rem"></button>` : '<p style="margin:0;color:var(--mut)">لا متأخر بجوال.</p>'}
@@ -17984,7 +18038,7 @@ function openBlankTreeModal() {
     const svgCode = generateBlankTreeSvg(depth, style, rootName);
 
     const html = `
-      <div class="blank-tree-wrap" style="max-width:920px;text-align:right">
+      <div class="blank-tree-wrap" style="max-width:920px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>🖨️</span> شجرة فارغة قابلة للطباعة والتعبئة يدوياً (3–5 أجيال)
@@ -18371,7 +18425,7 @@ function openReadyReportsModal(initialReportType = 'branch') {
     }
 
     const html = `
-      <div class="reports-wrap" style="max-width:850px;text-align:right">
+      <div class="reports-wrap" style="max-width:850px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>📑</span> مركز التقارير الجاهزة والتعداد
@@ -18810,7 +18864,7 @@ function openExportTreeMediaModal() {
     const svgData = buildTreeExportSvg(activeScope, activeTheme, showPhotos);
 
     const html = `
-      <div class="export-media-wrap" style="max-width:850px;text-align:right">
+      <div class="export-media-wrap" style="max-width:850px;text-align:start">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid var(--gold);padding-bottom:10px">
           <h2 style="margin:0;font-size:1.15rem;color:var(--gold);display:flex;align-items:center;gap:8px">
             <span>🖼️</span> تصدير الشجرة كصورة (PNG) أو ملف رسومي (SVG)

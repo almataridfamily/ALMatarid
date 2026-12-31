@@ -1326,7 +1326,7 @@ dialog .ev-btn.cal,.ev-btn.cal{background:#0b2a3d;color:#7dd3fc;border:1px solid
 /* ---------- 99) تقارير جاهزة ومخصصة ---------- */
 .reports-wrap { display: flex; flex-direction: column; gap: 14px; }
 .reports-table { width: 100%; border-collapse: collapse; font-size: .875rem; margin-top: 8px; }
-.reports-table th { background: rgba(245,158,11,.15); color: var(--gold); padding: 8px 10px; border: 1px solid var(--line); text-align: right; }
+.reports-table th { background: rgba(245,158,11,.15); color: var(--gold); padding: 8px 10px; border: 1px solid var(--line); text-align: start; }
 .reports-table td { padding: 6px 10px; border: 1px solid var(--line); color: var(--txt); }
 .reports-table tr:nth-child(even) { background: rgba(15,23,42,.4); }
 

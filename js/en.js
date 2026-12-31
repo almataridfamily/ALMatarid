@@ -4,6 +4,13 @@
 'use strict';
 /* DICT: المفتاح = مقطع العرض العربي كما يظهر (بلا رموز طرفيه)، و⟦n⟧ موضع متغيّر */
 const DICT = {
+  "الاسم بالإنجليزية (اختياري)": "Name in English (optional)",
+  "تُحسب من النسب المسجل في الشجرة، وهي تقريبية. تشمل الخؤولة والمصاهرة حيث سُجّلت الأم أو الزوجة من بنات الأسرة.": "Calculated from the recorded lineage, approximate. Includes maternal and marriage links where the mother or wife is a recorded daughter of the family.",
+  "لا يوجد جد مشترك من جهة الآباء.": "No common ancestor on the paternal side.",
+  "أم ⟦0⟧ غير مسجلة، فلا تُحسب القرابة من جهتها.": "The mother of ⟦0⟧ is not recorded, so relations through her are not calculated.",
+  "الأمهات والخؤولة والمصاهرة تظهر لأفراد العائلة برمز الدخول.": "Mothers, maternal and marriage links are shown to family members with a code.",
+  "لم أجد صلة مسجلة بينهما من جهة الآباء أو الأمهات أو المصاهرة.": "No recorded link between them through fathers, mothers or marriage.",
+  "اكتب اسم الشخص مع اسم أبيه لأجيب.": "Write the person’s name with their father’s name.",
   "رسالة صاحب الدعوة:": "Message from the inviter:",
   "امسح بالكاميرا لفتح الموقع، ثم أدخل رمزك": "Scan to open the site, then enter your code",
   "رسم تزييني لبلاد العائلة": "Decorative drawing of the family homeland",
@@ -3921,12 +3928,13 @@ pats.sort((a, b) => b.letters - a.letters);
 /* الأسماء المسجلة لا تُترجم أبداً: الاسم الكامل والأول والمختصر واللقب وأسماء الزوجات، وسلاسل النسب المركبة منها */
 const fold = x => norm(x).replace(/[\u064B-\u065F\u0640]/g, '');
 const LINK = new Set(['بن', 'بنت', 'ابن', 'آل', 'أبو', 'أم', 'أول', 'الأول', 'الثاني', 'الثالث']);
-let names = new Set(), words = new Set(), namesKey = null;
+let names = new Set(), words = new Set(), namesKey = null, latin = new Map();
 function loadNames() {
   const d = typeof S === 'undefined' ? null : S;
   const key = d && d.members ? `${d.members.length}|${(d.wives || []).length}` : '';
   if (namesKey && namesKey.ref === (d && d.members) && namesKey.key === key) return;
-  names = new Set(); words = new Set();
+  names = new Set(); words = new Set(); latin = new Map();
+  for (const m of (d && d.members) || []) if (m.name_en && !m.name_masked && m.full_name) latin.set(fold(m.full_name), m.name_en);
   const add = f => {
     if (!f) return;
     const n = fold(String(f)); if (!n || !ARL.test(n)) return;
@@ -4021,7 +4029,7 @@ function segments(k, depth) {
 const uiPhrase = k => k.includes(' ') && exact.has(k);
 function lookup(k, depth, num) {
   if (!k || !ARX.test(k)) return null;
-  if (!uiPhrase(k) && isName(k)) return k;
+  if (!uiPhrase(k) && isName(k)) return latin.get(fold(k)) || k;
   if (exact.has(k) && !(num != null && UNITS[k])) return exact.get(k);
   return rules(k, num) ?? (isChain(k) ? k : null) ?? pattern(k, depth) ?? (depth < 4 ? segments(k, depth) : null);
 }
