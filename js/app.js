@@ -2367,7 +2367,10 @@ async function saveMember(m, fid, d, st = {}) {
   }
   if (fid) S.open.add(fid);
   if (!CFG.DEMO) await refresh(); else render();
-  if (!m && isOutside(S.byId.get(id))) { profile(fid); toast('✅ أُضيف إلى بطاقة أمه فقط — الشجرة لمن أبوه من الأسرة'); } /* fix96 */
+  if (isOutside(S.byId.get(id))) { /* fix96: في بطاقة أمه فقط. fix97: ولا تهنئة ولا تعزية تلقائية — كانت تُنشر للعائلة كلها باسمه واسم أمه */
+    if (!m) { profile(fid); toast('✅ أُضيف إلى بطاقة أمه فقط — الشجرة لمن أبوه من الأسرة'); }
+    return;
+  }
   // بطاقات تلقائية: إضافة مولود ← تهنئة فقط إذا كانت سنة الميلاد المذكورة هي السنة الحالية (هجري/ميلادي، بأرقام عربية أو إنجليزية) — بدون سنة أو بسنة قديمة لا تهنئة (طلب المالك 2026-10-26)؛ وتحويل حي إلى متوفى ← تعزية
   const ym = (String(v.birth_year_text || '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).match(/\d{4}/) || [''])[0];
   const yr = new Date().getFullYear(), hj = +new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { year: 'numeric' }).format(new Date()).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, '');
@@ -4450,7 +4453,7 @@ $('#m-csv').onclick = menuClose(() => {
   const cell = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
   const en = isEn(), w = (ar, x) => (en ? x : ar); /* العناوين والكلمات الثابتة بلغة الواجهة، والأسماء والمدن كما هي */
   const head = [...(en ? ['Name', 'Nickname', 'Father', 'Generation', 'Gender', 'Status', 'Born', 'Died', 'City', 'Badge', 'Badge type'] : ['الاسم', 'الكنية', 'الأب', 'الجيل', 'الجنس', 'الحالة', 'الميلاد', 'الوفاة', 'المدينة', 'الشارة', 'نوع الشارة']), ...(canEdit() ? [w('الهاتف', 'Phone')] : [])];
-  const rows = allMembers().slice().sort(byName).map(m => [m.full_name, m.nickname, enT(parentCell(S.byId.get(m.father_id))), gen(m), isFemale(m) ? w('أنثى', 'Female') : w('ذكر', 'Male'),
+  const rows = S.members.slice().sort(byName).map(m => [m.full_name, m.nickname, enT(parentCell(S.byId.get(m.father_id))), gen(m), isFemale(m) ? w('أنثى', 'Female') : w('ذكر', 'Male'),
     m.is_alive === false ? w(isFemale(m) ? 'متوفاة' : 'متوفى', 'Deceased') : w(isFemale(m) ? 'حية' : 'حي', 'Alive'), m.birth_year_text || (m.birth_date || '').slice(0, 4), m.death_year_text || (m.death_date || '').slice(0, 4), cityOf(m), m.achievement_badge, m.achievement_badge ? (m.badge_is_job ? w('وظيفة', 'Job') : w('شارة', 'Badge')) : '', ...(canEdit() ? [m.phone] : [])]);
   const blob = new Blob(['\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `al-matarid-names-${new Date().toISOString().slice(0, 10)}.csv` });
