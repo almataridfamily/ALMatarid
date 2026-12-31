@@ -519,7 +519,6 @@ const DICT = {
   "تعذر حفظ الصورة": "Could not save the photo",
   "حسابك معطّل أو تغيّر كودك — راجع المالك": "Your account is disabled or your code has changed — contact the owner",
   "تغيّر رمز الدخول — ادخل بالرمز الجديد": "The sign-in code has changed — sign in with the new code",
-  "انتهت الجلسة بعد ساعة بلا استخدام — ادخل برمزك من جديد": "Your session ended after an hour of inactivity — sign in again with your code",
   "انتهت جلستك": "Your session has ended",
   "تعذر فتح الشجرة — أعد تحميل الصفحة": "Could not open the tree — reload the page",
   "خريطة المدن": "Cities map",

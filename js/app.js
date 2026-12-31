@@ -4958,26 +4958,11 @@ async function endDisabled() {
   S._ending = true; forgetCode(); try { sessionStorage.setItem('almatarid_end_msg', 'حسابك معطّل من المالك — راجعه'); } catch (e) { /* تجاهل */ }
   await clearCachedBundle().catch(() => {}); location.reload();
 }
-/* fix20 (طلب المالك 22 ديسمبر 2026): ساعة بلا تفاعل تُنهي الجلسة عبر endSession نفسها (مسح نسخة الشجرة من الجهاز، والمعلّق يُركن مشفّراً).
-   • آخر تفاعل مشترك بين نوافذ الجهاز (almatarid_last_act): نافذة مستعملة تُبقي أخواتها، والقفل يمنع إنهاءين متزامنين.
-   • المتصفح يجمّد المؤقتات في الخلفية: يُفحص أيضاً عند العودة للصفحة، وأول تفاعل بعد انقضاء الساعة يُنهي ولا يصفّر.
-   • الأحداث البرمجية (العرض التلقائي) ليست تفاعلاً. الزائر بلا رمز لا جلسة له، وDEMO مستثنى. */
-const IDLE_MS = 36e5, ACT_KEY = 'almatarid_last_act', IDLE_MSG = 'انتهت الجلسة بعد ساعة بلا استخدام — ادخل برمزك من جديد';
-const actStored = () => { try { return +localStorage.getItem(ACT_KEY) || 0; } catch (e) { return 0; } };
-let _actAt = actStored() || Date.now(), _actSaved = 0;
-function actStamp() {
-  _actAt = Date.now();
-  if (Math.abs(_actAt - _actSaved) < 1000) return; /* حفظ واحد في الثانية يكفي بقية النوافذ */
-  _actSaved = _actAt; try { localStorage.setItem(ACT_KEY, String(_actAt)); } catch (e) { /* الذاكرة تكفي هذه النافذة */ }
-}
-function idleFor() { const d = Date.now() - Math.max(_actAt, actStored()); if (d < 0) { _actSaved = 0; actStamp(); return 0; } return d; } /* ساعة الجهاز رجعت للخلف */
-const idleEnd = active => syncLock('idle-end', async () => { if (active() && idleFor() >= IDLE_MS) await endSession(IDLE_MSG); }).catch(e => console.warn('[almatarid]', e));
-const idleLive = () => !CFG.DEMO && !S._ending && !!S.code && !!S.role && S.role !== 'visitor';
-function idleCheck() { if (!idleLive() || idleFor() < IDLE_MS) return false; idleEnd(idleLive); return true; }
-for (const t of ['pointerdown', 'pointermove', 'touchstart', 'wheel', 'keydown', 'input', 'click']) window.addEventListener(t, e => { if (e.isTrusted && !S._ending && !idleCheck()) actStamp(); }, { capture: true, passive: true });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !idleCheck() && window._almAuto && Date.now() - _refAt > 9e4) silentRefresh(); }); /* fix26: العائد بعد غياب يرى الجديد فوراً لا بعد 90 ثانية */
-window.addEventListener('pageshow', idleCheck);
-setInterval(idleCheck, 15000);
+/* fix94 (أمر المالك 31 ديسمبر 2026): أُلغي الخروج بعد ساعة بلا استخدام (كان من fix20)؛ كان يمسح «تذكّرني» ويوقف شاشة العرض.
+   الجلسة تنتهي بزر الخروج، أو بتغيّر الرمز أو تعطيل الحساب. ونافذة بقيت مفتوحة بنسخة أقدم ما زالت تعدّ الساعة وتُخرج أخواتها معها، فيُجدَّد لها آخر استخدام. */
+const actKeep = () => { try { localStorage.setItem('almatarid_last_act', String(Date.now())); } catch (e) { /* بلا تخزين لا نوافذ أخرى تُخرجنا */ } };
+actKeep(); setInterval(actKeep, 6e5);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && window._almAuto && Date.now() - _refAt > 9e4) silentRefresh(); }); /* fix26: العائد بعد غياب يرى الجديد فوراً لا بعد 90 ثانية */
 
 /* ---------- محرر العائلة: زوجات وأبناء الأب في شاشة واحدة، لصق جماعي، حفظ واحد ---------- */
 function familyEditor(fid) {
@@ -5056,9 +5041,6 @@ for (const n of ['openAiKinAssistant', 'openFamilyGame', 'openFamilyTimeline', '
     if (CFG.DEMO) { $('#demo').hidden = false; await load(); return; }
     S.caps = capsRead();
     const endMsg = sessionStorage.getItem('almatarid_end_msg'); sessionStorage.removeItem('almatarid_end_msg'); /* fix07: سبب إنهاء الجلسة */
-    /* fix20: نافذة أعاد المتصفح تحميلها بعد ساعة خمول — تنتهي قبل عرض أي شيء؛ والفتح الجديد (لا رمز في النافذة) جلسة جديدة يبدأ عدّادها الآن */
-    if (sessionStorage.getItem('code') && idleFor() >= IDLE_MS) { S.code = sessionStorage.getItem('code'); await idleEnd(() => !S._ending); if (S._ending) return; }
-    if (!sessionStorage.getItem('code')) actStamp();
     await rememberedCodeRestore(); /* fix15: الجهاز يتذكر الدخول */
     if (!(await load(sessionStorage.getItem('code')))) {
       const old = sessionStorage.getItem('code'); let why = '';
