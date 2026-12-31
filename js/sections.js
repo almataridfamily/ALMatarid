@@ -1034,6 +1034,14 @@ function openPdfExport(size = 'A3') { /* fix98: زر «مشجر جداري» ي�
             <option value="royal">ملكي مذهب (إطارات فاخرة)</option>
           </select>
         </div>
+        ${S.members.some(m => isFemale(m) && !m.name_masked) ? `<div class="pdf-opt-card" style="grid-column:1/-1">
+          <label>أسماء النساء</label>
+          <select id="pdf-women">
+            <option value="0" ${S.womenPublic ? '' : 'selected'}>إخفاء أسماء النساء</option>
+            <option value="1" ${S.womenPublic ? 'selected' : ''}>إظهار أسماء النساء</option>
+          </select>
+          <small id="pdf-women-n" role="status" style="color:var(--mut)"></small>
+        </div>` : ''}
       </div>
 
       <p class="sub" id="pdf-pages" role="status" style="text-align:center;font-weight:700"></p>
@@ -1056,12 +1064,16 @@ function openPdfExport(size = 'A3') { /* fix98: زر «مشجر جداري» ي�
   if (!pb) return;
 
   /* fix26: القوائم الأربع كانت بلا أثر — تُطبع بطاقات الشاشة كما هي، والملف المتجهي خطوط بلا أسماء. كلاهما الآن من مشجر التصدير نفسه */
-  const treeSvg = () => buildTreeExportSvg($('#pdf-scope').value, 'light', true, { maxGen: +$('#pdf-gen').value, frame: $('#pdf-theme').value === 'royal' }), scopeName = () => $('#pdf-scope').selectedOptions[0].textContent;
+  /* fix99 (أمر المالك): الورقة يراها كل من في المجلس — تبدأ بإخفاء النساء ما دامت أسماؤهن مخفية عن العائلة، وللمالك أن يُظهرها */
+  const noWomen = () => $('#pdf-women')?.value === '0', opts = () => ({ maxGen: +$('#pdf-gen').value, frame: $('#pdf-theme').value === 'royal', noWomen: noWomen() });
+  const treeSvg = () => buildTreeExportSvg($('#pdf-scope').value, 'light', true, opts()), scopeName = () => { const r = S.byId.get($('#pdf-scope').value); return r && noWomen() && isFemale(r) ? 'فرع ' + treeName(r, 3, true) : $('#pdf-scope').selectedOptions[0].textContent; };
   /* A4 وA3 تُقسَّم صفحاتٍ مقروءة، وA0 لوحة واحدة — المقاسات بالمليمتر بعد هامش 8 */
   const PAPER = { A4: ['A4 landscape', 281, 193], A3: ['A3 landscape', 404, 280], A0: ['1189mm 841mm', 1173, 824] };
-  const sheets = () => { const v = $('#pdf-size').value, [, W, H] = PAPER[v]; return buildTreePages($('#pdf-scope').value, { maxGen: +$('#pdf-gen').value, frame: $('#pdf-theme').value === 'royal' }, true, W, H, v !== 'A0'); };
-  const countPages = () => { const n = sheets().length; $('#pdf-pages').textContent = n === 1 ? 'ستُطبع في صفحة واحدة' : `ستُطبع في ${n} صفحات: نظرة عامة ثم صفحة لكل فرع`; };
-  ['#pdf-scope', '#pdf-gen', '#pdf-size'].forEach(q => $(q).addEventListener('change', countPages));
+  const sheets = () => { const v = $('#pdf-size').value, [, W, H] = PAPER[v]; return buildTreePages($('#pdf-scope').value, opts(), true, W, H, v !== 'A0'); };
+  const countPages = () => { const n = sheets().length; $('#pdf-pages').textContent = n === 1 ? 'ستُطبع في صفحة واحدة' : `ستُطبع في ${n} صفحات: نظرة عامة ثم صفحة لكل فرع`;
+    const v = $('#pdf-scope').value, w = $('#pdf-women-n') && (v === 'all' ? S.members : getSubtree(v)).filter(m => isFemale(m) && gen(m) <= +$('#pdf-gen').value).length;
+    if ($('#pdf-women-n')) $('#pdf-women-n').textContent = noWomen() ? `لا تُطبع بطاقات النساء (${w})` : `تُطبع بطاقات النساء بأسمائهن (${w})`; };
+  ['#pdf-scope', '#pdf-gen', '#pdf-size', '#pdf-women'].forEach(q => $(q)?.addEventListener('change', countPages));
   $('#pdf-size').value = size; countPages();
   $('#btn-do-print').onclick = () => {
     const [size, W, H] = PAPER[$('#pdf-size').value];
@@ -10112,7 +10124,7 @@ function wrapName(name, maxW) {
   return out;
 }
 /* نسب قصير للعناوين: الأسماء الأولى وحدها، فاسم المؤسس المسجَّل سلسلة طويلة */
-const treeName = (m, k) => { const first = x => shortName(x).split(/ (?:بن|بنت) /)[0]; let out = first(m), cur = m, p = S.byId.get(m.father_id), n = 1; while (p && n < k) { out += (isFemale(cur) ? ' بنت ' : ' بن ') + first(p); cur = p; p = S.byId.get(p.father_id); n++; } return out; };
+const treeName = (m, k, noW) => { const first = x => noW && isFemale(x) ? 'ابنة الأسرة' : shortName(x).split(/ (?:بن|بنت) /)[0]; let out = first(m), cur = m, p = S.byId.get(m.father_id), n = 1; while (p && n < k) { out += (isFemale(cur) ? ' بنت ' : ' بن ') + first(p); cur = p; p = S.byId.get(p.father_id); n++; } return out; };
 /* فروع التصدير: فروع المالك المعرَّفة، ثم أبناء المؤسس وأحفاده ممن تحتهم عشرة فأكثر */
 function exportBranches() {
   const out = [], seen = new Set();
@@ -10129,9 +10141,11 @@ function exportBranches() {
 function treeContext(scope, opts, showPhotos) {
   let list = scope === 'all' ? S.members : getSubtree(scope);
   if (opts.maxGen) list = list.filter(m => gen(m) <= opts.maxGen);
+  const noW = !!opts.noWomen; if (noW) list = list.filter(m => !isFemale(m)); /* fix99: أبناء من أُخفيت يظهرون مكانها كما في شجرة العائلة (dispKids) */
   const inc = new Set(list.map(m => m.id));
-  const kids = m => (S.kids.get(m.id) || []).filter(k => inc.has(k.id));
-  return { list, kids, roots: list.filter(m => !m.father_id || !inc.has(m.father_id)), cut: new Set(), rows: 8, wrap: Infinity, photos: showPhotos, ref: null, cache: new Map() };
+  const kids = m => (S.kids.get(m.id) || []).flatMap(k => inc.has(k.id) ? [k] : noW && isFemale(k) ? kids(k) : []);
+  const up = m => { let p = S.byId.get(m.father_id); for (let i = 0; noW && p && isFemale(p) && i < 60; i++) p = S.byId.get(p.father_id); return p; };
+  return { list, kids, noW, roots: list.filter(m => { const p = up(m); return !p || !inc.has(p.id); }), cut: new Set(), rows: 8, wrap: Infinity, photos: showPhotos, ref: null, cache: new Map() };
 }
 function treeCard(m, t, top) {
   const cut = !top && t.cut.has(m.id), ref = cut ? (t.ref ? t.ref(m) : '…') : '', key = m.id + (top ? 't' : '') + ref;
@@ -10139,7 +10153,7 @@ function treeCard(m, t, top) {
   const w = top ? TREE_W * 2 + TREE_GAP : TREE_W, hidden = livingHidden(m); /* الزائر لا يصدّر صور الأحياء ولا مدنهم ولا سنوات ميلادهم */
   const photo = t.photos && !hidden ? S.photos.get(m.id) : '';
   const room = w - 18 - (photo ? 40 : 0);
-  const lines = wrapName(top && m.father_id ? treeName(m, 3) : shortName(m), room);
+  const lines = wrapName(top && m.father_id ? treeName(m, 3, t.noW) : shortName(m), room);
   /* المدينة وسنة الميلاد: سطر واحد إن وسعهما، وإلا سطران يُقصّ منهما ما يزيد */
   const fitInfo = x => { if (textW(x, '10px sans-serif') <= room) return x; x = x.replace(/\s*\(.*$/, ''); while (x.length > 3 && textW(x + '…', '10px sans-serif') > room) x = x.slice(0, -1); return textW(x, '10px sans-serif') <= room ? x : x + '…'; };
   const bits = hidden ? [] : [cityOf(m) ? '📍 ' + cityOf(m) : '', m.birth_year_text || ''].filter(Boolean), both = bits.join(' · ');
@@ -10244,9 +10258,9 @@ function treeSheet(L, theme, o) { /* o: frame، sub، note */
 }
 const treeStamp = () => `بَنُو عَمْرٍو · رِجَالُ الحَجْرِ · عَسِير (تَصْدِيرٌ ${dayHj(new Date())})`;
 /* صورة واحدة للنطاق كله */
-function buildTreeExportSvg(scope = 'all', theme = 'dark', showPhotos = true, opts = {}) { /* opts: maxGen أقصى جيل، frame=false بلا إطارات */
+function buildTreeExportSvg(scope = 'all', theme = 'dark', showPhotos = true, opts = {}) { /* opts: maxGen أقصى جيل، frame=false بلا إطارات، noWomen بلا النساء */
   const t = treeContext(scope, opts, showPhotos), L = treeFit(t.roots, t, 16, 10).L, n = t.list.length, root = scope !== 'all' && S.byId.get(scope);
-  return treeSheet(L, theme, { frame: opts.frame, sub: root ? `فرع ${treeName(root, 4)} · ${treeStamp()}` : treeStamp(), note: `© شجرة آل مطارد التفاعلية · عدد الأفراد في المخطط: ${n} ${fardW(n)}` });
+  return treeSheet(L, theme, { frame: opts.frame, sub: root ? `فرع ${treeName(root, 4, t.noW)} · ${treeStamp()}` : treeStamp(), note: `© شجرة آل مطارد التفاعلية · عدد الأفراد في المخطط: ${n} ${fardW(n)}` });
 }
 /* صفحات الطباعة: ما لا يُقرأ في ورقة واحدة تُطوى أكبر فروعه إلى صفحات تالية */
 function buildTreePages(scope, opts, showPhotos, W, H, split = true) {
@@ -10272,7 +10286,7 @@ function buildTreePages(scope, opts, showPhotos, W, H, split = true) {
   return pages.map((p, i) => {
     t.cut = p.cut; t.cache.clear();
     t.ref = m => { const n = below(m); return `↙ صفحة ${pageOf.get(m.id) || '—'} · ${n} ${fardW(n)}`; };
-    const L = treeFit([p.root], t, W, H).L, where = i || scope !== 'all' ? `فرع ${treeName(p.root, 4)}` : treeStamp();
+    const L = treeFit([p.root], t, W, H).L, where = i || scope !== 'all' ? `فرع ${treeName(p.root, 4, t.noW)}` : treeStamp();
     return treeSheet(L, 'light', { frame: opts.frame, sub: total > 1 ? `${where} · صفحة ${i + 1} من ${total}` : where, note: `© شجرة آل مطارد التفاعلية · الأفراد في هذه الصفحة: ${L.cards.length}` });
   });
 }
