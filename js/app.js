@@ -4661,7 +4661,7 @@ async function drawCard(data, kind) {
   return cv;
 }
 /* fix26: ينتظر أن يغلق القارئ ما أمامه فعلاً — مؤقت 20 ثانية كان يستبدل الإعلان المفتوح أو القسم الذي فتحه بالإعلان التالي */
-const infoClosed = async () => { for (let d; (d = document.querySelector('dialog[open]'));) await new Promise(r => d.addEventListener('close', () => setTimeout(r, 60), { once: true })); };
+const infoClosed = async () => { for (let d; (d = document.querySelector('dialog[open]')) || _secBusy;) await new Promise(r => d ? d.addEventListener('close', () => setTimeout(r, 60), { once: true }) : setTimeout(r, 200)); };
 const cardCanPost = () => !CFG.DEMO && (isStaff() || S.role === 'branch' || hasPerm('events.cards'));
 async function openCard(data, kind, waitClose = false, publish = null) {
   try {
@@ -5034,7 +5034,7 @@ function familyEditor(fid) {
 $('#m-family').onclick = menuClose(() => familyEditor(null));
 
 /* fix89: الأقسام في js/sections.js تُجلب عند أول فتح (كأدوات الصور). لكل دالة منها هنا بديل يجلب الملف ثم يستدعيها */
-let _sections = null;
+let _sections = null, _secBusy = 0; /* _secBusy: قسم طلبه المستخدم ويجري جلبه — لا تقاطعه النوافذ التلقائية */
 function loadSections() {
   return _sections ||= new Promise((res, rej) => {
     const s = document.createElement('script'), app = document.querySelector('script[src*="js/app.js"]');
@@ -5044,8 +5044,9 @@ function loadSections() {
   });
 }
 for (const n of ['openAiKinAssistant', 'openFamilyGame', 'openFamilyTimeline', 'openAudioStories', 'open3dView', 'openPdfExport', 'openActivityReports', 'openSnapshots', 'openLineageCard', 'renderEventRSVP', 'openInvites', 'openFamilyArchive', 'openKioskMode', 'openFamilyBook', 'openDuaMemorial', 'openAnnualCalendar', 'openWaAnnouncements', 'openDataQualityDashboard', 'openTreeCompletionHints', 'openCsvImportModal', 'openAlternativeCharts', 'openNetworkGraph', 'setDescendantsFilter', 'setAncestorsFilter', 'clearTreeFilter', 'openAncestorsDescendantsModal', 'openSiblingReorderModal', 'openEventsTimelineMap', 'openAntiqueMapLayerModal', 'openSurnameOriginPage', 'openRelativesHelpBoard', 'openMemberPhotoAlbum', 'openPhotoExifMapModal', 'openTranscribeModal', 'openCemeteriesModal', 'openQrShareModal', 'openPersonalInvitesModal', 'openFamilyNewsModal', 'openFamilyVoteModal', 'openCareersDirectoryModal', 'openTimeCapsuleModal', 'openLifeStoryModal', 'openMemberStoriesModal', 'openFamilyRules', 'openNotablesBiographies', 'openCouncilDecreesModal', 'openFamilyFundModal', 'openBlankTreeModal', 'openReadyReportsModal', 'openExportTreeMediaModal']) {
-  const stub = (...a) => loadSections().then(() => { if (window[n] === stub) throw new Error(n); return window[n](...a); })
-    .catch(e => { if (e.message !== 'sections') throw e; toast('⚠️ تعذر تحميل القسم — تأكد من الإنترنت وحاول من جديد'); });
+  const stub = (...a) => (_secBusy++, loadSections().then(() => { if (window[n] === stub) throw new Error(n); return window[n](...a); })
+    .catch(e => { if (e.message !== 'sections') throw e; toast('⚠️ تعذر تحميل القسم — تأكد من الإنترنت وحاول من جديد'); })
+    .finally(() => _secBusy--));
   window[n] = stub;
 }
 
@@ -6542,7 +6543,7 @@ function scheduleIdentityAsk(tries = 0) {
   _idAskT = setTimeout(() => {
     if (S.role === 'user' && S.user && S.user.member_id && S.byId.has(S.user.member_id) && !localStorage.getItem('almatarid_me_id')) { setIdentity(S.user.member_id, true); schedulePushAsk(); return; }
     if (!identityNeeded()) { schedulePushAsk(); return; }
-    if (document.querySelector('dialog[open], .kiosk-overlay, .kids-overlay')) { if (tries < 40) scheduleIdentityAsk(tries + 1); return; } /* بعد الإعلانات ونوافذها */
+    if (_secBusy || document.querySelector('dialog[open], .kiosk-overlay, .kids-overlay')) { if (tries < 40) scheduleIdentityAsk(tries + 1); return; } /* بعد الإعلانات ونوافذها */
     openIdentityPicker(true);
   }, tries ? 1500 : 1200);
 }
@@ -8333,7 +8334,7 @@ function schedulePushAsk(tries = 0) {
     const found = supported ? await getPushSubscription() : null;
     if (stop() || (found && pushKeyIsCurrent(found))) return;
     /* لا تقاطع نافذة مفتوحة ولا كتابة */
-    if (document.querySelector('dialog[open], .kiosk-overlay, .kids-overlay') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { if (tries < 40) schedulePushAsk(tries + 1); return; }
+    if (_secBusy || document.querySelector('dialog[open], .kiosk-overlay, .kids-overlay') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { if (tries < 40) schedulePushAsk(tries + 1); return; }
     try { localStorage.setItem('almatarid_push_asked', '1'); } catch (e) { return; }
     showInfo(`<div class="push-ask">
       <h2>🔔 هل ترغب في تفعيل الإشعارات؟</h2>
@@ -8592,7 +8593,7 @@ function openPhotoAnalysisModal(url, memberId) { photoTools().then(() => photoMe
 /* fix26: رابط بطاقة العضو ورمزه (?p=) كانا يفتحان الصفحة الرئيسية لا بطاقته — تُفتح مرة واحدة بعد الدخول وإغلاق ما فوقها */
 let _linkedId = new URLSearchParams(location.search).get('p'), _linkedEv = new URLSearchParams(location.search).get('ev');
 /* fix81: رابط الإشعار (?ev= لمناسبة، ?p= لفرد) يفتح موضوعه، والنافذة مفتوحة أو مغلقة */
-const whenFree = go => { const d = document.querySelector('dialog[open]'); if (d) d.addEventListener('close', () => setTimeout(() => whenFree(go), 200), { once: true }); else go(); };
+const whenFree = go => { const d = document.querySelector('dialog[open]'); if (d) d.addEventListener('close', () => setTimeout(() => whenFree(go), 200), { once: true }); else if (_secBusy) setTimeout(() => whenFree(go), 200); else go(); };
 function openLinkedEvent() {
   if (!_linkedEv || !S.members.length) return;
   const id = _linkedEv; _linkedEv = null;
